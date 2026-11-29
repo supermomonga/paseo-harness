@@ -20,7 +20,8 @@ export const MODES: readonly ModeDefinition[] = [
     sandbox: "read-only",
     approval: "ask",
     plan: true,
-    confirmTools: true,
+    // The read-only sandbox already keeps the plan mode from changing anything.
+    confirmTools: false,
     mode: {
       id: "plan",
       label: "Plan",

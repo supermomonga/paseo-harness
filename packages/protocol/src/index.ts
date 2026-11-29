@@ -121,6 +121,8 @@ export interface ChildCreateParams {
   thinkingOption?: string;
   /** The paseo-harness mode for the child. The parent's when absent. */
   mode?: string;
+  /** A JSON schema the child's final answer must match, for workflow children. */
+  outputSchema?: Record<string, unknown>;
 }
 
 /** Requests from the harness to the host, answered with `rpc.result`. */

@@ -81,6 +81,7 @@ export class ChildAgents {
       parent: parentId,
       title: label,
       prompt: params.prompt,
+      ...(params.outputSchema ? { outputSchema: params.outputSchema } : {}),
       labels: { [CHILD_LABELS.parent]: parentId, [CHILD_LABELS.depth]: String(depth), [CHILD_LABELS.name]: params.name },
     });
     const child: TrackedChild = {

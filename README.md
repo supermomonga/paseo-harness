@@ -18,6 +18,7 @@ The design is recorded in [`docs/adr`](docs/adr) and the vocabulary in [`CONTEXT
 - The Bundle maps dsh onto Paseo: token-by-token text and reasoning, typed tool cards (shell, read, edit, write, search, fetch, subagent, plan), todos, usage, turn metrics, approvals, questions, plan review, slash commands for dsh skills and commands, images, and structured output.
 - Paseo's MCP servers (including tools from other Paseo plugins, such as mail or canvas) are connected to every session (ADR 3).
 - dsh's `subagent`, `send_message`, `interrupt_agent`, `list_agents`, and `wait_agent` keep their names and parameters, but each subagent is a **Paseo child agent** on the `paseo-harness` Provider, visible in Paseo. `subagent` also takes a `mode`. Children are archived with their parent (ADR 4, ADR 6, ADR 9). Children on other Providers are created with Paseo's own agent tools.
+- dsh's `workflow` tool runs its children as Paseo child agents too, through the Bundle's `paseo` subagent provider, including children with an output schema.
 - The profile refuses to start outside Paseo.
 
 ## Setup
@@ -36,12 +37,12 @@ Data lives under `$XDG_DATA_HOME/paseo-harness` (default `~/.local/share/paseo-h
 
 | Mode | dsh sandbox | Asks before |
 | --- | --- | --- |
-| Plan | read-only, plan mode on | everything that is not read-only; approve the plan to leave |
+| Plan | read-only, plan mode on | nothing while planning (the sandbox is read-only); approve the plan to leave, which returns to the previous working mode (Ask by default) |
 | Ask (default) | workspace-write | editing files, running commands, MCP tools, and leaving the sandbox |
 | Auto | workspace-write | leaving the sandbox only |
 | Full access | danger-full-access | nothing (unattended) |
 
-Approvals offer **Allow once**, **Allow for this session** (remembered per exact command for shells, per tool otherwise, and kept across restarts), and **Deny**.
+In the Ask mode, approvals offer **Allow once**, **Allow for this session** (remembered per exact command for shells, per tool otherwise, and kept across restarts), and **Deny**.
 
 ### Models and Routes
 
@@ -56,7 +57,7 @@ Set these in the daemon's environment and restart the daemon:
 
 ## Limitations in v1
 
-- dsh's `workflow` and agent-team tools and `subagent_fork` are disabled, because they run dsh's in-process subagents, which Paseo cannot track.
+- dsh's agent-team tools and `subagent_fork` are disabled, because they need dsh's in-process subagents, which Paseo cannot track.
 - Rewind is not supported yet.
 - Cost is not shown: dsh does not compute it. Token counts, cache rate, and context usage are.
 - The DeepSeek balance on Paseo's usage screen is shown for the DeepSeek API key in the Harness Home.

@@ -16,9 +16,40 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/u;
 export class ChildDirectory {
   private readonly byName = new Map<string, ChildSummary>();
   private readonly waiters = new Set<(notice: ChildSettledNotice) => void>();
+  /** Children whose completion resolves a dsh subagent run, such as a workflow child, by ID. */
+  private readonly claimed = new Map<string, (notice: ChildSettledNotice) => void>();
+
+  /** Resolves with the child's next settled notice; that notice is not delivered to the model. */
+  claim(childId: string): Promise<ChildSettledNotice> {
+    return new Promise((resolve) => this.claimed.set(childId, resolve));
+  }
+
+  /** Hands a notice to its claim, and reports whether one took it. */
+  takeClaimed(notice: ChildSettledNotice): boolean {
+    const resolve = this.claimed.get(notice.childId);
+    if (resolve === undefined || notice.outcome === "needs_permission") return false;
+    this.claimed.delete(notice.childId);
+    resolve(notice);
+    return true;
+  }
+
+  /** Names reserved by creations still in flight, so parallel creations never pick the same one. */
+  private readonly reserved = new Set<string>();
 
   remember(child: ChildSummary): void {
     this.byName.set(child.name, child);
+    this.reserved.delete(child.name);
+  }
+
+  /** Picks a unique name and holds it until {@link remember} or {@link release}. */
+  reserve(requested: string | undefined, description: string): string {
+    const name = childName(requested, description, this.names());
+    this.reserved.add(name);
+    return name;
+  }
+
+  release(name: string): void {
+    this.reserved.delete(name);
   }
 
   get(name: string): ChildSummary | undefined {
@@ -26,7 +57,7 @@ export class ChildDirectory {
   }
 
   names(): Set<string> {
-    return new Set(this.byName.keys());
+    return new Set([...this.byName.keys(), ...this.reserved]);
   }
 
   settled(notice: ChildSettledNotice): void {
@@ -72,7 +103,8 @@ export function childName(requested: string | undefined, description: string, ta
       .replace(/[^a-z0-9]+/gu, "-")
       .replace(/^[^a-z]+/u, "")
       .replace(/-+$/u, "")
-      .slice(0, 24) || "agent";
+      .slice(0, 28)
+      .replace(/-+$/u, "") || "agent";
   let name = base;
   for (let n = 2; taken.has(name) || name === PARENT_AGENT_NAME; n++) name = `${base}-${n}`.slice(0, 32);
   return name;
@@ -135,7 +167,7 @@ export function registerSubagentTools(agentCtx: Context, options: SubagentToolsO
             if (args.mode !== undefined && modeById(args.mode) === undefined) throw new Error(`Unknown mode ${args.mode}`);
             if ((args.provider === undefined) !== (args.model === undefined))
               throw new Error("Give both provider and model to choose a Route, or neither.");
-            const name = childName(args.name, args.description, children.names());
+            const name = children.reserve(args.name, args.description);
             const child = await channel.request("child.create", {
               name,
               description: args.description,
@@ -144,7 +176,7 @@ export function registerSubagentTools(agentCtx: Context, options: SubagentToolsO
               ...(args.provider && args.model ? { model: routeId({ provider: args.provider, model: args.model }) } : {}),
               ...(args.reasoning_effort ? { thinkingOption: args.reasoning_effort } : {}),
               ...(args.mode ? { mode: args.mode } : {}),
-            });
+            }).finally(() => children.release(name));
             children.remember(child);
             return { kind: "activation", name: child.name };
           },

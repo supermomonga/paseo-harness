@@ -20,11 +20,11 @@
   disabled: true
 - id: tool-agent-team
   disabled: true
-# Workflows run dsh's in-process subagents, which Paseo cannot track (ADR 6, v1).
+# Workflow children run as Paseo child agents through this Bundle's "paseo" subagent provider (ADR 6).
 - id: workflow-ptc
-  disabled: true
-- id: tool-workflow
-  disabled: true
+  config:
+    provider: paseo
+    maxConcurrentAgents: 8
 - insert:
     - id: tool-ask-user
       name: '@deepseek-ai/dsh-tool-ask-user'

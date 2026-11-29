@@ -5,7 +5,8 @@ A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh) bund
 The patch layer (`cordis.patch.yml`) runs over `@deepseek-ai/dsh-base`. It:
 
 - adds the paseo-harness surface, which serves one Paseo session (or one catalog or settings request) over the paseo-harness protocol on stdio;
-- disables dsh's in-process subagent tools, agent teams, and workflows, and registers `subagent`, `send_message`, `interrupt_agent`, `list_agents`, and `wait_agent` backed by Paseo child agents;
+- disables dsh's in-process subagent tools and agent teams, and registers `subagent`, `send_message`, `interrupt_agent`, `list_agents`, and `wait_agent` backed by Paseo child agents;
+- registers the `paseo` subagent provider, so dsh's `workflow` runs its children as Paseo child agents;
 - adds `ask_user_question`, answered through Paseo's question UI.
 
 Requires dsh `>=0.2.2-rc.5 <0.2.3`. See the repository README and `docs/adr` for the design.

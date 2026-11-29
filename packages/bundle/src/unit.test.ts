@@ -3,7 +3,7 @@ import { parseRouteId, reasoningEffortOf, routeId } from "./catalog.js";
 import { promptText } from "./content.js";
 import { modeById, MODES, READ_ONLY_TOOLS } from "./modes.js";
 import { allowKey } from "./permissions.js";
-import { childName, settledNoticeText } from "./subagent-tools.js";
+import { ChildDirectory, childName, settledNoticeText } from "./subagent-tools.js";
 import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
 
 describe("routes", () => {
@@ -66,6 +66,17 @@ describe("subagent names", () => {
     expect(childName(undefined, "Check the README", new Set(["check-the-readme"]))).toBe("check-the-readme-2");
     expect(childName(undefined, "123", new Set())).toBe("agent");
     expect(childName(undefined, "Lead", new Set())).toBe("lead-2");
+  });
+  test("parallel creations reserve distinct names", () => {
+    const directory = new ChildDirectory();
+    const first = directory.reserve(undefined, "Read files parallel child 1");
+    const second = directory.reserve(undefined, "Read files parallel child 2");
+    expect(first).toBe("read-files-parallel-child-1");
+    expect(second).toBe("read-files-parallel-child-2");
+    const third = directory.reserve(undefined, "A very long description that goes on and on");
+    const fourth = directory.reserve(undefined, "A very long description that goes on and on");
+    expect(third).not.toBe(fourth);
+    expect(fourth.length).toBeLessThanOrEqual(32);
   });
   test("reject invalid or taken names", () => {
     expect(() => childName("Bad Name", "x", new Set())).toThrow();

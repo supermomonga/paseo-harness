@@ -82,7 +82,7 @@ export class HarnessSession {
   private readonly toolCalls = new Map<string, { name: string; args: Record<string, unknown> }>();
   private readonly permissionState: PermissionState = { allowed: new Set() };
   private readonly permissions: Permissions;
-  private readonly children = new ChildDirectory();
+  readonly children = new ChildDirectory();
   private structured: { schema: JsonValue; turnId?: string; value?: JsonValue } | undefined;
   private readonly disposers: Array<() => void> = [];
   private closed = false;
@@ -410,6 +410,7 @@ export class HarnessSession {
   /** A `subagent` child settled: tell the agent the way dsh tells it about its own subagents. */
   childSettled(notice: ChildSettledNotice): void {
     this.children.settled(notice);
+    if (this.children.takeClaimed(notice)) return;
     const text = settledNoticeText(notice);
     const message = createUserMessage({
       content: [{ type: "text", text }],
