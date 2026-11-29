@@ -6,6 +6,10 @@ date: 2026-11-29
 links:
 - target: 5
   kind: supersedes
+- target: 11
+  kind: amendedby
+- target: 12
+  kind: amendedby
 ---
 
 # Let the Provider Plugin manage its own dsh runtime and DSH_HOME
