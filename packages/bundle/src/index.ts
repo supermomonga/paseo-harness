@@ -1,0 +1,111 @@
+import type { Context } from "@deepseek-ai/cordis";
+import type {} from "@deepseek-ai/dsh-agent";
+import type {} from "@deepseek-ai/dsh-attachment";
+import type {} from "@deepseek-ai/dsh-commands";
+import type {} from "@deepseek-ai/dsh-plan-mode";
+import type {} from "@deepseek-ai/dsh-skill";
+import type {} from "@deepseek-ai/dsh-token-meter";
+import type {} from "@deepseek-ai/dsh-user-approval";
+import type { ProviderInput } from "@getpaseo/plugin/server/provider";
+import { HARNESS_PROTOCOL_VERSION, type HarnessSessionContext } from "@supermomonga/paseo-harness-protocol";
+import packageJson from "../package.json" with { type: "json" };
+import { buildCatalog } from "./catalog.js";
+import { HostChannel } from "./channel.js";
+import { HarnessSession } from "./session.js";
+import type {} from "./startup.js";
+
+export const name = "paseo-harness";
+export const inject = [
+  "paseoHarnessStartup",
+  "agents",
+  "llm",
+  "sessions",
+  "tools",
+  "systemPrompt",
+  "approval",
+  "planMode",
+  "commands",
+  "skills",
+  "attachments",
+  "tokenMeter",
+];
+
+/** dsh's documented default Route, preferred as the catalog default when it is configured. */
+const DSH_DEFAULT_ROUTE = { provider: "deepseek-official", model: "deepseek-flash" };
+
+const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** The paseo-harness surface: one Paseo session, or one catalog request, over stdio (ADR 2). */
+export function apply(ctx: Context): void {
+  const channel = new HostChannel();
+  let session: HarnessSession | undefined;
+  let opening: Promise<void> | undefined;
+
+  const handle = async (input: ProviderInput, context: HarnessSessionContext | undefined): Promise<void> => {
+    switch (input.type) {
+      case "catalog":
+        try {
+          channel.emit({ type: "catalog", requestId: input.requestId, catalog: await buildCatalog(ctx, DSH_DEFAULT_ROUTE) });
+        } catch (error) {
+          channel.emit({ type: "request.failed", requestId: input.requestId, error: { message: errorMessage(error) } });
+        }
+        return;
+      case "session.open": {
+        if (session !== undefined || context === undefined) {
+          channel.emit({ type: "request.failed", requestId: input.requestId, error: { message: "This process already serves a session" } });
+          return;
+        }
+        const created = new HarnessSession(ctx, channel, input, context);
+        session = created;
+        opening = created.open().catch((error) => {
+          session = undefined;
+          channel.emit({ type: "request.failed", requestId: input.requestId, error: { message: errorMessage(error) } });
+        });
+        await opening;
+        return;
+      }
+      default:
+        break;
+    }
+    await opening;
+    if (session === undefined) {
+      if ("requestId" in input) channel.emit({ type: "request.failed", requestId: input.requestId, error: { message: "No session is open" } });
+      return;
+    }
+    switch (input.type) {
+      case "session.prompt":
+        await session.prompt(input.prompt);
+        return;
+      case "session.interrupt":
+        session.interrupt(input.requestId);
+        return;
+      case "session.permission":
+        session.permission(input.permissionId, input.response);
+        return;
+      case "session.configure":
+        await session.configure(input.requestId, input.changes);
+        return;
+      case "session.can_stop_runtime":
+        session.canStopRuntime(input.requestId);
+        return;
+      case "session.close":
+        await session.close(input.requestId);
+        return;
+      case "session.revert":
+        channel.emit({ type: "request.failed", requestId: input.requestId, error: { message: "paseo-harness does not support rewind yet" } });
+        return;
+      default:
+        if ("requestId" in input) channel.emit({ type: "request.completed", requestId: input.requestId });
+    }
+  };
+
+  channel.onMessage((message) => {
+    if (message.type === "input") {
+      void handle(message.input, message.context).catch((error) => channel.log("error", errorMessage(error)));
+      return;
+    }
+    if (message.type === "child.settled") void opening?.then(() => session?.childSettled(message.notice));
+  });
+
+  channel.send({ type: "ready", protocol: HARNESS_PROTOCOL_VERSION, bundleVersion: packageJson.version });
+}

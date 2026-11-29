@@ -1,0 +1,119 @@
+import { execFile } from "node:child_process";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { PROFILE_NAME } from "@supermomonga/paseo-harness-protocol";
+import { HarnessError } from "../errors.js";
+import { BUNDLE_FILES, BUNDLE_NAME, BUNDLE_VERSION } from "../generated/bundle-files.js";
+
+const BASE_BUNDLE = "@deepseek-ai/dsh-base";
+const MARKER = ".paseo-harness.json";
+
+export type ProfileStatus =
+  | { state: "ready"; bundleVersion: string }
+  | { state: "missing" | "outdated"; reason: string; bundleVersion?: string };
+
+export const profileDirectory = (home: string) => join(home, "profiles", PROFILE_NAME);
+const bundleDirectory = (home: string) => join(profileDirectory(home), "node_modules", ...BUNDLE_NAME.split("/"));
+
+async function readJson(path: string): Promise<Record<string, unknown> | undefined> {
+  try {
+    const parsed: unknown = JSON.parse(await readFile(path, "utf8"));
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether the Harness Profile exists and carries this plugin release's Bundle. */
+export async function profileStatus(home: string): Promise<ProfileStatus> {
+  const installed = await readJson(join(bundleDirectory(home), "package.json"));
+  if (installed === undefined) return { state: "missing", reason: "the Harness Profile has no Bundle" };
+  const version = typeof installed.version === "string" ? installed.version : undefined;
+  if (version !== BUNDLE_VERSION)
+    return {
+      state: "outdated",
+      reason: `the Harness Profile has Bundle ${version ?? "of an unknown version"}, but this plugin release needs ${BUNDLE_VERSION}`,
+      ...(version ? { bundleVersion: version } : {}),
+    };
+  const marker = await readJson(join(profileDirectory(home), MARKER));
+  if (marker?.bundleVersion !== BUNDLE_VERSION) return { state: "outdated", reason: "the Harness Profile setup did not finish" };
+  return { state: "ready", bundleVersion: BUNDLE_VERSION };
+}
+
+async function writeIfMissing(path: string, contents: string): Promise<void> {
+  await writeFile(path, contents, { flag: "wx" }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "EEXIST") throw error;
+  });
+}
+
+export interface ProvisionOptions {
+  readonly home: string;
+  /** Runs dsh to check the profile once it is written. */
+  readonly node: string;
+  readonly entry: string;
+  readonly environment?: NodeJS.ProcessEnv;
+  readonly report?: (line: string) => void;
+}
+
+/**
+ * Creates or updates the Harness Profile in the Harness Home (ADR 10, ADR 12). The profile is
+ * `@deepseek-ai/dsh-base` plus this release's Bundle, written from the plugin's own copy. Files the
+ * user may edit, such as `cordis.patch.yml`, are created only when missing.
+ */
+export async function provisionProfile(options: ProvisionOptions): Promise<void> {
+  const { home } = options;
+  const report = options.report ?? (() => {});
+  const directory = profileDirectory(home);
+  await mkdir(directory, { recursive: true });
+  await rm(join(directory, MARKER), { force: true });
+
+  const manifestPath = join(directory, "package.json");
+  const manifest = (await readJson(manifestPath)) ?? { name: `dsh-profile-${PROFILE_NAME}`, private: true };
+  const dependencies = { ...((manifest.dependencies as Record<string, string> | undefined) ?? {}), [BUNDLE_NAME]: BUNDLE_VERSION };
+  const dsh = (manifest.dsh as { profile?: { bundles?: string[] } } | undefined) ?? {};
+  const bundles = [BASE_BUNDLE, BUNDLE_NAME, ...(dsh.profile?.bundles ?? []).filter((b) => b !== BASE_BUNDLE && b !== BUNDLE_NAME)];
+  await writeFile(
+    manifestPath,
+    `${JSON.stringify({ ...manifest, dependencies, dsh: { ...dsh, profile: { ...dsh.profile, bundles } } }, null, 2)}\n`,
+  );
+  await writeIfMissing(join(directory, "pnpm-workspace.yaml"), "packages:\n  - .\nnodeLinker: hoisted\nautoInstallPeers: false\n");
+  await writeIfMissing(
+    join(directory, "cordis.patch.yml"),
+    "# Your own patch layer for the paseo-harness profile. The plugin never changes this file.\n[]\n",
+  );
+  await writeIfMissing(join(directory, "cordis.yml"), "[]\n");
+
+  const target = bundleDirectory(home);
+  const staging = `${target}.staging-${process.pid}`;
+  await rm(staging, { recursive: true, force: true });
+  for (const [file, contents] of Object.entries(BUNDLE_FILES)) {
+    const path = join(staging, file);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, contents);
+  }
+  await rm(target, { recursive: true, force: true });
+  await mkdir(dirname(target), { recursive: true });
+  await rename(staging, target);
+  report(`Wrote Bundle ${BUNDLE_VERSION} into ${directory}`);
+
+  const output = await dumpConfig(options);
+  if (!output.includes("paseo-harness-startup"))
+    throw new HarnessError(
+      "PROFILE_CHECK_FAILED",
+      `dsh did not load the Bundle in the Harness Profile:\n${output.slice(-2000)}`,
+    );
+  await writeFile(join(directory, MARKER), `${JSON.stringify({ bundleVersion: BUNDLE_VERSION })}\n`);
+  report("The Harness Profile is ready");
+}
+
+function dumpConfig(options: ProvisionOptions): Promise<string> {
+  const env = { ...(options.environment ?? process.env), DSH_HOME: options.home, DSH_TELEMETRY_MODE: "DISABLED" };
+  return new Promise((resolve) =>
+    execFile(
+      options.node,
+      [options.entry, "--profile", PROFILE_NAME, "--dump-config"],
+      { env, timeout: 120_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true },
+      (error, stdout, stderr) => resolve(`${stdout}\n${stderr}${error ? `\n${error.message}` : ""}`),
+    ),
+  );
+}

@@ -1,0 +1,22 @@
+{
+  "name": "paseo-harness-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/protocol",
+    "packages/bundle",
+    "packages/provider"
+  ],
+  "scripts": {
+    "build": "bun run --cwd packages/protocol build && bun run --cwd packages/bundle build && bun scripts/embed-bundle.ts",
+    "embed": "bun scripts/embed-bundle.ts",
+    "typecheck": "bun run --cwd packages/protocol typecheck && bun run --cwd packages/bundle typecheck && bun run --cwd packages/provider typecheck",
+    "test": "bun test --cwd packages/protocol && bun test --cwd packages/bundle && bun test --cwd packages/provider",
+    "check": "bun run build && bun scripts/embed-bundle.ts --check && bun run typecheck && bun run test"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.4",
+    "@types/node": "24.19.4",
+    "typescript": "5.9.3"
+  }
+}

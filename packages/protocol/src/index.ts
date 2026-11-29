@@ -1,0 +1,189 @@
+/**
+ * The contract between the paseo-harness Provider Plugin (host) and the paseo-harness dsh Bundle
+ * (harness). The host launches one dsh process per Paseo session, or one short-lived process for a
+ * catalog request, and the two sides exchange newline-delimited JSON over the process's stdio.
+ *
+ * Paseo's own provider messages travel unchanged: the host forwards each `ProviderInput` that
+ * belongs to the process, and forwards each `ProviderEvent` the harness emits. The extra messages
+ * carry what Paseo's provider protocol does not: the session's Paseo context, child-agent requests
+ * from the harness's replacement tools, and completion notices for those children.
+ */
+import type { ProviderEvent, ProviderInput } from "@getpaseo/plugin/server/provider";
+
+export type { ProviderEvent, ProviderInput };
+
+export const HARNESS_PROTOCOL_VERSION = 1 as const;
+
+/** The Provider ID, the Paseo plugin ID, and the dsh profile name are the same string. */
+export const PROVIDER_ID = "paseo-harness";
+export const PLUGIN_ID = "paseo-harness";
+export const PROFILE_NAME = "paseo-harness";
+
+/** Environment variables the host sets when it launches the Harness Profile. */
+export const HARNESS_ENV = {
+  /** The protocol version the host speaks. The harness refuses to start without it. */
+  protocol: "PASEO_HARNESS_PROTOCOL",
+  /** What the process is for: one session, or one catalog request. */
+  role: "PASEO_HARNESS_ROLE",
+} as const;
+
+export type HarnessRole = "session" | "catalog";
+
+/** Labels the host puts on child agents created through the harness's `subagent` tool. */
+export const CHILD_LABELS = {
+  /** The Paseo agent ID of the parent that created the child with `subagent`. */
+  parent: "paseo-harness.parent",
+  /** The child's subagent depth: 1 for a child of a top-level agent. */
+  depth: "paseo-harness.depth",
+  /** The name the parent uses for the child in `send_message` and `interrupt_agent`. */
+  name: "paseo-harness.name",
+} as const;
+
+/** The name a child uses for the agent that created it, as in dsh. */
+export const PARENT_AGENT_NAME = "lead";
+
+/** Limits on children created with `subagent`, the same defaults as dsh's built-in subagents. */
+export interface ChildLimits {
+  /** How deep `subagent` children may nest. 1 means children cannot create children. */
+  maxDepth: number;
+  /** How many `subagent` children of one parent may run at the same time. */
+  maxActiveChildren: number;
+}
+
+export const DEFAULT_CHILD_LIMITS: ChildLimits = { maxDepth: 1, maxActiveChildren: 8 };
+
+/** What the host knows about the Paseo agent behind a session, sent with `session.open` and `catalog`. */
+export interface HarnessSessionContext {
+  /** The provider capabilities the host negotiated with Paseo for this connection. */
+  capabilities: readonly string[];
+  /** The Paseo agent that owns the session, when Paseo reported one. */
+  agentId?: string;
+  /** The agent's own subagent depth: 0 for an agent not created by `subagent`. */
+  depth: number;
+  /** The agent's name when its parent created it with `subagent`. */
+  childName?: string;
+  limits: ChildLimits;
+}
+
+/** A child agent as the harness's subagent tools report it. */
+export interface ChildSummary {
+  id: string;
+  /** The name the parent uses for the child. */
+  name: string;
+  label: string;
+  status: "running" | "idle" | "error" | "closed";
+  /** The Paseo agent that created it with `subagent`. */
+  parentId?: string;
+  depth: number;
+}
+
+export interface ChildCreateParams {
+  /** The child's name, unique among the parent's children. */
+  name: string;
+  /** A short label for the child, from the tool's `description`. */
+  description: string;
+  prompt: string;
+  /** Absolute working directory. The parent's when absent. */
+  cwd?: string;
+  /** The paseo-harness model ID (a Route) for the child. The parent's when absent. */
+  model?: string;
+  /** The paseo-harness thinking option for the child. The parent's when absent. */
+  thinkingOption?: string;
+  /** The paseo-harness mode for the child. The parent's when absent. */
+  mode?: string;
+}
+
+/** Requests from the harness to the host, answered with `rpc.result`. */
+export interface HarnessRpcMethods {
+  "child.create": { params: ChildCreateParams; result: ChildSummary };
+  "child.send": { params: { childId: string; message: string }; result: { delivered: true } };
+  "child.interrupt": { params: { childId: string }; result: { accepted: true } };
+  "child.list": {
+    params: { scope: "children" | "descendants" };
+    result: { children: ChildSummary[] };
+  };
+  /** A `subagent` child sends a message to the agent that created it. */
+  "parent.send": { params: { message: string }; result: { delivered: true } };
+}
+
+export type HarnessRpcMethod = keyof HarnessRpcMethods;
+
+export type HarnessRpcCall = {
+  [M in HarnessRpcMethod]: { method: M; params: HarnessRpcMethods[M]["params"] };
+}[HarnessRpcMethod];
+
+export type HarnessRpcResult =
+  | { ok: true; value: unknown }
+  | { ok: false; error: { message: string; code?: string } };
+
+/** A child created with `subagent` reached a point the parent should hear about. */
+export interface ChildSettledNotice {
+  childId: string;
+  name: string;
+  label: string;
+  outcome: "finished" | "failed" | "canceled" | "needs_permission";
+  /** The child's last assistant message, when it has one. */
+  message?: string;
+  error?: string;
+}
+
+/** Messages the host writes to the harness's stdin. */
+export type HostMessage =
+  | { type: "input"; input: ProviderInput; context?: HarnessSessionContext }
+  | { type: "rpc.result"; id: string; result: HarnessRpcResult }
+  | { type: "child.settled"; notice: ChildSettledNotice };
+
+/** Messages the harness writes to its stdout. */
+export type HarnessMessage =
+  | { type: "ready"; protocol: number; bundleVersion: string; dshVersion?: string }
+  | { type: "event"; event: ProviderEvent }
+  | { type: "rpc"; id: string; call: HarnessRpcCall }
+  | { type: "log"; level: "debug" | "info" | "warn" | "error"; message: string };
+
+export function encodeMessage(message: HostMessage | HarnessMessage): string {
+  return `${JSON.stringify(message)}\n`;
+}
+
+/**
+ * Splits a byte stream into JSON messages, one per line. Calls `onMessage` for each complete
+ * line that parses as a JSON object, and `onInvalid` for any other line.
+ */
+export function createLineDecoder<Message>(handlers: {
+  onMessage(message: Message): void;
+  onInvalid?(line: string, error: unknown): void;
+}): { push(chunk: string | Uint8Array): void; end(): void } {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  const flushLine = (line: string) => {
+    const trimmed = line.trim();
+    if (trimmed === "") return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch (error) {
+      handlers.onInvalid?.(trimmed, error);
+      return;
+    }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      handlers.onInvalid?.(trimmed, new Error("message is not a JSON object"));
+      return;
+    }
+    handlers.onMessage(parsed as Message);
+  };
+  return {
+    push(chunk) {
+      buffer += typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true });
+      let newline = buffer.indexOf("\n");
+      while (newline !== -1) {
+        flushLine(buffer.slice(0, newline));
+        buffer = buffer.slice(newline + 1);
+        newline = buffer.indexOf("\n");
+      }
+    },
+    end() {
+      buffer += decoder.decode();
+      if (buffer !== "") flushLine(buffer);
+      buffer = "";
+    },
+  };
+}

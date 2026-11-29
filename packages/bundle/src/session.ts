@@ -1,0 +1,675 @@
+import { randomUUID } from "node:crypto";
+import { realpath } from "node:fs/promises";
+import type { Context } from "@deepseek-ai/cordis";
+import type { Agent, AgentHandle } from "@deepseek-ai/dsh-agent";
+import { createUserMessage, type ContentBlock, type TokenUsage, type UserMessage } from "@deepseek-ai/dsh-llm";
+import * as McpClient from "@deepseek-ai/dsh-mcp-client";
+import { setSandboxMode } from "@deepseek-ai/dsh-sandbox-policy";
+import type { SessionEvent, SessionId } from "@deepseek-ai/dsh-session";
+import { defineTool } from "@deepseek-ai/dsh-tools";
+import { setApprovalPolicy } from "@deepseek-ai/dsh-user-approval";
+import type { JsonValue } from "@getpaseo/protocol/agent-types";
+import type {
+  ProviderCommand,
+  ProviderConfigChanges,
+  ProviderInput,
+  ProviderMetric,
+  ProviderPersistence,
+  ProviderPrompt,
+  ProviderTimelineItem,
+  ProviderUsage,
+} from "@getpaseo/plugin/server/provider";
+import type { ChildSettledNotice, HarnessSessionContext } from "@supermomonga/paseo-harness-protocol";
+import { listRoutes, parseRouteId, reasoningEffortOf, routeId, thinkingOptionsOf, type Route, type RouteDetails } from "./catalog.js";
+import type { HostChannel } from "./channel.js";
+import { promptText, toDshContent } from "./content.js";
+import { DEFAULT_MODE, MODES, modeById, type ModeDefinition } from "./modes.js";
+import { Permissions, type PermissionState } from "./permissions.js";
+import { paseoSystemPrompt, PASEO_SECTION_ORDER, subagentGuidance } from "./prompts.js";
+import { ChildDirectory, registerSubagentTools, settledNoticeText } from "./subagent-tools.js";
+import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
+
+declare module "@deepseek-ai/dsh-llm" {
+  interface MessageSourceMap {
+    "paseo-child-settled": { kind: "paseo-child-settled"; form: "notice"; summary: string; name: string };
+  }
+}
+
+type OpenInput = Extract<ProviderInput, { type: "session.open" }>;
+
+const PERSISTENCE_VERSION = 1;
+
+interface PersistedState {
+  dshSessionId: string;
+  allowed: string[];
+}
+
+function readPersisted(persistence: ProviderPersistence | undefined): PersistedState | undefined {
+  if (persistence?.version !== PERSISTENCE_VERSION) return undefined;
+  const data = persistence.data as Partial<PersistedState> | null;
+  if (!data || typeof data.dshSessionId !== "string") return undefined;
+  return { dshSessionId: data.dshSessionId, allowed: Array.isArray(data.allowed) ? data.allowed.filter((v) => typeof v === "string") : [] };
+}
+
+interface TurnState {
+  readonly id: string;
+  readonly dshTurn: number;
+  readonly startedAt: number;
+  usage: { input: number; cached: number; output: number };
+}
+
+interface StreamBlock {
+  kind: "text" | "reasoning";
+  text: string;
+}
+
+const STREAM_FLUSH_MS = 60;
+
+/** One Paseo session, served by one dsh agent in this process. */
+export class HarnessSession {
+  private agent!: Agent;
+  private handle!: AgentHandle;
+  private mode: ModeDefinition;
+  /** The mode to return to when the plan is approved. */
+  private workMode: ModeDefinition;
+  private routes: RouteDetails[] = [];
+  private readonly turnQueue: string[] = [];
+  private turn: TurnState | undefined;
+  private readonly totals = { turns: 0, input: 0, cached: 0, output: 0 };
+  private readonly streams = new Map<string, { turn: number; step: number; blocks: Map<number, StreamBlock> }>();
+  private readonly dirty = new Set<string>();
+  private flushTimer: NodeJS.Timeout | undefined;
+  private readonly toolCalls = new Map<string, { name: string; args: Record<string, unknown> }>();
+  private readonly permissionState: PermissionState = { allowed: new Set() };
+  private readonly permissions: Permissions;
+  private readonly children = new ChildDirectory();
+  private structured: { schema: JsonValue; turnId?: string; value?: JsonValue } | undefined;
+  private readonly disposers: Array<() => void> = [];
+  private closed = false;
+
+  constructor(
+    private readonly ctx: Context,
+    private readonly channel: HostChannel,
+    private readonly input: OpenInput,
+    private readonly context: HarnessSessionContext,
+  ) {
+    this.mode = modeById(input.config.mode) ?? modeById(DEFAULT_MODE)!;
+    this.workMode = this.mode.plan ? modeById(DEFAULT_MODE)! : this.mode;
+    this.permissions = new Permissions({
+      sessionId: input.sessionId,
+      channel,
+      state: this.permissionState,
+      mode: () => this.mode,
+      toolPolicy: input.config.toolPolicy,
+      persist: () => this.emitPersistence(),
+      onPlanApproved: () => this.leavePlan(),
+    });
+  }
+
+  get sessionId(): string {
+    return this.input.sessionId;
+  }
+
+  private has(capability: string): boolean {
+    return this.context.capabilities.includes(capability);
+  }
+
+  // --- open ---------------------------------------------------------------------------------
+
+  async open(): Promise<void> {
+    const { config } = this.input;
+    const persisted = readPersisted(this.input.persistence);
+    for (const key of persisted?.allowed ?? []) this.permissionState.allowed.add(key);
+    this.routes = await listRoutes(this.ctx, { resolve: false });
+    const route = parseRouteId(config.model);
+    const agentOptions = route
+      ? { provider: route.provider, model: route.model, ...(reasoningEffortOf(config.thinkingOption) ? { reasoningEffort: reasoningEffortOf(config.thinkingOption)! } : {}) }
+      : undefined;
+    const setup = (agentCtx: Context, agent: Agent) => this.setup(agentCtx, agent);
+    if (persisted) {
+      if (this.ctx.sessions.get(persisted.dshSessionId as SessionId) !== undefined)
+        throw new Error("This dsh session is already open in another process.");
+      this.handle = await this.ctx.agents.resume({
+        resumeSessionId: persisted.dshSessionId as SessionId,
+        ...(agentOptions ? { agentOptions } : {}),
+        setup,
+      });
+    } else {
+      this.handle = await this.ctx.agents.create({
+        sessionId: randomUUID() as SessionId,
+        meta: { cwd: await realpath(config.cwd).catch(() => config.cwd) },
+        ...(agentOptions ? { agentOptions } : {}),
+        setup,
+      });
+    }
+    this.agent = this.handle.agent;
+    await this.ctx.sessions.flush(this.agent.session);
+    if (!persisted) this.applyMode(this.mode, false);
+    this.channel.emit({
+      type: "session.opened",
+      requestId: this.input.requestId,
+      sessionId: this.sessionId,
+      capabilities: this.context.capabilities,
+      restoration: "core",
+      persistence: this.persistence(),
+      cwd: config.cwd,
+    });
+    if (persisted && this.input.history === "replay") this.replay();
+    await this.emitConfig();
+    await this.emitCommands();
+    this.channel.emit({ type: "session.ready", requestId: this.input.requestId, sessionId: this.sessionId });
+  }
+
+  private async setup(agentCtx: Context, agent: Agent): Promise<void> {
+    const { config } = this.input;
+    for (const [serverName, server] of Object.entries(config.mcpServers)) {
+      if (!/^[A-Za-z0-9_-]{1,32}$/u.test(serverName)) {
+        this.channel.log("warn", `Skipped MCP server "${serverName}": dsh needs 1-32 letters, digits, underscores, or hyphens.`);
+        continue;
+      }
+      if (server.type === "sse") {
+        this.channel.log("warn", `Skipped MCP server "${serverName}": dsh does not support SSE servers.`);
+        continue;
+      }
+      const options =
+        server.type === "stdio"
+          ? { transport: "stdio" as const, serverName, command: server.command, args: server.args ?? [], env: server.env ?? {}, cwd: config.cwd }
+          : { transport: "streamable-http" as const, serverName, url: server.url, headers: server.headers ?? {} };
+      try {
+        await agentCtx.plugin(McpClient, McpClient.Config({ ...options, failOnStartupError: false }));
+      } catch (error) {
+        this.channel.log("warn", `MCP server "${serverName}" did not start: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    agentCtx.systemPrompt.section({
+      name: "paseo-harness:agents",
+      order: PASEO_SECTION_ORDER,
+      text: subagentGuidance(this.context, this.context.childName),
+      interpolate: false,
+    });
+    if (config.systemPrompt?.trim())
+      agentCtx.systemPrompt.section({
+        name: "paseo-harness:paseo",
+        order: PASEO_SECTION_ORDER + 1,
+        text: paseoSystemPrompt(config.systemPrompt),
+        interpolate: false,
+      });
+    agentCtx.systemPrompt.context({
+      name: "paseo-harness:structured-output",
+      order: PASEO_SECTION_ORDER,
+      text: () =>
+        this.structured
+          ? `This turn must end with a structured answer. When you are done, call structured_output once with a value that matches this JSON schema:\n${JSON.stringify(this.structured.schema)}`
+          : "",
+    });
+    registerSubagentTools(agentCtx, { channel: this.channel, children: this.children, context: this.context, cwd: config.cwd });
+    agentCtx.tools.register(
+      defineTool({
+        name: "structured_output",
+        description: "Deliver this turn's final answer as JSON that matches the schema in your instructions. Ends the turn.",
+        parameters: { value: { type: "json", required: true, description: "The answer, matching the schema." } },
+        output: {
+          schema: { type: "object", additionalProperties: false, properties: { accepted: { type: "boolean", required: true } } },
+          render: () => [{ type: "text", text: "structured answer recorded" }],
+        },
+        async execute(args, exec) {
+          return sessionRecordStructured(args.value as JsonValue, exec);
+        },
+      }),
+      { when: () => this.structured !== undefined },
+    );
+    const sessionRecordStructured = (value: JsonValue, exec: { concludeTurn(): void }) => {
+      if (this.structured) this.structured.value = value;
+      exec.concludeTurn();
+      return Promise.resolve({ accepted: true });
+    };
+    this.disposers.push(this.permissions.attach(agentCtx, agent));
+    agentCtx.on("session/event", (session, event) => {
+      if (session === agent.session) this.onEvent(event, false);
+    });
+    agentCtx.on("agent/assistant-stream", ({ agent: streaming, frame }) => {
+      if (streaming === agent) this.onStream(frame);
+    });
+  }
+
+  // --- configuration ------------------------------------------------------------------------
+
+  private currentRoute(): Route | undefined {
+    const current = this.agent.model.current();
+    return current ? { provider: current.provider, model: current.model } : undefined;
+  }
+
+  private async emitConfig(): Promise<void> {
+    const route = this.currentRoute();
+    const selected = this.agent.model.current();
+    const id = route ? routeId(route) : undefined;
+    let info: Awaited<ReturnType<Context["llm"]["resolveModelInfo"]>> | undefined;
+    if (route) info = await this.ctx.llm.resolveModelInfo(route.provider, route.model, AbortSignal.timeout(8_000)).catch(() => undefined);
+    const models = this.routes.map((entry) => entry.model);
+    if (id && !models.some((model) => model.id === id)) models.push({ id, label: id });
+    const thinkingOptions = thinkingOptionsOf(info);
+    this.channel.emit({
+      type: "session.config",
+      sessionId: this.sessionId,
+      config: {
+        ...(id ? { model: id } : {}),
+        mode: this.mode.id,
+        ...(thinkingOptions.length > 0 ? { thinkingOption: selected?.reasoningEffort ? String(selected.reasoningEffort) : "default" } : {}),
+        models,
+        modes: MODES.map((mode) => mode.mode),
+        thinkingOptions,
+        controls: [],
+        providerOptions: {},
+      },
+    });
+  }
+
+  private async emitCommands(): Promise<void> {
+    const commands: ProviderCommand[] = [];
+    try {
+      for (const command of this.ctx.commands.list(this.agent))
+        commands.push({
+          name: command.name,
+          description: command.description,
+          kind: "command",
+          ...(command.input?.hint ? { argumentHint: command.input.hint } : {}),
+        });
+    } catch {
+      // A profile without commands still offers skills.
+    }
+    try {
+      const skills = await this.ctx.skills.list({ cwd: this.input.config.cwd });
+      for (const skill of skills)
+        if (skill.invocation.userInvocable && !commands.some((c) => c.name === skill.name))
+          commands.push({ name: skill.name, description: skill.description, kind: "skill" });
+    } catch (error) {
+      this.channel.log("warn", `Could not list skills: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    this.channel.emit({ type: "session.commands", sessionId: this.sessionId, commands });
+  }
+
+  private applyMode(mode: ModeDefinition, notify: boolean): void {
+    this.mode = mode;
+    if (!mode.plan) this.workMode = mode;
+    setSandboxMode(this.agent.session, mode.sandbox);
+    if (notify) this.ctx.approval.setPolicy(this.agent, mode.approval);
+    else setApprovalPolicy(this.agent.session, mode.approval);
+    const plan = this.ctx.planMode.get(this.agent);
+    if (plan.active !== mode.plan) this.ctx.planMode.set(this.agent, mode.plan);
+  }
+
+  private leavePlan(): void {
+    if (!this.mode.plan) return;
+    this.applyMode(this.workMode, true);
+    void this.emitConfig();
+  }
+
+  async configure(requestId: string, changes: ProviderConfigChanges): Promise<void> {
+    try {
+      const keys = Object.keys(changes.providerOptions ?? {});
+      if (keys.length > 0) throw new Error(`paseo-harness has no provider option ${keys.join(", ")}`);
+      if (changes.model !== undefined || changes.thinkingOption !== undefined) {
+        const current = this.agent.model.current();
+        const route = changes.model ? parseRouteId(changes.model) : current ? { provider: current.provider, model: current.model } : undefined;
+        if (changes.model && route === undefined) throw new Error(`Unknown model ${changes.model}`);
+        if (route) {
+          const effort =
+            changes.thinkingOption !== undefined
+              ? reasoningEffortOf(changes.thinkingOption)
+              : changes.model
+                ? undefined
+                : current?.reasoningEffort;
+          this.agent.model.select({ provider: route.provider, model: route.model, ...(effort ? { reasoningEffort: effort } : {}) });
+        }
+      }
+      if (changes.mode !== undefined) {
+        const mode = modeById(changes.mode ?? DEFAULT_MODE);
+        if (mode === undefined) throw new Error(`Unknown mode ${changes.mode}`);
+        this.applyMode(mode, true);
+      }
+      await this.emitConfig();
+      this.channel.emit({ type: "request.completed", requestId });
+    } catch (error) {
+      this.channel.emit({ type: "request.failed", requestId, error: { message: error instanceof Error ? error.message : String(error) } });
+    }
+  }
+
+  // --- prompts and turns --------------------------------------------------------------------
+
+  async prompt(prompt: ProviderPrompt): Promise<void> {
+    const result = (value: Parameters<HostChannel["emit"]>[0]) => this.channel.emit(value);
+    try {
+      let content: ContentBlock[];
+      let text: string;
+      if (prompt.input.type === "command") {
+        const { name, arguments: args } = prompt.input;
+        const line = `/${name}${args ? ` ${args}` : ""}`;
+        const command = safeList(() => this.ctx.commands.list(this.agent)).find((entry) => entry.name === name);
+        if (command) {
+          const execution = await this.ctx.commands.execute(this.agent, line, [], AbortSignal.timeout(600_000));
+          void execution;
+          result({ type: "session.prompt_result", sessionId: this.sessionId, clientMessageId: prompt.clientMessageId, result: { type: "completed" } });
+          await this.emitConfig();
+          return;
+        }
+        content = [{ type: "text", text: line }];
+        text = line;
+      } else {
+        const images = this.imagesSupported();
+        content = await toDshContent(this.ctx, prompt.input.content, { imagesSupported: images });
+        text = promptText(prompt.input.content);
+      }
+      if (prompt.outputSchema !== undefined) this.structured = { schema: prompt.outputSchema };
+      const message = createUserMessage({ content, source: { kind: "user" } }) as UserMessage;
+      const running = this.agent.status === "running" && this.turn !== undefined;
+      if (running && prompt.delivery === "steer") {
+        this.agent.steer(message);
+        this.emitItem({ type: "user_message", id: `user:${message.id}`, text, clientMessageId: prompt.clientMessageId });
+        result({ type: "session.prompt_result", sessionId: this.sessionId, clientMessageId: prompt.clientMessageId, result: { type: "steer", turnId: this.turn!.id } });
+        return;
+      }
+      const turnId = randomUUID();
+      this.turnQueue.push(turnId);
+      if (this.structured && this.structured.turnId === undefined) this.structured.turnId = turnId;
+      this.emitItem({ type: "user_message", id: `user:${turnId}`, text, clientMessageId: prompt.clientMessageId });
+      result({ type: "session.prompt_result", sessionId: this.sessionId, clientMessageId: prompt.clientMessageId, result: { type: "turn", turnId } });
+      this.agent.followup(message);
+    } catch (error) {
+      result({
+        type: "session.prompt_result",
+        sessionId: this.sessionId,
+        clientMessageId: prompt.clientMessageId,
+        result: { type: "failed", error: { message: error instanceof Error ? error.message : String(error), ...(isCoded(error) ? { code: error.code } : {}) } },
+      });
+    }
+  }
+
+  private imagesSupported(): boolean {
+    const route = this.currentRoute();
+    if (!route) return false;
+    const entry = this.routes.find((candidate) => candidate.model.id === routeId(route));
+    return entry?.model.metadata?.images === true;
+  }
+
+  interrupt(requestId: string): void {
+    this.permissions.cancelAll();
+    if (this.agent.status === "running") this.agent.cancel({ kind: "user" });
+    this.channel.emit({ type: "request.completed", requestId });
+  }
+
+  permission(permissionId: string, response: Parameters<Permissions["respond"]>[1]): void {
+    this.permissions.respond(permissionId, response);
+  }
+
+  canStopRuntime(requestId: string): void {
+    const canStop = this.agent.status === "idle" && this.permissions.pendingCount === 0 && this.children.running() === 0;
+    this.channel.emit({ type: "session.can_stop_runtime", requestId, sessionId: this.sessionId, canStop });
+  }
+
+  /** A `subagent` child settled: tell the agent the way dsh tells it about its own subagents. */
+  childSettled(notice: ChildSettledNotice): void {
+    this.children.settled(notice);
+    const text = settledNoticeText(notice);
+    const message = createUserMessage({
+      content: [{ type: "text", text }],
+      source: { kind: "paseo-child-settled", form: "notice", summary: text.split("\n")[0]!.slice(0, 120), name: notice.name },
+    }) as UserMessage;
+    if (this.agent.status === "running") this.agent.steer(message);
+    else this.agent.followup(message);
+  }
+
+  async close(requestId: string): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    this.permissions.cancelAll();
+    try {
+      if (this.agent.status === "running") this.agent.cancel({ kind: "user" });
+      await Promise.race([this.agent.whenIdle(), delay(10_000)]);
+      await this.ctx.sessions.flush(this.agent.session);
+      await this.handle.dispose();
+    } catch (error) {
+      this.channel.log("warn", `Closing the dsh session failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    for (const dispose of this.disposers) dispose();
+    this.channel.emit({ type: "request.completed", requestId });
+  }
+
+  // --- events -------------------------------------------------------------------------------
+
+  private persistence(): ProviderPersistence {
+    return {
+      version: PERSISTENCE_VERSION,
+      data: { dshSessionId: String(this.agent.session.header.id), allowed: [...this.permissionState.allowed] } satisfies PersistedState,
+    };
+  }
+
+  private emitPersistence(): void {
+    this.channel.emit({ type: "session.persistence", sessionId: this.sessionId, persistence: this.persistence() });
+  }
+
+  private emitItem(item: ProviderTimelineItem): void {
+    this.channel.emit({ type: "timeline.item", sessionId: this.sessionId, item });
+  }
+
+  private replay(): void {
+    for (const event of this.agent.session.snapshotEvents()) this.onEvent(event, true);
+  }
+
+  private onEvent(event: SessionEvent, replay: boolean): void {
+    const data = event.data as Record<string, unknown> & Record<string, any>;
+    switch (event.type as string) {
+      case "turn/start": {
+        if (replay) return;
+        const id = this.turnQueue.shift() ?? randomUUID();
+        this.turn = { id, dshTurn: data.turn as number, startedAt: Date.now(), usage: { input: 0, cached: 0, output: 0 } };
+        this.channel.emit({ type: "session.turn", sessionId: this.sessionId, turnId: id, state: "started" });
+        return;
+      }
+      case "turn/end": {
+        if (replay) {
+          this.channel.emit({ type: "session.turn", sessionId: this.sessionId, turnId: `history:${data.turn}`, state: "completed" });
+          return;
+        }
+        this.finishTurn(data.reason as { kind?: string; type?: string; error?: { message?: string; code?: string } } | string);
+        return;
+      }
+      case "user/message": {
+        const message = data as unknown as UserMessage;
+        const source = (message.source as { kind?: string } | undefined)?.kind;
+        const text = contentText(message.content as Array<{ type: string; text?: string }>);
+        if (source === "user") {
+          if (replay) this.emitItem({ type: "user_message", id: `user:${event.seq}`, text });
+          return;
+        }
+        if (source === "paseo-child-settled")
+          this.emitItem({ type: "notification", id: `notice:${event.seq}`, level: "info", message: text.split("\n")[0] ?? text });
+        return;
+      }
+      case "assistant/message": {
+        const message = data.message as { content: ContentBlock[] };
+        const turn = data.turn as number;
+        const step = data.step as number;
+        message.content.forEach((block, index) => {
+          if (block.type === "text" && block.text.trim() !== "")
+            this.emitItem({ type: "assistant_message", id: `assistant:${turn}:${step}:${index}`, text: block.text });
+          else if (block.type === "reasoning" && "text" in block && typeof block.text === "string" && block.text.trim() !== "")
+            this.emitItem({ type: "reasoning", id: `reasoning:${turn}:${step}:${index}`, text: block.text });
+        });
+        if (!replay && data.usage) this.recordUsage(data.usage as TokenUsage);
+        return;
+      }
+      case "tool/call": {
+        const callId = String(data.callId);
+        const name = String(data.name);
+        const args = parseArguments(data.arguments as string);
+        this.toolCalls.set(callId, { name, args });
+        this.emitItem({ type: "tool_call", id: `tool:${callId}`, callId, name, detail: toolDetail(name, args), status: "running", error: null });
+        return;
+      }
+      case "tool/result": {
+        const message = data.message as { toolCallId: string; content?: Array<{ type: string; text?: string }>; isError?: boolean };
+        const callId = String(message.toolCallId);
+        const call = this.toolCalls.get(callId) ?? { name: "tool", args: {} };
+        const output = contentText(message.content);
+        const detail = toolDetail(call.name, call.args, output);
+        if (message.isError)
+          this.emitItem({ type: "tool_call", id: `tool:${callId}`, callId, name: call.name, detail, status: "failed", error: output || "failed" });
+        else this.emitItem({ type: "tool_call", id: `tool:${callId}`, callId, name: call.name, detail, status: "completed", error: null });
+        return;
+      }
+      case "todo/write": {
+        const todos = (data.todos ?? []) as Array<{ content: string; status: "pending" | "in_progress" | "completed" }>;
+        this.emitItem({
+          type: "todo",
+          id: `todo:${event.seq}`,
+          items: todos.map((todo) => ({ text: todo.content, completed: todo.status === "completed", status: todo.status })),
+        });
+        return;
+      }
+      case "plan/mode": {
+        if (replay) return;
+        if (data.active === false && this.mode.plan) this.leavePlan();
+        else if (data.active === true && !this.mode.plan) {
+          this.mode = modeById("plan")!;
+          void this.emitConfig();
+        }
+        return;
+      }
+      case "compaction/start":
+        this.emitItem({ type: "compaction", id: `compaction:${data.compactionId}`, status: "loading" });
+        return;
+      case "compaction/end":
+        this.emitItem({ type: "compaction", id: `compaction:${data.compactionId}`, status: "completed" });
+        return;
+      default:
+        return;
+    }
+  }
+
+  private finishTurn(reason: { kind?: string; type?: string; error?: { message?: string; code?: string } } | string): void {
+    this.flushStreams();
+    const turn = this.turn;
+    this.turn = undefined;
+    if (turn === undefined) return;
+    if (this.structured && this.structured.turnId === turn.id) {
+      if (this.structured.value !== undefined)
+        this.emitItem({ type: "assistant_message", id: `structured:${turn.id}`, text: JSON.stringify(this.structured.value) });
+      this.structured = undefined;
+    }
+    const kind = typeof reason === "string" ? reason : (reason.kind ?? reason.type ?? "completed");
+    this.totals.turns++;
+    const base = { type: "session.turn" as const, sessionId: this.sessionId, turnId: turn.id };
+    if (kind === "aborted" || kind === "interrupted") this.channel.emit({ ...base, state: "canceled" });
+    else if (kind === "error" || kind === "blocked") {
+      const error = typeof reason === "string" ? undefined : reason.error;
+      this.channel.emit({
+        ...base,
+        state: "failed",
+        error: { message: error?.message ?? (kind === "blocked" ? "The turn was blocked" : "The turn failed"), ...(error?.code ? { code: error.code } : {}) },
+      });
+    } else this.channel.emit({ ...base, state: "completed", metrics: this.turnMetrics(turn) });
+    if (this.has("session.metrics"))
+      this.channel.emit({
+        type: "session.metrics",
+        sessionId: this.sessionId,
+        metrics: [
+          { label: "Turns", value: String(this.totals.turns) },
+          { label: "Tokens", value: `${formatTokens(this.totals.input)} ↑ · ${formatTokens(this.totals.output)} ↓` },
+          ...(this.totals.input > 0 ? [{ label: "Cache", value: `${Math.round((this.totals.cached / this.totals.input) * 100)}%` }] : []),
+        ],
+      });
+  }
+
+  private turnMetrics(turn: TurnState): ProviderMetric[] {
+    const route = this.currentRoute();
+    const metrics: ProviderMetric[] = [];
+    if (route) metrics.push({ label: "Model", value: routeId(route) });
+    metrics.push({ label: "Elapsed", value: `${((Date.now() - turn.startedAt) / 1000).toFixed(1)}s` });
+    if (turn.usage.input + turn.usage.output > 0)
+      metrics.push({ label: "Tokens", value: `${formatTokens(turn.usage.input)} ↑ · ${formatTokens(turn.usage.output)} ↓` });
+    if (turn.usage.input > 0) metrics.push({ label: "Cache", value: `${Math.round((turn.usage.cached / turn.usage.input) * 100)}%` });
+    return metrics;
+  }
+
+  private recordUsage(usage: TokenUsage): void {
+    const cached = usage.cacheReadTokens ?? 0;
+    const input = usage.inputTokens + cached + (usage.cacheWriteTokens ?? 0);
+    if (this.turn) {
+      this.turn.usage.input += input;
+      this.turn.usage.cached += cached;
+      this.turn.usage.output += usage.outputTokens;
+    }
+    this.totals.input += input;
+    this.totals.cached += cached;
+    this.totals.output += usage.outputTokens;
+    const providerUsage: ProviderUsage = { inputTokens: input, cachedInputTokens: cached, outputTokens: usage.outputTokens };
+    try {
+      providerUsage.contextWindowUsedTokens = this.ctx.tokenMeter.measure(this.agent.session).totalTokens;
+    } catch {
+      // The meter is optional.
+    }
+    const route = this.currentRoute();
+    const window = route ? this.routes.find((entry) => entry.model.id === routeId(route))?.model.contextWindowMaxTokens : undefined;
+    if (window) providerUsage.contextWindowMaxTokens = window;
+    this.channel.emit({ type: "session.usage", sessionId: this.sessionId, ...(this.turn ? { turnId: this.turn.id } : {}), usage: providerUsage });
+  }
+
+  private onStream(frame: { type: string; attemptId?: unknown; turn?: number; step?: number; chunk?: { type: string; index?: number; text?: string } }): void {
+    const attempt = String(frame.attemptId);
+    if (frame.type === "start") {
+      this.streams.set(attempt, { turn: frame.turn ?? 0, step: frame.step ?? 0, blocks: new Map() });
+      return;
+    }
+    const stream = this.streams.get(attempt);
+    if (stream === undefined) return;
+    if (frame.type === "end") {
+      this.flushStreams();
+      this.streams.delete(attempt);
+      return;
+    }
+    const chunk = frame.chunk;
+    if (chunk === undefined || chunk.index === undefined) return;
+    if (chunk.type !== "text-delta" && chunk.type !== "reasoning-delta") return;
+    const kind = chunk.type === "text-delta" ? "text" : "reasoning";
+    const block = stream.blocks.get(chunk.index) ?? { kind, text: "" };
+    block.text += chunk.text ?? "";
+    stream.blocks.set(chunk.index, block);
+    this.dirty.add(`${attempt}:${chunk.index}`);
+    this.flushTimer ??= setTimeout(() => this.flushStreams(), STREAM_FLUSH_MS);
+  }
+
+  private flushStreams(): void {
+    if (this.flushTimer) clearTimeout(this.flushTimer);
+    this.flushTimer = undefined;
+    for (const key of this.dirty) {
+      const separator = key.lastIndexOf(":");
+      const stream = this.streams.get(key.slice(0, separator));
+      const index = Number(key.slice(separator + 1));
+      const block = stream?.blocks.get(index);
+      if (!stream || !block || block.text.trim() === "") continue;
+      const id = `${block.kind === "text" ? "assistant" : "reasoning"}:${stream.turn}:${stream.step}:${index}`;
+      this.emitItem(block.kind === "text" ? { type: "assistant_message", id, text: block.text } : { type: "reasoning", id, text: block.text });
+    }
+    this.dirty.clear();
+  }
+}
+
+function safeList<T>(list: () => readonly T[]): readonly T[] {
+  try {
+    return list();
+  } catch {
+    return [];
+  }
+}
+
+function isCoded(error: unknown): error is { code: string } {
+  return typeof error === "object" && error !== null && typeof (error as { code?: unknown }).code === "string";
+}
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export function formatTokens(value: number): string {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
+  return String(value);
+}
