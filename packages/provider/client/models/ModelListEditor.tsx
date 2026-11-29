@@ -308,12 +308,13 @@ function ReasoningLevels({
   return (
     <Field
       label="Reasoning levels"
+      info="The API value is sent in the request's reasoning-effort field, such as OpenAI's reasoning_effort. It defaults to the level name; where the provider's API documentation specifies a different value, follow it. Off turns reasoning off and needs no value."
       error={failure}
       trailing={<Check label="On" checked={entries !== undefined} disabled={disabled} onToggle={() => onChange(entries === undefined ? initialEfforts(offered) : undefined)} theme={theme} />}
       theme={theme}
     >
       {entries === undefined ? (
-        <Line text="The API value is sent in the request's reasoning-effort field. Off turns reasoning off and needs no value." theme={theme} />
+        <Line text="Off: the model does not reason, and the model picker offers no level." theme={theme} />
       ) : (
         <View style={{ gap: 6 }}>
           {entries.map(([level, api], i) => {

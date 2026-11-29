@@ -23,7 +23,6 @@ export function ApiKeyField({
   theme: PluginTheme;
 }) {
   const [reveal, setReveal] = useState(false);
-  const [help, setHelp] = useState(false);
   const typed = value.kind === "typed" ? value.text : "";
   const applied = value.kind === "removal" && value.applied;
   const line = view.failure
@@ -34,10 +33,12 @@ export function ApiKeyField({
   return (
     <Field
       label="API key"
-      theme={theme}
-      trailing={
-        view.helpRefs.length > 0 ? <Button label={help ? "Hide details" : "Authentication details"} theme={theme} onPress={() => setHelp(!help)} /> : undefined
+      info={
+        view.helpRefs.length > 0
+          ? `Saved credentials are used first. Environment fallbacks, in order: ${view.helpRefs.join(" / ")}. Sources are the launch environment, $cwd/.env, then $DSH_HOME/.env.`
+          : undefined
       }
+      theme={theme}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <View style={{ flex: 1 }}>
@@ -63,12 +64,6 @@ export function ApiKeyField({
         {value.kind === "removal" && !value.applied ? <Button label="Keep saved key" theme={theme} disabled={disabled} onPress={() => onChange({ kind: "untouched" })} /> : null}
       </View>
       {line ? <Line text={line.text} tone={line.tone} theme={theme} /> : null}
-      {help ? (
-        <Line
-          text={`Saved credentials are used first. Environment fallbacks shown here, in order: ${view.helpRefs.join(" / ")}. Sources are launch environment, $cwd/.env, then $DSH_HOME/.env.`}
-          theme={theme}
-        />
-      ) : null}
     </Field>
   );
 }

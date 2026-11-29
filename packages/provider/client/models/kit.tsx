@@ -1,5 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
+import { Icon, SettingsSection, TextInput } from "@getpaseo/plugin/client/ui";
 import type { ReactNode } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 
@@ -29,9 +29,10 @@ export function Line({ text, tone = "muted", theme }: { text: string; tone?: Ton
   );
 }
 
-/** A labelled control with an optional hint or error under it. */
+/** A labelled control with an optional explanation, and a hint or error under it. */
 export function Field({
   label,
+  info,
   hint,
   hintTone = "muted",
   error,
@@ -40,6 +41,8 @@ export function Field({
   theme,
 }: {
   label: string;
+  /** An explanation behind an info icon beside the label. */
+  info?: string | undefined;
   hint?: string | undefined;
   hintTone?: Tone;
   error?: string | undefined;
@@ -47,10 +50,21 @@ export function Field({
   children: ReactNode;
   theme: PluginTheme;
 }) {
+  if (info)
+    // Paseo's own section heading draws its info tooltip above everything; a plugin cannot.
+    return (
+      <SettingsSection title={label} info={info} trailing={trailing}>
+        <View style={{ gap: 4 }}>
+          {children}
+          {error ? <Line text={error} tone="error" theme={theme} /> : hint ? <Line text={hint} tone={hintTone} theme={theme} /> : null}
+        </View>
+      </SettingsSection>
+    );
   return (
     <View style={{ gap: 4 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <Text style={{ flex: 1, color: theme.colors.foreground, fontSize: 13, fontWeight: "500" }}>{label}</Text>
+        {/* Matches the headings of Paseo's settings sections, which fields with an explanation use. */}
+        <Text style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: 12, paddingHorizontal: 4 }}>{label}</Text>
         {trailing}
       </View>
       {children}
