@@ -10,7 +10,8 @@
     "directory": "packages/protocol"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
   "exports": {
     ".": {

@@ -1,0 +1,11 @@
+# @supermomonga/paseo-harness-bundle
+
+A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh) bundle that turns dsh into a Paseo-dedicated harness. It is installed and launched by the [paseo-harness Paseo provider plugin](https://github.com/supermomonga/paseo-harness); `dsh --profile paseo-harness` refuses to start on its own.
+
+The patch layer (`cordis.patch.yml`) runs over `@deepseek-ai/dsh-base`. It:
+
+- adds the paseo-harness surface, which serves one Paseo session (or one catalog or settings request) over the paseo-harness protocol on stdio;
+- disables dsh's in-process subagent tools, agent teams, and workflows, and registers `subagent`, `send_message`, `interrupt_agent`, `list_agents`, and `wait_agent` backed by Paseo child agents;
+- adds `ask_user_question`, answered through Paseo's question UI.
+
+Requires dsh `>=0.2.2-rc.5 <0.2.3`. See the repository README and `docs/adr` for the design.

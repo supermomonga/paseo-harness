@@ -1,0 +1,79 @@
+# paseo-harness
+
+Run [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh) as a Paseo-dedicated coding agent.
+
+This repository ships three packages that are released together under one version number:
+
+| Package | What it is |
+| --- | --- |
+| [`@supermomonga/paseo-harness-provider`](packages/provider) | The Paseo **Provider Plugin**. It registers the `paseo-harness` Provider, installs and manages its own Node.js and dsh, and runs one dsh process per Paseo session. |
+| [`@supermomonga/paseo-harness-bundle`](packages/bundle) | The dsh **Bundle**. It turns dsh into a Paseo-dedicated harness: it speaks Paseo's provider protocol directly and replaces dsh's in-process subagents with Paseo child agents. |
+| [`@supermomonga/paseo-harness-protocol`](packages/protocol) | The messages the two exchange over stdio. |
+
+The design is recorded in [`docs/adr`](docs/adr) and the vocabulary in [`CONTEXT.md`](CONTEXT.md).
+
+## How it works
+
+- Paseo talks to the Provider Plugin through its provider protocol. For every session, the Provider Plugin starts `dsh --profile paseo-harness` with its own Node.js and its own `DSH_HOME` (the **Harness Home**), and relays messages over stdio (ADR 2, ADR 10).
+- The Bundle maps dsh onto Paseo: token-by-token text and reasoning, typed tool cards (shell, read, edit, write, search, fetch, subagent, plan), todos, usage, turn metrics, approvals, questions, plan review, slash commands for dsh skills and commands, images, and structured output.
+- Paseo's MCP servers (including tools from other Paseo plugins, such as mail or canvas) are connected to every session (ADR 3).
+- dsh's `subagent`, `send_message`, `interrupt_agent`, `list_agents`, and `wait_agent` keep their names and parameters, but each subagent is a **Paseo child agent** on the `paseo-harness` Provider, visible in Paseo. `subagent` also takes a `mode`. Children are archived with their parent (ADR 4, ADR 6, ADR 9). Children on other Providers are created with Paseo's own agent tools.
+- The profile refuses to start outside Paseo.
+
+## Setup
+
+1. Install the plugin in Paseo 0.18.1 or later and open **Settings → Plugins → paseo-harness**.
+2. On **Runtime**, choose **Install**. The plugin downloads Node.js 24.22.3 from nodejs.org and dsh 0.2.2-rc.5 from the npm registry, checks both against pinned hashes, installs dsh with npm (about 1.3 GB on disk), and writes the Harness Profile. Nothing outside the plugin's data directory changes. Paseo's provider page offers the same install as **Update**. The runtime is pinned for macOS (arm64, x64), Linux (x64, arm64), and Windows (x64, arm64), and has been tested on Linux x64 so far.
+3. On **Models**, save a DeepSeek API key. dsh stores it in the Harness Home's credentials file; the plugin never stores keys.
+4. Create an agent with the **paseo-harness** Provider.
+
+Data lives under `$XDG_DATA_HOME/paseo-harness` (default `~/.local/share/paseo-harness`, or `%LOCALAPPDATA%\paseo-harness` on Windows):
+
+- `runtimes/` — the Managed Runtime (Node.js and dsh).
+- `home/` — the Harness Home: the `paseo-harness` profile, Routes, credentials, and dsh sessions. Your own `~/.dsh` is never read or written.
+
+### Modes
+
+| Mode | dsh sandbox | Asks before |
+| --- | --- | --- |
+| Plan | read-only, plan mode on | everything that is not read-only; approve the plan to leave |
+| Ask (default) | workspace-write | editing files, running commands, MCP tools, and leaving the sandbox |
+| Auto | workspace-write | leaving the sandbox only |
+| Full access | danger-full-access | nothing (unattended) |
+
+Approvals offer **Allow once**, **Allow for this session** (remembered per exact command for shells, per tool otherwise, and kept across restarts), and **Deny**.
+
+### Models and Routes
+
+Paseo lists dsh's Routes as models, as `<dsh provider>/<model>`, and reasoning efforts as thinking options. To add Routes for other providers (Anthropic, OpenAI, gateways), edit the `llm-pi-ai` row in `<Harness Home>/profiles/paseo-harness/cordis.patch.yml`; the plugin never changes that file.
+
+### Environment overrides
+
+Set these in the daemon's environment and restart the daemon:
+
+- `PASEO_HARNESS_NODE` and `PASEO_HARNESS_DSH` (together): absolute paths to a Node.js 24.9+ executable and to dsh's `lib/bin.js`, instead of the Managed Runtime.
+- `PASEO_HARNESS_HOME`: an absolute path for the Harness Home.
+
+## Limitations in v1
+
+- dsh's `workflow` and agent-team tools and `subagent_fork` are disabled, because they run dsh's in-process subagents, which Paseo cannot track.
+- Rewind is not supported yet.
+- Cost is not shown: dsh does not compute it. Token counts, cache rate, and context usage are.
+- The DeepSeek balance on Paseo's usage screen is shown for the DeepSeek API key in the Harness Home.
+- dsh's own defaults from `@deepseek-ai/dsh-base` apply, including its telemetry and session-log settings.
+
+## Development
+
+Tools come from [`mise.toml`](mise.toml) (Bun, Node.js 24, and dsh 0.2.2-rc.5).
+
+```sh
+bun install
+bun run build      # protocol, Bundle, and the Bundle embedded into the Provider Plugin
+bun run check      # build, embed check, typecheck, unit and end-to-end tests
+```
+
+The end-to-end tests start the real dsh with the embedded Bundle in a throwaway Harness Home, against dsh's mock LLM server. After changing the Bundle, run `bun run build`; the Provider Plugin carries a generated copy of it (ADR 12). To try the plugin in a local Paseo, install `packages/provider` by path and reload it after each change.
+
+## License
+
+MIT
