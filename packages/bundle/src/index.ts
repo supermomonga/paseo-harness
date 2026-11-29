@@ -2,6 +2,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import type {} from "@deepseek-ai/dsh-agent";
 import type {} from "@deepseek-ai/dsh-attachment";
 import type {} from "@deepseek-ai/dsh-commands";
+import type {} from "@deepseek-ai/dsh-credentials";
 import type {} from "@deepseek-ai/dsh-plan-mode";
 import type {} from "@deepseek-ai/dsh-skill";
 import type {} from "@deepseek-ai/dsh-token-meter";
@@ -9,6 +10,7 @@ import type {} from "@deepseek-ai/dsh-user-approval";
 import type { ProviderInput } from "@getpaseo/plugin/server/provider";
 import { HARNESS_PROTOCOL_VERSION, type HarnessSessionContext } from "@supermomonga/paseo-harness-protocol";
 import packageJson from "../package.json" with { type: "json" };
+import { runAdmin } from "./admin.js";
 import { buildCatalog } from "./catalog.js";
 import { HostChannel } from "./channel.js";
 import { HarnessSession } from "./session.js";
@@ -28,6 +30,7 @@ export const inject = [
   "skills",
   "attachments",
   "tokenMeter",
+  "credentials",
 ];
 
 /** dsh's documented default Route, preferred as the catalog default when it is configured. */
@@ -105,6 +108,16 @@ export function apply(ctx: Context): void {
       return;
     }
     if (message.type === "child.settled") void opening?.then(() => session?.childSettled(message.notice));
+    if (message.type === "admin")
+      void runAdmin(ctx, message.action).then(
+        (value) => channel.send({ type: "admin.result", id: message.id, result: { ok: true, value } }),
+        (error) =>
+          channel.send({
+            type: "admin.result",
+            id: message.id,
+            result: { ok: false, error: { message: errorMessage(error), ...(typeof error?.status === "number" ? { code: `HTTP_${error.status}` } : {}) } },
+          }),
+      );
   });
 
   channel.send({ type: "ready", protocol: HARNESS_PROTOCOL_VERSION, bundleVersion: packageJson.version });

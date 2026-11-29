@@ -27,10 +27,25 @@ const CONTEXT: HarnessSessionContext = {
 
 class Session {
   readonly events: ProviderEvent[] = [];
+  readonly rpcs: Array<{ id: string; call: { method: string; params: unknown } }> = [];
+  onRpc: (call: { method: string; params: unknown }) => unknown = () => {
+    throw new Error("no rpc handler");
+  };
   private readonly waiters: Array<{ match: (e: ProviderEvent) => boolean; resolve: (e: ProviderEvent) => void }> = [];
 
   constructor(readonly process: HarnessProcess) {
     process.onMessage((message) => {
+      if (message.type === "rpc") {
+        this.rpcs.push(message);
+        let result: { ok: true; value: unknown } | { ok: false; error: { message: string } };
+        try {
+          result = { ok: true, value: this.onRpc(message.call) };
+        } catch (error) {
+          result = { ok: false, error: { message: (error as Error).message } };
+        }
+        process.send({ type: "rpc.result", id: message.id, result });
+        return;
+      }
       if (message.type !== "event") return;
       this.events.push(message.event);
       for (const waiter of [...this.waiters])
@@ -89,13 +104,13 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     await rm(workspace, { recursive: true, force: true });
   });
 
-  const spawn = (role: "session" | "catalog") =>
+  const spawn = (role: "session" | "catalog" | "admin", baseURL = llm.baseURL) =>
     HarnessProcess.spawn(
       { node, entry, home },
       {
         role,
         cwd: workspace,
-        env: { ...process.env, DSH_TELEMETRY_MODE: "DISABLED", DEEPSEEK_API_KEY: "mock-key", DEEPSEEK_BASE_URL: `${llm.baseURL}/v1` },
+        env: { ...process.env, DSH_TELEMETRY_MODE: "DISABLED", DEEPSEEK_API_KEY: "mock-key", DEEPSEEK_BASE_URL: `${baseURL}/v1` },
       },
     );
 
@@ -160,4 +175,123 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     await session.next("request.completed", (e) => e.requestId === "close-1");
     await session.process.close();
   }, 120_000);
+
+  const admin = async (action: unknown) => {
+    const harness = spawn("admin");
+    await harness.ready;
+    const result = await new Promise<{ ok: boolean; value?: any; error?: { message: string } }>((resolve) => {
+      harness.onMessage((message) => {
+        if (message.type === "admin.result") resolve(message.result as never);
+      });
+      harness.send({ type: "admin", id: "a1", action: action as never });
+    });
+    await harness.close();
+    return result;
+  };
+
+  test("manages the DeepSeek key with dsh's own credential store", async () => {
+    const before = await admin({ kind: "credentials.describe" });
+    expect(before.ok).toBe(true);
+    const set = await admin({ kind: "credentials.set", ref: "DEEPSEEK_API_KEY", value: "sk-test-123456" });
+    expect(set.ok).toBe(true);
+    expect(set.value.deepseek.configured).toBe(true);
+    const routes = await admin({ kind: "routes.list" });
+    expect(routes.ok).toBe(true);
+    expect(routes.value.routes.some((route: { id: string }) => route.id.startsWith("deepseek-official/"))).toBe(true);
+    const unset = await admin({ kind: "credentials.unset", ref: "DEEPSEEK_API_KEY" });
+    expect(unset.ok).toBe(true);
+  }, 120_000);
+
+  const openSession = async (session: Session, mode: string, context: HarnessSessionContext = CONTEXT) => {
+    await session.process.ready;
+    session.send(
+      {
+        type: "session.open",
+        requestId: "open",
+        sessionId: "s",
+        history: "skip",
+        config: { cwd: workspace, env: {}, mcpServers: {}, settings: {}, persist: true, mode, model: "deepseek-official/deepseek-flash" },
+      },
+      context,
+    );
+    await session.next("session.ready");
+  };
+
+  const promptAndWait = async (session: Session, id: string, text: string) => {
+    session.send({ type: "session.prompt", sessionId: "s", prompt: { clientMessageId: id, delivery: "auto", input: { type: "message", content: [{ type: "text", text }] } } });
+    const result = await session.next("session.prompt_result", (e) => e.clientMessageId === id);
+    const turnId = (result.result as { turnId: string }).turnId;
+    return session.next("session.turn", (e) => e.turnId === turnId && e.state !== "started", 60_000);
+  };
+
+  test("asks before a shell command in the Ask mode and remembers 'allow for this session'", async () => {
+    const shell = await startMockLlmServer({
+      apiKey: "mock-key",
+      sequence: ["tool_call_success", "success", "tool_call_success", "success"],
+      repeatLast: true,
+      toolName: "bash",
+      toolArguments: JSON.stringify({ command: "echo paseo-harness", description: "echo" }),
+    });
+    try {
+      const session = new Session(spawn("session", shell.baseURL));
+      await openSession(session, "ask");
+      const first = promptAndWait(session, "p1", "Run echo");
+      const permission = await session.next("session.permission", () => true, 60_000);
+      expect(permission.request.kind).toBe("tool");
+      expect(permission.request.detail?.type).toBe("shell");
+      expect(permission.request.actions?.map((action) => action.id)).toEqual(["allow_once", "allow_session", "deny"]);
+      session.send({ type: "session.permission", sessionId: "s", permissionId: permission.request.id, response: { behavior: "allow", selectedActionId: "allow_session" } });
+      expect((await first).state).toBe("completed");
+      const persisted = await session.next("session.persistence");
+      expect((persisted.persistence.data as { allowed: string[] }).allowed).toEqual(["bash\u0000echo paseo-harness"]);
+      const permissionsBefore = session.events.filter((e) => e.type === "session.permission").length;
+      expect((await promptAndWait(session, "p2", "Run echo again")).state).toBe("completed");
+      expect(session.events.filter((e) => e.type === "session.permission").length).toBe(permissionsBefore);
+      const tool = session.events.flatMap((e) => (e.type === "timeline.item" && e.item.type === "tool_call" ? [e.item] : [])).at(-1);
+      expect(tool?.status).toBe("completed");
+      await session.process.close();
+    } finally {
+      await shell.close();
+    }
+  }, 180_000);
+
+  test("creates a Paseo child through the host and turns its completion into a new turn", async () => {
+    const delegate = await startMockLlmServer({
+      apiKey: "mock-key",
+      sequence: ["tool_call_success", "success", "success"],
+      repeatLast: true,
+      toolName: "subagent",
+      toolArguments: JSON.stringify({ description: "Check the readme", prompt: "Read README.md and summarize it." }),
+      successText: "Done.",
+    });
+    try {
+      const session = new Session(spawn("session", delegate.baseURL));
+      session.onRpc = (call) => {
+        if (call.method === "child.create") {
+          const params = call.params as { name: string; description: string; model?: string };
+          return { id: "agent-child-1", name: params.name, label: params.description, status: "running", parentId: "agent-parent", depth: 1 };
+        }
+        throw new Error(`unexpected ${call.method}`);
+      };
+      await openSession(session, "full-access", { ...CONTEXT, agentId: "agent-parent" });
+      expect((await promptAndWait(session, "d1", "Delegate")).state).toBe("completed");
+      const create = session.rpcs.find((rpc) => rpc.call.method === "child.create");
+      expect(create?.call.params).toMatchObject({ name: "check-the-readme", description: "Check the readme" });
+      const tool = session.events.flatMap((e) => (e.type === "timeline.item" && e.item.type === "tool_call" ? [e.item] : [])).at(-1);
+      expect(tool?.name).toBe("subagent");
+      expect(tool?.detail.type).toBe("sub_agent");
+      const turnsBefore = session.events.filter((e) => e.type === "session.turn" && e.state === "started").length;
+      session.process.send({
+        type: "child.settled",
+        notice: { childId: "agent-child-1", name: "check-the-readme", label: "Check the readme", outcome: "finished", message: "The readme says Hello." },
+      });
+      const started = await session.next("session.turn", (e) => e.state === "started" && session.events.filter((x) => x.type === "session.turn" && x.state === "started").length > turnsBefore);
+      const finished = await session.next("session.turn", (e) => e.turnId === started.turnId && e.state !== "started", 60_000);
+      expect(finished.state).toBe("completed");
+      expect(session.events.some((e) => e.type === "timeline.item" && e.item.type === "notification" && e.item.message.includes("check-the-readme finished"))).toBe(true);
+      await session.process.close();
+    } finally {
+      await delegate.close();
+    }
+  }, 180_000);
 });

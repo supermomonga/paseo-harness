@@ -27,7 +27,37 @@ export const HARNESS_ENV = {
   role: "PASEO_HARNESS_ROLE",
 } as const;
 
-export type HarnessRole = "session" | "catalog";
+export type HarnessRole = "session" | "catalog" | "admin";
+
+/** The credential the settings screen manages, by its dsh credential reference. */
+export const DEEPSEEK_API_KEY_REF = "DEEPSEEK_API_KEY";
+
+/** What the settings screen and the usage display ask a short-lived `admin` process to do. */
+export type AdminAction =
+  | { kind: "credentials.describe" }
+  | { kind: "credentials.set"; ref: typeof DEEPSEEK_API_KEY_REF; value: string }
+  | { kind: "credentials.unset"; ref: typeof DEEPSEEK_API_KEY_REF }
+  | { kind: "routes.list" }
+  | { kind: "deepseek.balance" };
+
+export interface CredentialSummary {
+  configured: boolean;
+  writable: boolean;
+  /** Where dsh found the value, such as the credentials file or the environment. */
+  source?: string;
+  masked?: string;
+}
+
+export interface AdminResults {
+  "credentials.describe": { deepseek: CredentialSummary };
+  "credentials.set": { deepseek: CredentialSummary };
+  "credentials.unset": { deepseek: CredentialSummary };
+  "routes.list": { routes: Array<{ id: string; label: string; images: boolean }> };
+  "deepseek.balance": {
+    available: boolean;
+    balances: Array<{ currency: string; total: number; granted: number; toppedUp: number }>;
+  };
+}
 
 /** Labels the host puts on child agents created through the harness's `subagent` tool. */
 export const CHILD_LABELS = {
@@ -130,6 +160,7 @@ export interface ChildSettledNotice {
 /** Messages the host writes to the harness's stdin. */
 export type HostMessage =
   | { type: "input"; input: ProviderInput; context?: HarnessSessionContext }
+  | { type: "admin"; id: string; action: AdminAction }
   | { type: "rpc.result"; id: string; result: HarnessRpcResult }
   | { type: "child.settled"; notice: ChildSettledNotice };
 
@@ -138,6 +169,7 @@ export type HarnessMessage =
   | { type: "ready"; protocol: number; bundleVersion: string; dshVersion?: string }
   | { type: "event"; event: ProviderEvent }
   | { type: "rpc"; id: string; call: HarnessRpcCall }
+  | { type: "admin.result"; id: string; result: HarnessRpcResult }
   | { type: "log"; level: "debug" | "info" | "warn" | "error"; message: string };
 
 export function encodeMessage(message: HostMessage | HarnessMessage): string {

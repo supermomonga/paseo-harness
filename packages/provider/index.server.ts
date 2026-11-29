@@ -3,6 +3,8 @@ import { join } from "node:path";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { PROVIDER_ID } from "@supermomonga/paseo-harness-protocol";
 import { ChildAgents } from "./server/children.js";
+import { createModelsHandlers } from "./server/models.js";
+import { createUsageSource } from "./server/usage.js";
 import { SessionDirectory } from "./server/connection.js";
 import { errorMessage } from "./server/errors.js";
 import { BUNDLE_VERSION } from "./server/generated/bundle-files.js";
@@ -12,6 +14,7 @@ import { createRuntimeSetupHandlers } from "./server/runtime-setup.js";
 import { ManagedRuntimeInstaller } from "./server/runtime/installer.js";
 import { harnessHome, OVERRIDE_ENV } from "./server/runtime/layout.js";
 import { profileDirectory, provisionProfile } from "./server/runtime/profile.js";
+import { deepseekKeyRpc, modelsViewRpc } from "./shared/models.js";
 import { runtimeInstallRpc, runtimeRemoveRpc, runtimeStatusRpc } from "./shared/runtime.js";
 
 const log = (level: "info" | "warn" | "error", message: string) =>
@@ -73,6 +76,11 @@ export default function contribute(server: PluginServerContext): () => void {
   server.handle(runtimeStatusRpc, () => setup.status());
   server.handle(runtimeInstallRpc, () => setup.install());
   server.handle(runtimeRemoveRpc, () => setup.remove());
+
+  const models = createModelsHandlers(environment);
+  server.handle(modelsViewRpc, () => models.view());
+  server.handle(deepseekKeyRpc, (input) => models.deepseekKey(input));
+  server.registerUsageSource(createUsageSource(environment));
 
   return () => {};
 }

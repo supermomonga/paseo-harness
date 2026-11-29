@@ -41,7 +41,7 @@ export function apply(ctx: Context): void {
       program.error(
         `The paseo-harness plugin speaks protocol ${protocol}, but this Bundle speaks ${HARNESS_PROTOCOL_VERSION}. Reinstall the runtime from the plugin settings.`,
       );
-    if (role !== "session" && role !== "catalog") program.error(`Unknown ${HARNESS_ENV.role}: ${role}`);
+    if (role !== "session" && role !== "catalog" && role !== "admin") program.error(`Unknown ${HARNESS_ENV.role}: ${role}`);
     if (process.stdin.isTTY) program.error(REFUSAL);
     exitOnStdinEnd(ctx, "paseo-harness.stdin");
     ctx.provide(STARTUP_SERVICE, { role: role as HarnessRole } satisfies HarnessStartup);
