@@ -5,7 +5,7 @@ import { copyText, Modal, SettingsAction, SettingsCard, SettingsRow, SettingsSec
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { modelsApplyRpc, modelsViewRpc, type ModelsSnapshot, type ProviderRow } from "../../shared/models";
-import { deleteCredentialRef, needsSetup, providerLabel, providerUsable } from "../../shared/models-logic";
+import { addableProvider, listedProvider, OFFICIAL_DEEPSEEK, providerLabel, removal } from "../../shared/models-logic";
 import { Button } from "../controls";
 import { describeError } from "../value";
 import { CustomProviderCard } from "./CustomProviderCard";
@@ -18,11 +18,23 @@ type Dialog = { kind: "edit"; provider: string } | { kind: "add" } | null;
 const STORAGE_INFO =
   "dsh checks each change and writes it into the settings file below. API keys go to dsh's own credentials file in the Harness Home and are never shown here. Sessions started after a change use it.";
 
+function deleteDescription(row: ProviderRow): string {
+  const label = providerLabel(row);
+  const plan = removal(row);
+  if (row.provider === OFFICIAL_DEEPSEEK) {
+    const parts = [plan?.removesKey ? "removes its stored API key" : undefined, plan?.resetsSettings ? "returns its settings to the defaults" : undefined].filter(Boolean);
+    return `Deleting ${label} ${parts.join(" and ")}. dsh keeps its built-in DeepSeek route, and you can add the key again later.`;
+  }
+  return plan?.removesKey
+    ? `Deleting ${label} removes its configuration and stored API key.`
+    : `Deleting ${label} removes its configuration. Any credential it uses is managed elsewhere and will be kept.`;
+}
+
 /** The key state a row shows beside its name. */
-function KeyState({ row, setup, theme }: { row: ProviderRow; setup: boolean; theme: PluginTheme }) {
+function KeyState({ row, theme }: { row: ProviderRow; theme: PluginTheme }) {
   if (row.provider === "deepseek-account") return <Status text="Signed in" color={theme.colors.statusSuccess} />;
   if (row.credential?.configured) return <Status text="API key set" color={theme.colors.statusSuccess} />;
-  if (setup || (row.apiKeyEnv !== undefined && row.credential?.configured === false)) return <Status text="No API key" color={theme.colors.statusWarning} />;
+  if (row.apiKeyEnv !== undefined && row.credential?.configured === false) return <Status text="No API key" color={theme.colors.statusWarning} />;
   return null;
 }
 
@@ -75,12 +87,8 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
     void load();
   }, [load]);
 
-  const rows = useMemo(
-    () => (snapshot?.rows ?? []).filter((row) => row.configured && row.settingsNs !== "" && (row.provider === "deepseek-account" || snapshot?.namespaces[row.settingsNs])),
-    [snapshot],
-  );
-  const anyUsable = (snapshot?.rows ?? []).some(providerUsable);
-  const addable = useMemo(() => (snapshot?.rows ?? []).filter((row) => !row.configured && row.settingsNs !== "" && snapshot?.namespaces[row.settingsNs]), [snapshot]);
+  const rows = useMemo(() => (snapshot?.rows ?? []).filter((row) => listedProvider(row, snapshot?.namespaces ?? {})), [snapshot]);
+  const addable = useMemo(() => (snapshot?.rows ?? []).filter((row) => addableProvider(row, snapshot?.namespaces ?? {})), [snapshot]);
   const piAi = snapshot?.namespaces["llm-pi-ai"];
   const catalogEnabled = addable.length > 0;
   const customEnabled = (piAi?.protocols.length ?? 0) > 0;
@@ -103,13 +111,11 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
   const remove = async () => {
     if (!deleting) return;
     const { row } = deleting;
+    const plan = removal(row);
+    if (!plan) return setDeleting(null);
     setDeleting({ row, running: true, error: null });
-    const credential = deleteCredentialRef(row);
     try {
-      const result = await apply({
-        steps: [...(credential ? [{ kind: "credential.unset" as const, ref: credential }] : []), { kind: "settings", ns: row.settingsNs, ops: [{ op: "unset", path: row.settingsPath }] }],
-        versions: {},
-      });
+      const result = await apply({ steps: plan.steps, versions: {} });
       setSnapshot(result.snapshot);
       if (result.failure) setDeleting({ row, running: false, error: result.failure.message });
       else {
@@ -170,27 +176,25 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
           {rows.length === 0 ? <SettingsRow label="No providers yet" hint="Add a provider to use its models." /> : null}
           {rows.map((row) => {
             const account = row.provider === "deepseek-account";
-            const setup = needsSetup(row, anyUsable);
             const details = [row.displayName !== row.provider && !account ? row.provider : undefined, row.declared ? "Custom API" : undefined].filter(Boolean).join(" · ");
             return (
               <SettingsRow
                 key={row.provider}
                 label={account ? "DeepSeek Account" : row.displayName}
-                hint={setup ? `${details ? `${details} · ` : ""}Enter an API key to start using its models.` : details || undefined}
+                hint={details || undefined}
                 error={row.error}
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                  <KeyState row={row} setup={setup} theme={theme} />
+                  <KeyState row={row} theme={theme} />
                   {account ? null : (
                     <Button
-                      label={setup ? "Set up" : "Edit"}
-                      tone={setup ? "accent" : "normal"}
+                      label="Edit"
                       theme={theme}
                       disabled={!ready}
                       onPress={() => setDialog({ kind: "edit", provider: row.provider })}
                     />
                   )}
-                  {row.removable ? (
+                  {removal(row) ? (
                     <Button label="Delete" tone="danger" theme={theme} disabled={!writable || !ready} onPress={() => setDeleting({ row, running: false, error: null })} />
                   ) : null}
                 </View>
@@ -283,6 +287,7 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
                   writable={writable}
                   embedded
                   applyLabel="Add provider"
+                  requireKey={catalogRow.provider === OFFICIAL_DEEPSEEK}
                   onDone={(next) => saved(catalogRow, next, "Added")}
                   onSnapshot={setSnapshot}
                   onCancel={closeDialog}
@@ -310,9 +315,7 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
         <Modal title={`Delete ${providerLabel(deleting.row)}?`} open onOpenChange={(open) => !open && !deleting.running && setDeleting(null)}>
           <Modal.Content>
             <Text style={{ color: theme.colors.foreground, fontSize: 14 }}>
-              {deleteCredentialRef(deleting.row)
-                ? `Deleting ${providerLabel(deleting.row)} removes its configuration and stored API key.`
-                : `Deleting ${providerLabel(deleting.row)} removes its configuration. Any credential it uses is managed elsewhere and will be kept.`}
+              {deleteDescription(deleting.row)}
             </Text>
             {deleting.error ? <Line text={deleting.error} tone="error" theme={theme} /> : null}
             <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>

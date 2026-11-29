@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ProviderRow } from "../shared/models.js";
 import {
+  addableProvider,
   adoptPicked,
   changedLevelValue,
   defaultPicked,
@@ -8,12 +9,14 @@ import {
   formatCapacity,
   initialEfforts,
   keyView,
+  listedProvider,
   modelFailure,
   nextLevel,
   parseCapacity,
   pathOps,
   planApply,
   reasoningRowFailure,
+  removal,
   retryFailure,
   routeCheck,
   switchRetryMode,
@@ -189,5 +192,40 @@ describe("fields", () => {
       message: "Initial delay cannot exceed max delay.",
     });
     expect(switchRetryMode({ mode: "normal", maxRetries: 2, backoff: { maxDelayMs: 3 } }, modes[1]!)).toEqual({ mode: "always", backoff: { maxDelayMs: 3 } });
+  });
+});
+
+describe("the official DeepSeek route", () => {
+  const namespaces = { "llm-deepseek": {}, "llm-pi-ai": {} };
+  const official = (patch: Partial<ProviderRow>) =>
+    row({ provider: "deepseek-official", displayName: "DeepSeek", settingsNs: "llm-deepseek", settingsPath: [], configured: true, active: true, apiKeyEnv: "DEEPSEEK_API_KEY", ...patch });
+
+  test("is offered by Add provider until it has a key, then listed", () => {
+    const keyless = official({ credential: { configured: false, writable: true }, profile: { user: {} } });
+    expect(listedProvider(keyless, namespaces)).toBe(false);
+    expect(addableProvider(keyless, namespaces)).toBe(true);
+    const keyed = official({ credential: { configured: true, writable: true, source: "file" }, profile: { user: {} } });
+    expect(listedProvider(keyed, namespaces)).toBe(true);
+    expect(addableProvider(keyed, namespaces)).toBe(false);
+    const customized = official({ credential: { configured: false, writable: true }, profile: { user: { baseURL: "https://x" } } });
+    expect(listedProvider(customized, namespaces)).toBe(true);
+  });
+
+  test("deleting removes its stored key and resets its settings, but keeps a key from the environment", () => {
+    const stored = official({ credential: { configured: true, writable: true, source: "file" }, profile: { user: { baseURL: "https://x", models: [] } } });
+    expect(removal(stored)?.steps).toEqual([
+      { kind: "credential.unset", ref: "DEEPSEEK_API_KEY" },
+      { kind: "settings", ns: "llm-deepseek", ops: [{ op: "unset", path: ["baseURL"] }, { op: "unset", path: ["models"] }] },
+    ]);
+    const fromEnv = official({ credential: { configured: true, writable: true, source: "env" }, profile: { user: {} } });
+    expect(removal(fromEnv)).toBeUndefined();
+  });
+
+  test("an added catalog provider deletes with its derived key", () => {
+    const added = row({ provider: "groq", settingsPath: ["providers", "groq"], configured: true, removable: true, apiKeyEnv: "GROQ_API_KEY", credential: { configured: true, writable: true, source: "file" } });
+    expect(removal(added)?.steps).toEqual([
+      { kind: "credential.unset", ref: "GROQ_API_KEY" },
+      { kind: "settings", ns: "llm-pi-ai", ops: [{ op: "unset", path: ["providers", "groq"] }] },
+    ]);
   });
 });

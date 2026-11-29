@@ -47,22 +47,65 @@ export function pathOps(base: readonly string[], before: unknown, after: JsonObj
 export const providerLabel = (row: Pick<ProviderRow, "provider" | "displayName">): string =>
   row.displayName === row.provider ? row.provider : `${row.displayName} (${row.provider})`;
 
-/** Whether the user already has this provider to talk to. */
-export function providerUsable(row: ProviderRow): boolean {
-  if (!row.active) return false;
-  if (row.provider === "deepseek-account") return row.accountAvailable === true;
-  if (row.apiKeyEnv === undefined) return true;
-  return row.credential?.configured === true;
-}
-
-/** Whether a row opens as a setup card on first run (in practice, DeepSeek). */
-export const needsSetup = (row: ProviderRow, anyUsable: boolean): boolean =>
-  !anyUsable && row.provider !== "deepseek-account" && row.settingsPath.length === 0 && row.credential?.configured !== true;
-
 /** The stored key deleting a provider also removes, or undefined to keep it. */
 export function deleteCredentialRef(row: ProviderRow): string | undefined {
   const derived = deriveKeyRef(row.provider);
   return row.apiKeyEnv === derived && row.credential?.configured === true && row.credential.writable ? derived : undefined;
+}
+
+/** dsh's official DeepSeek route: a whole adapter plugin, always loaded, rather than an entry. */
+export const OFFICIAL_DEEPSEEK = "deepseek-official";
+
+const userKeys = (row: ProviderRow): string[] => (isPlainObject(row.profile.user) ? Object.keys(row.profile.user) : []);
+
+/**
+ * Whether the official DeepSeek route counts as added. dsh always loads it, but it serves nothing
+ * without a key, so the tab lists it once it has a key, or settings someone customized.
+ */
+export const officialAdded = (row: ProviderRow): boolean => row.credential?.configured === true || userKeys(row).length > 0;
+
+type Namespaces = Readonly<Record<string, unknown>>;
+
+/** Whether the tab lists a provider as added. */
+export function listedProvider(row: ProviderRow, namespaces: Namespaces): boolean {
+  if (!row.configured || row.settingsNs === "") return false;
+  if (row.provider === "deepseek-account") return true;
+  if (namespaces[row.settingsNs] === undefined) return false;
+  return row.provider !== OFFICIAL_DEEPSEEK || officialAdded(row);
+}
+
+/** Whether "Add provider" offers a provider from the catalog. */
+export function addableProvider(row: ProviderRow, namespaces: Namespaces): boolean {
+  if (row.settingsNs === "" || namespaces[row.settingsNs] === undefined) return false;
+  return !row.configured || (row.provider === OFFICIAL_DEEPSEEK && !officialAdded(row));
+}
+
+/**
+ * What "Delete" does to a provider, or undefined when it cannot be deleted: a profile only the
+ * user layer holds goes, with its derived stored key; the official DeepSeek route loses its stored
+ * key and returns its customized settings to the defaults.
+ */
+export function removal(row: ProviderRow): { steps: ApplyPlan["steps"]; removesKey: boolean; resetsSettings: boolean } | undefined {
+  if (row.provider === OFFICIAL_DEEPSEEK) {
+    const ref = row.apiKeyEnv ?? "DEEPSEEK_API_KEY";
+    const stored = row.credential?.configured === true && row.credential.writable && row.credential.source === "file";
+    const keys = userKeys(row);
+    const steps: ApplyPlan["steps"] = [
+      ...(stored ? [{ kind: "credential.unset" as const, ref }] : []),
+      ...(keys.length > 0 ? [{ kind: "settings" as const, ns: row.settingsNs, ops: keys.map((key) => ({ op: "unset" as const, path: [key] })) }] : []),
+    ];
+    return steps.length > 0 ? { steps, removesKey: stored, resetsSettings: keys.length > 0 } : undefined;
+  }
+  if (!row.removable) return undefined;
+  const credential = deleteCredentialRef(row);
+  return {
+    steps: [
+      ...(credential ? [{ kind: "credential.unset" as const, ref: credential }] : []),
+      { kind: "settings" as const, ns: row.settingsNs, ops: [{ op: "unset" as const, path: row.settingsPath }] },
+    ],
+    removesKey: credential !== undefined,
+    resetsSettings: false,
+  };
 }
 
 const ROUTE_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;

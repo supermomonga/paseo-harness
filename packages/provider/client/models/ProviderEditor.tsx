@@ -49,6 +49,7 @@ export function ProviderEditor({
   onCancel,
   onBusy,
   applyLabel = "Apply",
+  requireKey = false,
   theme,
 }: {
   row: ProviderRow;
@@ -64,6 +65,8 @@ export function ProviderEditor({
   onBusy?: (busy: boolean) => void;
   /** The submit button: "Apply" for an edit, "Add provider" when adding. */
   applyLabel?: string;
+  /** Adding a provider that serves nothing without a key (the official DeepSeek route). */
+  requireKey?: boolean;
   theme: PluginTheme;
 }) {
   const apply = useRpc(modelsApplyRpc);
@@ -110,7 +113,12 @@ export function ProviderEditor({
 
   useEffect(() => onBusy?.(applying), [applying, onBusy]);
 
-  const view = keyView({ layout, row, draft, effective, base, key });
+  const computed = keyView({ layout, row, draft, effective, base, key });
+  const keyMissing = requireKey && !(key.kind === "typed" && key.text.trim() !== "");
+  // A required key takes no environment fallback: the placeholder and the line ask for the key.
+  const view = requireKey
+    ? { ...computed, placeholder: "Enter your API key", hint: undefined, failure: computed.failure ?? (keyMissing ? { text: "Enter an API key to continue.", requirement: true } : undefined) }
+    : computed;
   const overridden = Object.hasOwn(draft, "models");
   const shownModels = overridden ? (arrayAt(draft, "models") ?? []) : (arrayAt(base, "models") ?? []);
   const protocol = stringAt(draft, "api") ?? stringAt(effective, "api");

@@ -68,6 +68,7 @@ The **Models** tab works like the Models page of dsh's Web app (ADR 17):
 - Every configured provider is listed with the state of its API key. **Edit** opens a dialog that sets or clears the key, and under **Customized settings** the base URL, the retry policy, and the model list (ID, display name, context window, max output tokens, input types, and, for custom APIs, display name, API protocol, and reasoning levels). **Fetch available models** asks the provider which models it serves.
 - **Add provider** opens a dialog that adds a provider from pi-ai's built-in catalog (OpenAI, Anthropic, OpenRouter, Groq, and others) or a **custom model API**: a relay, a self-hosted server, or any OpenAI-, Anthropic-, or Gemini-compatible endpoint.
 - **Delete** removes a provider you added, and its stored key.
+- The official DeepSeek route is built into dsh and always loaded, but it serves nothing without a key, so the tab lists it only once it has a key (or customized settings). Until then **Add provider** offers it, and adding it means entering the key. Deleting it removes its stored key and returns its settings to the defaults.
 
 dsh validates each change and writes it into `<Harness Home>/profiles/paseo-harness/cordis.patch.yml`, keeping comments; values it rewrites may change formatting. A save is refused when the file changed after the tab loaded it. Sessions started after a change use it. Request headers and other fields the tab does not show are still edited in that file; the tab shows its full path with a **Copy path** button.
 
