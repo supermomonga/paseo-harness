@@ -1,0 +1,92 @@
+import { describe, expect, test } from "bun:test";
+import { parseRouteId, reasoningEffortOf, routeId } from "./catalog.js";
+import { promptText } from "./content.js";
+import { modeById, MODES, READ_ONLY_TOOLS } from "./modes.js";
+import { allowKey } from "./permissions.js";
+import { childName, settledNoticeText } from "./subagent-tools.js";
+import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
+
+describe("routes", () => {
+  test("round-trip through Paseo model IDs, keeping slashes in the model", () => {
+    expect(routeId({ provider: "openrouter", model: "anthropic/claude" })).toBe("openrouter/anthropic/claude");
+    expect(parseRouteId("openrouter/anthropic/claude")).toEqual({ provider: "openrouter", model: "anthropic/claude" });
+    expect(parseRouteId("no-slash")).toBeUndefined();
+    expect(parseRouteId("/x")).toBeUndefined();
+  });
+  test("the default thinking option means the model's own effort", () => {
+    expect(reasoningEffortOf("default")).toBeUndefined();
+    expect(reasoningEffortOf("high")).toBe("high" as never);
+  });
+});
+
+describe("modes", () => {
+  test("only full access is unattended, and only plan is read-only", () => {
+    expect(MODES.filter((mode) => mode.mode.isUnattended).map((mode) => mode.id)).toEqual(["full-access"]);
+    expect(modeById("plan")?.sandbox).toBe("read-only");
+    expect(modeById("nope")).toBeUndefined();
+    expect(READ_ONLY_TOOLS.has("bash")).toBe(false);
+  });
+});
+
+describe("tool cards", () => {
+  test("shell commands carry the exit code", () => {
+    expect(toolDetail("bash", { command: "ls", workdir: "/tmp" }, "a\n[exit code: 2]")).toEqual({
+      type: "shell",
+      command: "ls",
+      cwd: "/tmp",
+      output: "a\n[exit code: 2]",
+      exitCode: 2,
+    });
+  });
+  test("edits, searches, fetches, plans, and unknown tools", () => {
+    expect(toolDetail("edit", { file_path: "a.ts", old_string: "x", new_string: "y" })).toMatchObject({ type: "edit", oldString: "x", newString: "y" });
+    expect(toolDetail("web_search", { queries: ["a", "b"] })).toMatchObject({ type: "search", query: "a; b", toolName: "web_search" });
+    expect(toolDetail("web_fetch", { url: "https://x" }, "body")).toMatchObject({ type: "fetch", url: "https://x", result: "body" });
+    expect(toolDetail("exit_plan_mode", { plan: "# Plan" })).toEqual({ type: "plan", text: "# Plan" });
+    expect(toolDetail("mcp__paseo__list_agents", { a: 1 }, "out")).toEqual({ type: "unknown", input: { a: 1 }, output: "out" });
+  });
+  test("arguments and content", () => {
+    expect(parseArguments('{"a":1}')).toEqual({ a: 1 });
+    expect(parseArguments("[1]")).toEqual({});
+    expect(parseArguments("{oops")).toEqual({});
+    expect(contentText([{ type: "text", text: "a" }, { type: "image" }, { type: "text", text: "b" }])).toBe("a\n[image]\nb");
+  });
+});
+
+describe("permissions", () => {
+  test("shell approvals are remembered per exact command, other tools per name", () => {
+    expect(allowKey("bash", { command: "npm test" })).toBe("bash\u0000npm test");
+    expect(allowKey("write", { file_path: "a" })).toBe("write");
+  });
+});
+
+describe("subagent names", () => {
+  test("derive a unique name from the description", () => {
+    expect(childName(undefined, "Check the README!", new Set())).toBe("check-the-readme");
+    expect(childName(undefined, "Check the README", new Set(["check-the-readme"]))).toBe("check-the-readme-2");
+    expect(childName(undefined, "123", new Set())).toBe("agent");
+    expect(childName(undefined, "Lead", new Set())).toBe("lead-2");
+  });
+  test("reject invalid or taken names", () => {
+    expect(() => childName("Bad Name", "x", new Set())).toThrow();
+    expect(() => childName("lead", "x", new Set())).toThrow();
+    expect(() => childName("taken", "x", new Set(["taken"]))).toThrow();
+    expect(childName("reviewer", "x", new Set())).toBe("reviewer");
+  });
+  test("completion notices read like dsh's", () => {
+    expect(settledNoticeText({ childId: "1", name: "r", label: "R", outcome: "finished", message: "ok" })).toContain("Its closing message:\nok");
+    expect(settledNoticeText({ childId: "1", name: "r", label: "R", outcome: "failed", error: "boom" })).toBe("Background subagent r failed: boom");
+  });
+});
+
+describe("prompt text", () => {
+  test("summarizes attachments", () => {
+    expect(
+      promptText([
+        { type: "text", text: "hi" },
+        { type: "image", data: "", mimeType: "image/png" },
+        { type: "github_pr", mimeType: "application/github-pr", number: 1, title: "Fix", url: "u" },
+      ]),
+    ).toBe("hi\n[image]\n[github pr: Fix]");
+  });
+});
