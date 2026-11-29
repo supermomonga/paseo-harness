@@ -1,0 +1,47 @@
+# paseo-harness
+
+DeepSeek Harness（dsh）を Paseo 専用のハーネスにするための、dsh 用の Bundle と Paseo 用の Provider Plugin を扱うコンテキスト。
+
+## Language
+
+### 構成要素
+
+**Bundle**:
+このリポジトリが配布する dsh の bundle。dsh を Paseo 専用のハーネスに変えるパッチの層を 1 つ持つ npm パッケージ。
+_Avoid_: dsh プラグイン、拡張
+
+**Harness Profile**:
+Bundle を入れた dsh の profile `paseo-harness`。Provider Plugin が作成・更新し、起動する。
+_Avoid_: profile（単独で使うこと）、dsh profile、agent profile（Paseo の別概念）
+
+**Provider Plugin**:
+このリポジトリが配布する Paseo の plugin で、Provider `paseo-harness` を Paseo に登録するもの。
+_Avoid_: ACP ラッパー、アダプター
+
+**Provider**:
+Paseo がエージェントを動かす実行系の種類（`claude`、`codex`、`paseo-harness` など）。このコンテキストで「provider」と言えば常にこの意味を指す。
+_Avoid_: dsh の LLM の接続先や subagent の実行方式を「provider」と呼ぶこと
+
+**Route**:
+dsh の設定にある、LLM の接続先とモデルの組。Paseo の画面ではモデルの選択肢として並ぶ。
+_Avoid_: provider、LLM provider、model provider
+
+### エージェント
+
+**子エージェント**:
+Paseo 上で、作成元のエージェントを親として記録されて動くエージェント。`subagent` ツールが作るものは常に `paseo-harness` で動き、Paseo の `create_agent` が作るものは他の Provider でも動く。
+_Avoid_: サブエージェント、subagent（ツール名を指す場合を除く）
+
+### ツール
+
+**組み込みツール**:
+dsh が標準の profile でエージェントに提供するツール（`bash`、`read`、`subagent` など）。
+_Avoid_: 標準ツール、ネイティブツール
+
+**Paseo ツール**:
+Paseo がエージェントに渡す MCP サーバーを通じて使えるツール。エージェントの作成、ターミナル、ブラウザー、他の Paseo の plugin が追加したツールを含む。
+_Avoid_: Paseo MCP ツール
+
+**置き換えツール**:
+組み込みツールと同じ名前と引数を持ち、中身を Paseo の機能で実装した Bundle のツール（例: Paseo の子エージェントを作る `subagent`）。
+_Avoid_: ラッパーツール、Paseo 版ツール
