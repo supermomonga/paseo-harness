@@ -55,7 +55,7 @@ export function ModelListEditor(props: ModelListProps) {
   const [buffers, setBuffers] = useState<Record<string, string>>({});
   const [fetching, setFetching] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
-  const [picker, setPicker] = useState<{ candidates: Candidate[]; picked: Set<string>; search: string } | null>(null);
+  const [picker, setPicker] = useState<PickerState | null>(null);
   const keysRef = useRef(keys);
   keysRef.current = keys;
 
@@ -125,7 +125,7 @@ export function ModelListEditor(props: ModelListProps) {
       {picker ? (
         <ModelPicker
           picker={picker}
-          rows={rows}
+          wouldEmpty={rows.length > 0 && adoptPicked(rows, picker.candidates, picker.picked).length === 0}
           onChange={setPicker}
           onAdopt={() => {
             onChange(adoptPicked(rows, picker.candidates, picker.picked));
@@ -373,16 +373,26 @@ function ReasoningLevels({
   );
 }
 
-function ModelPicker({
+export interface PickerState {
+  candidates: Candidate[];
+  picked: Set<string>;
+  search: string;
+}
+
+/** A searchable checklist of a provider's models; the checked ones make up the list. */
+export function ModelPicker({
   picker,
-  rows,
+  wouldEmpty,
+  note = "These are the models this provider has available. Checked models make up the list.",
   onChange,
   onAdopt,
   theme,
 }: {
-  picker: { candidates: Candidate[]; picked: Set<string>; search: string };
-  rows: readonly ModelRowData[];
-  onChange: (picker: { candidates: Candidate[]; picked: Set<string>; search: string } | null) => void;
+  picker: PickerState;
+  /** Adopting would leave the list empty. */
+  wouldEmpty: boolean;
+  note?: string;
+  onChange: (picker: PickerState | null) => void;
   onAdopt: () => void;
   theme: PluginTheme;
 }) {
@@ -392,7 +402,6 @@ function ModelPicker({
     [picker.candidates, query],
   );
   const allVisible = visible.length > 0 && visible.every((candidate) => picker.picked.has(candidate.id));
-  const wouldEmpty = rows.length > 0 && adoptPicked(rows, picker.candidates, picker.picked).length === 0;
   const toggleAll = () => {
     const picked = new Set(picker.picked);
     for (const candidate of visible) {
@@ -404,7 +413,7 @@ function ModelPicker({
   return (
     <View style={{ gap: 8, padding: 10, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.accent, backgroundColor: theme.colors.surface0 }}>
       <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600" }}>Choose models</Text>
-      <Line text="These are the models this provider has available. Checked models make up the list." theme={theme} />
+      <Line text={note} theme={theme} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <View style={{ flex: 1 }}>
           <TextBox label="Search models" placeholder="Search models" value={picker.search} onChangeText={(search) => onChange({ ...picker, search })} theme={theme} />

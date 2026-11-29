@@ -1,35 +1,33 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
 import type { Context, Volatile } from "@deepseek-ai/cordis";
 import type {} from "@deepseek-ai/cordis-plugin-loader";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
-import { assertUsableApiKey, LlmError, resolveRetryPolicy, RetryPolicySchema, type LlmConfigurableProvider, type RetryPolicyConfig } from "@deepseek-ai/dsh-llm";
+import { assertUsableApiKey, LlmError, resolveRetryPolicy, RetryPolicySchema, type LlmConfigurableProvider, type LlmModelInfo, type RetryPolicyConfig } from "@deepseek-ai/dsh-llm";
 import { PiAiAdapter, type ResolvedPiAiProviderProfile } from "@deepseek-ai/dsh-llm-pi-ai";
 import z from "@deepseek-ai/schemastery";
 import type { Api, Model, Provider } from "@earendil-works/pi-ai";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { createProvider } from "@earendil-works/pi-ai/models";
+import { API_ROOT, KEY_REFS, listedModels, loadCatalog, loadPlan, OPENAI_BASE, type Catalog, type CatalogModel, type PlanReading } from "./commandcode-catalog.js";
+
+export { parseCatalog, type Catalog, type CatalogModel } from "./commandcode-catalog.js";
 
 /**
  * Command Code's subscription plans (GOAT, Pro, Max, Team) as the `commandcode` provider route
  * (ADR 19). Models come from Command Code's own client catalog, which says per model which wire
  * it speaks, its input types, reasoning levels, output cap, and whether it supports zero data
  * retention; requests go through dsh's pi-ai adapter, so they behave like dsh's other routes.
+ * Paseo lists the models the plan includes, or the ones the user chose (ADR 20).
  */
 
 export const name = "llm-commandcode";
-export const inject = ["llm"];
+export const inject = ["llm", "credentials"];
 
 export const ROUTE = "commandcode";
 const DISPLAY_NAME = "Command Code";
-const API_ROOT = "https://api.commandcode.ai";
-const OPENAI_BASE = `${API_ROOT}/provider/v1`;
 const ANTHROPIC_BASE = `${API_ROOT}/provider`;
-const KEY_REFS = ["COMMANDCODE_API_KEY", "COMMAND_CODE_API_KEY"];
-const FETCH_TIMEOUT_MS = 8_000;
 const DEFAULT_REFRESH_SECONDS = 900;
+const PLAN_CHECK_MS = 5 * 60_000;
 const DEFAULT_MAX_OUTPUT = 65_536;
 const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
@@ -37,8 +35,10 @@ export interface Config {
   apiKeyEnv: Volatile<string>;
   /** Send `x-cmd-zdr: 1` to models that support zero data retention. */
   zdr: Volatile<boolean>;
-  /** List only models that support zero data retention. */
+  /** Serve only models that support zero data retention. */
   zdrOnly: Volatile<boolean>;
+  /** The models Paseo lists, in order; empty lists every model the plan includes. */
+  models: Volatile<string[]>;
   retryPolicy: Volatile<RetryPolicyConfig | undefined>;
 }
 
@@ -46,108 +46,9 @@ export const Config = z.object({
   apiKeyEnv: z.string().role("credential-ref").default(KEY_REFS[0]!).volatile(),
   zdr: z.boolean().default(true).volatile(),
   zdrOnly: z.boolean().default(false).volatile(),
+  models: z.array(z.string()).volatile(),
   retryPolicy: RetryPolicySchema.volatile(),
 });
-
-// --- catalog ----------------------------------------------------------------------------------
-
-/** One model of Command Code's client catalog, as this route uses it. */
-export interface CatalogModel {
-  id: string;
-  name: string;
-  contextWindow: number;
-  maxOutputTokens?: number;
-  input: Array<"text" | "image">;
-  efforts: string[];
-  zdr: boolean;
-  hidden: boolean;
-  endpoints?: string[];
-  pricing?: { input: number; output: number; cacheRead: number; cacheWrite: number };
-}
-
-export interface Catalog {
-  fetchedAt: number;
-  refreshAfterSeconds: number;
-  models: CatalogModel[];
-}
-
-type Json = Record<string, unknown>;
-const num = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
-
-/** Joins the client catalog (`?view=client`) with the plain listing's supported endpoints. */
-export function parseCatalog(client: unknown, plain: unknown, now = Date.now()): Catalog {
-  const data = (client as { data?: unknown })?.data;
-  if (!Array.isArray(data)) throw new Error("Command Code's model catalog has no data array");
-  const endpoints = new Map<string, string[]>();
-  for (const entry of ((plain as { data?: unknown })?.data as Json[] | undefined) ?? [])
-    if (typeof entry?.id === "string" && Array.isArray(entry.supported_endpoints)) endpoints.set(entry.id, entry.supported_endpoints.filter((path): path is string => typeof path === "string"));
-  const models: CatalogModel[] = [];
-  for (const entry of data as Json[]) {
-    const id = entry?.id;
-    const contextWindow = num(entry?.context_length);
-    if (typeof id !== "string" || id === "" || contextWindow === undefined || contextWindow <= 0) continue;
-    const display = (entry.display ?? {}) as Json;
-    const pricing = (entry.pricing ?? {}) as Json;
-    const inputs = Array.isArray(entry.inputModalities) ? entry.inputModalities.filter((type): type is "text" | "image" => type === "text" || type === "image") : [];
-    models.push({
-      id,
-      name: typeof display.label === "string" && display.label !== "" ? display.label : typeof entry.name === "string" ? entry.name : id,
-      contextWindow,
-      ...(num(entry.maxOutputTokens) !== undefined ? { maxOutputTokens: num(entry.maxOutputTokens)! } : {}),
-      input: inputs.length > 0 ? inputs : ["text"],
-      efforts: Array.isArray(entry.reasoningEfforts) ? entry.reasoningEfforts.filter((level): level is string => typeof level === "string") : [],
-      zdr: entry.zdr === true,
-      hidden: entry.hidden === true,
-      ...(endpoints.has(id) ? { endpoints: endpoints.get(id)! } : {}),
-      ...(num(pricing.inputCost) !== undefined
-        ? { pricing: { input: num(pricing.inputCost)!, output: num(pricing.outputCost) ?? 0, cacheRead: num(pricing.cacheReadCost) ?? 0, cacheWrite: num(pricing.cacheWriteCost) ?? 0 } }
-        : {}),
-    });
-  }
-  const refresh = num((client as Json).refreshAfterSeconds);
-  return { fetchedAt: now, refreshAfterSeconds: refresh && refresh > 0 ? refresh : DEFAULT_REFRESH_SECONDS, models };
-}
-
-const cachePath = () => join(process.env.DSH_HOME || join(homedir(), ".dsh"), "cache", "paseo-harness", "commandcode-catalog.json");
-
-async function readCache(): Promise<Catalog | undefined> {
-  try {
-    const cached = JSON.parse(await readFile(cachePath(), "utf8")) as Catalog;
-    return Array.isArray(cached.models) && typeof cached.fetchedAt === "number" ? cached : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-async function writeCache(catalog: Catalog): Promise<void> {
-  const path = cachePath();
-  await mkdir(dirname(path), { recursive: true });
-  const temporary = `${path}.${process.pid}.tmp`;
-  await writeFile(temporary, JSON.stringify(catalog), { mode: 0o600 });
-  await rename(temporary, path);
-}
-
-async function fetchJson(url: string): Promise<unknown> {
-  const response = await fetch(url, { headers: { accept: "application/json", "user-agent": "paseo-harness" }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-  return response.json();
-}
-
-/** Command Code's catalog: fetched when the cached copy is due, else the cache. Never throws. */
-async function loadCatalog(log: (message: string) => void): Promise<Catalog | undefined> {
-  if (process.env.PASEO_HARNESS_COMMANDCODE_CATALOG === "off") return undefined;
-  const cached = await readCache();
-  if (cached && Date.now() - cached.fetchedAt < cached.refreshAfterSeconds * 1000) return cached;
-  try {
-    const [client, plain] = await Promise.all([fetchJson(`${OPENAI_BASE}/models?view=client`), fetchJson(`${OPENAI_BASE}/models`).catch(() => undefined)]);
-    const catalog = parseCatalog(client, plain);
-    await writeCache(catalog).catch(() => undefined);
-    return catalog;
-  } catch (error) {
-    log(`Command Code's model catalog could not be fetched${cached ? "; using the cached copy" : ""}: ${error instanceof Error ? error.message : String(error)}`);
-    return cached;
-  }
-}
 
 // --- pi-ai models -----------------------------------------------------------------------------
 
@@ -194,9 +95,14 @@ export function piModel(entry: CatalogModel, options: { zdr: boolean }): Model<A
   } as Model<Api>;
 }
 
-/** The models this route lists: visible ones, and only ZDR-capable ones when asked. */
+/** The catalog models this route serves: visible ones, and only ZDR-capable ones when asked. */
+export function servedModels(catalog: Catalog | undefined, options: { zdrOnly: boolean }): CatalogModel[] {
+  return (catalog?.models ?? []).filter((entry) => !entry.hidden && (!options.zdrOnly || entry.zdr));
+}
+
+/** The pi-ai models this route serves. */
 export function routeModels(catalog: Catalog | undefined, options: { zdr: boolean; zdrOnly: boolean }): Model<Api>[] {
-  return (catalog?.models ?? []).filter((entry) => !entry.hidden && (!options.zdrOnly || entry.zdr)).map((entry) => piModel(entry, options));
+  return servedModels(catalog, options).map((entry) => piModel(entry, options));
 }
 
 function piProvider(models: Model<Api>[]): Provider {
@@ -211,13 +117,65 @@ function piProvider(models: Model<Api>[]): Provider {
   } as Parameters<typeof createProvider>[0]) as Provider;
 }
 
+type AdapterOptions = ConstructorParameters<typeof PiAiAdapter>[0];
+
+/**
+ * dsh's pi-ai adapter, listing only the models the plan includes or the user chose, in order. A
+ * model left out of the list still serves a request that names it, such as an agent's earlier
+ * choice, so narrowing the list never breaks a running agent. Listing and resolving wait until
+ * the catalog and the plan are read, so the route can register before they are.
+ */
+class CommandCodeAdapter extends PiAiAdapter {
+  readonly #ready: Promise<unknown>;
+  readonly #listed: () => readonly string[];
+
+  constructor(options: AdapterOptions, ready: Promise<unknown>, listed: () => readonly string[]) {
+    super(options);
+    this.#ready = ready;
+    this.#listed = listed;
+  }
+
+  override async listModels(provider: string): Promise<readonly LlmModelInfo[]> {
+    await this.#ready;
+    const models = await super.listModels(provider);
+    const rank = new Map(this.#listed().map((id, index) => [id, index]));
+    return models.filter((model) => rank.has(model.id)).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
+  }
+
+  override async resolveModel(...args: Parameters<PiAiAdapter["resolveModel"]>): ReturnType<PiAiAdapter["resolveModel"]> {
+    await this.#ready;
+    return super.resolveModel(...args);
+  }
+}
+
 // --- plugin -----------------------------------------------------------------------------------
 
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const settingsNs = ctx.fiber.entry?.options.id ?? name;
   const log = (message: string) => ctx.logger.warn(`llm-commandcode: ${message}`);
-  let catalog = await loadCatalog(log);
+  let catalog: Catalog | undefined;
+  let plan: PlanReading | undefined;
   let memo: { key: string; profiles: ReadonlyMap<string, ResolvedPiAiProviderProfile> } | undefined;
+
+  const storedKey = async (): Promise<string | undefined> => {
+    const credentials = ctx.get("credentials");
+    const named = config.apiKeyEnv.get();
+    for (const ref of [named, ...KEY_REFS.filter((candidate) => candidate !== named)]) {
+      const hit = (await credentials?.resolve(credentialRef(ref)).catch(() => undefined))?.value;
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  // The plan decides which models Paseo lists; an unknown plan lists them all.
+  const refreshPlan = async () => {
+    const key = await storedKey();
+    plan = key === undefined ? undefined : await loadPlan(key, log);
+  };
+  // Registering waits for neither, so the route is there as soon as dsh is ready.
+  const ready = (async () => {
+    catalog = await loadCatalog(log);
+    await refreshPlan();
+  })().catch((error: unknown) => log(`reading the catalog or the plan failed: ${error instanceof Error ? error.message : String(error)}`));
 
   const profiles = (): ReadonlyMap<string, ResolvedPiAiProviderProfile> => {
     const options = { zdr: config.zdr.get(), zdrOnly: config.zdrOnly.get() };
@@ -246,6 +204,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     return memo.profiles;
   };
 
+  const listed = (): string[] =>
+    listedModels(servedModels(catalog, { zdrOnly: config.zdrOnly.get() }), plan?.planId, config.models.get() ?? []).map((model) => model.id);
+
   const resolveApiKey = async (_provider: string, profile: ResolvedPiAiProviderProfile): Promise<string | undefined> => {
     const credentials = ctx.get("credentials");
     const refs = [String(profile.apiKeyEnv), ...KEY_REFS.filter((ref) => ref !== String(profile.apiKeyEnv))];
@@ -259,14 +220,18 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     );
   };
 
-  const adapter = new PiAiAdapter({
-    profiles,
-    resolveApiKey,
-    auth: {
-      credentials: { read: () => Promise.resolve(undefined), write: () => Promise.resolve(), delete: () => Promise.resolve() },
-      authContext: { env: () => Promise.resolve(undefined), fileExists: () => Promise.resolve(false) },
-    } as unknown as ConstructorParameters<typeof PiAiAdapter>[0]["auth"],
-  });
+  const adapter = new CommandCodeAdapter(
+    {
+      profiles,
+      resolveApiKey,
+      auth: {
+        credentials: { read: () => Promise.resolve(undefined), write: () => Promise.resolve(), delete: () => Promise.resolve() },
+        authContext: { env: () => Promise.resolve(undefined), fileExists: () => Promise.resolve(false) },
+      } as unknown as AdapterOptions["auth"],
+    },
+    ready,
+    listed,
+  );
 
   const directory: LlmConfigurableProvider = {
     provider: ROUTE,
@@ -281,12 +246,17 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     const registration = ctx.llm.registerAdapter([ROUTE], adapter);
     ctx.llm.registerConfigurableProviders([directory]);
     let retryFacts = JSON.stringify(config.retryPolicy.get() ?? null);
+    let keyFacts = config.apiKeyEnv.get();
     ctx.on("loader/volatile-update", () => {
       const next = JSON.stringify(config.retryPolicy.get() ?? null);
       // The registry captures each route's retry policy at registration.
       if (next !== retryFacts) {
         registration.replace([ROUTE]);
         retryFacts = next;
+      }
+      if (config.apiKeyEnv.get() !== keyFacts) {
+        keyFacts = config.apiKeyEnv.get();
+        void refreshPlan();
       }
     });
   } catch (error) {
@@ -296,14 +266,25 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     return;
   }
 
-  // A long-running session follows the catalog as Command Code updates it.
-  const timer = setInterval(
-    () =>
-      void loadCatalog(log).then((next) => {
-        if (next && next.fetchedAt !== catalog?.fetchedAt) catalog = next;
-      }),
-    (catalog?.refreshAfterSeconds ?? DEFAULT_REFRESH_SECONDS) * 1000,
-  );
-  timer.unref?.();
-  ctx.effect(() => () => clearInterval(timer));
+  // A long-running session follows the catalog as Command Code updates it, and the plan.
+  const timers: ReturnType<typeof setInterval>[] = [];
+  let stopped = false;
+  void ready.then(() => {
+    if (stopped) return;
+    timers.push(
+      setInterval(
+        () =>
+          void loadCatalog(log).then((next) => {
+            if (next && next.fetchedAt !== catalog?.fetchedAt) catalog = next;
+          }),
+        (catalog?.refreshAfterSeconds ?? DEFAULT_REFRESH_SECONDS) * 1000,
+      ),
+      setInterval(() => void refreshPlan(), PLAN_CHECK_MS),
+    );
+    for (const timer of timers) timer.unref?.();
+  });
+  ctx.effect(() => () => {
+    stopped = true;
+    for (const timer of timers) clearInterval(timer);
+  });
 }

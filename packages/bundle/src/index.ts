@@ -46,6 +46,8 @@ export const inject = [
 ];
 
 
+const SETTLE_TIMEOUT_MS = 5_000;
+
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** The paseo-harness surface: one Paseo session, or one catalog request, over stdio (ADR 2). */
@@ -145,5 +147,10 @@ export function apply(ctx: Context): void {
       );
   });
 
-  channel.send({ type: "ready", protocol: HARNESS_PROTOCOL_VERSION, bundleVersion: packageJson.version });
+  // Plugins that apply asynchronously, such as the Command Code route, register model routes that
+  // catalog and admin requests read, so ready waits for the plugin tree to settle, within a bound.
+  const loader = ctx.get("loader") as { await?: () => Promise<void> } | undefined;
+  void Promise.race([loader?.await?.().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, SETTLE_TIMEOUT_MS).unref?.())]).then(() =>
+    channel.send({ type: "ready", protocol: HARNESS_PROTOCOL_VERSION, bundleVersion: packageJson.version }),
+  );
 }

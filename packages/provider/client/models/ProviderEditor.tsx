@@ -25,6 +25,7 @@ import { protocolLabel, protocolReasoningLevels } from "../../shared/provider-ru
 import { Button } from "../controls";
 import { describeError } from "../value";
 import { ApiKeyField } from "./ApiKeyField";
+import { CommandCodeModelList } from "./CommandCodeModelList";
 import { Check, Field, Fold, Line, Segmented, TextBox } from "./kit";
 import { ModelListEditor } from "./ModelListEditor";
 import { RetryPolicyEditor } from "./RetryPolicyEditor";
@@ -127,12 +128,21 @@ export function ProviderEditor({
   const protocol = stringAt(draft, "api") ?? stringAt(effective, "api");
   const levels = protocolReasoningLevels(protocol, namespace?.reasoningLevels ?? []);
   const modelProblem = useMemo(() => {
+    // Command Code's chosen models are IDs from its catalog, not model rows.
+    if (layout === "commandcode") return undefined;
     if (overridden) return modelFailure(shownModels) ?? (declared ? reasoningFailure(shownModels, levels.levels, levels.levelsOnly) : undefined);
     if (declared && levels.levelsOnly) return reasoningFailure(arrayAt(effective, "models") ?? [], levels.levels, levels.levelsOnly);
     return undefined;
-  }, [overridden, shownModels, declared, levels, effective]);
+  }, [layout, overridden, shownModels, declared, levels, effective]);
   const retryProblem = retryFailure(draft.retryPolicy, modes, base);
   const canApply = writable && !applying && layout !== "unknown" && !modelProblem && !retryProblem && !view.failure;
+
+  // Command Code's switches and chosen models: the draft's, else the lower layers'.
+  const flagBase = (field: "zdr" | "zdrOnly") => (isPlainObject(base) && typeof base[field] === "boolean" ? (base[field] as boolean) : field === "zdr");
+  const flag = (field: "zdr" | "zdrOnly") => (typeof draft[field] === "boolean" ? (draft[field] as boolean) : flagBase(field));
+  const chosenModels = (Array.isArray(draft.models) ? draft.models : isPlainObject(base) && Array.isArray(base.models) ? base.models : []).filter(
+    (id): id is string => typeof id === "string",
+  );
 
   const setField = (field: string, value: unknown) =>
     setDraft((current) => {
@@ -231,8 +241,8 @@ export function ProviderEditor({
             theme={theme}
           >
             {(["zdr", "zdrOnly"] as const).map((field) => {
-              const fallback = isPlainObject(base) && typeof base[field] === "boolean" ? (base[field] as boolean) : field === "zdr";
-              const value = typeof draft[field] === "boolean" ? (draft[field] as boolean) : fallback;
+              const fallback = flagBase(field);
+              const value = flag(field);
               return (
                 <Check
                   key={field}
@@ -285,7 +295,14 @@ export function ProviderEditor({
           />
         ) : null}
         {layout === "commandcode" ? (
-          <Line text="Models come from Command Code's catalog and follow it; the model picker lists them." theme={theme} />
+          <CommandCodeModelList
+            chosen={chosenModels}
+            zdrOnly={flag("zdrOnly")}
+            typedKey={key.kind === "typed" ? key.text.trim() : ""}
+            onChange={(chosen) => setField("models", chosen)}
+            disabled={disabled}
+            theme={theme}
+          />
         ) : (
         <ModelListEditor
           rows={shownModels}

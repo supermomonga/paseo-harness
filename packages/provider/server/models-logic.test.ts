@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 import type { ProviderRow } from "../shared/models.js";
 import {
   addableProvider,
+  adoptChosen,
   adoptPicked,
+  chosenPicked,
+  chosenProblem,
+  commandCodeCandidates,
   changedLevelValue,
   defaultPicked,
   deleteCredentialRef,
@@ -227,6 +231,43 @@ describe("the official DeepSeek route", () => {
       { kind: "credential.unset", ref: "GROQ_API_KEY" },
       { kind: "settings", ns: "llm-pi-ai", ops: [{ op: "unset", path: ["providers", "groq"] }] },
     ]);
+  });
+});
+
+describe("Command Code's model choice", () => {
+  const models = [
+    { id: "a", name: "A", zdr: true, included: true },
+    { id: "b", name: "B", zdr: false, included: true },
+    { id: "c", name: "C", zdr: true, included: false, needsPlan: "Pro" },
+    { id: "d", name: "D", zdr: true, included: true },
+  ];
+
+  test("offers the models the plan includes, and only ZDR-capable ones when asked", () => {
+    expect(commandCodeCandidates(models, false).map((candidate) => candidate.id)).toEqual(["a", "b", "d"]);
+    expect(commandCodeCandidates(models, true).map((candidate) => candidate.id)).toEqual(["a", "d"]);
+  });
+
+  test("opens with the chosen models checked, or all of them", () => {
+    const candidates = commandCodeCandidates(models, false);
+    expect([...chosenPicked([], candidates)]).toEqual(["a", "b", "d"]);
+    expect([...chosenPicked(["d", "c"], candidates)]).toEqual(["d"]);
+  });
+
+  test("keeps the chosen order and appends newly checked models", () => {
+    const candidates = commandCodeCandidates(models, false);
+    expect(adoptChosen([], candidates, new Set(["a", "b", "d"]))).toBeUndefined();
+    expect(adoptChosen([], candidates, new Set(["d", "a"]))).toEqual(["a", "d"]);
+    expect(adoptChosen(["d", "c"], candidates, new Set(["d", "b"]))).toEqual(["d", "b"]);
+    // Checking every model from an explicit list keeps it explicit.
+    expect(adoptChosen(["d"], candidates, new Set(["a", "b", "d"]))).toEqual(["d", "a", "b"]);
+  });
+
+  test("says why a chosen model is not listed", () => {
+    expect(chosenProblem("a", models, true)).toBeUndefined();
+    expect(chosenProblem("b", models, true)).toBe("Not listed: no zero data retention");
+    expect(chosenProblem("c", models, false)).toBe("Not listed: needs the Pro plan or higher");
+    expect(chosenProblem("x", models, false)).toBe("Not in Command Code's catalog");
+    expect(chosenProblem("x", undefined, false)).toBeUndefined();
   });
 });
 

@@ -1,0 +1,38 @@
+import { createHash } from "node:crypto";
+import { readFile, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { profileDirectory } from "./runtime/profile.js";
+
+const readJson = (file: string): Promise<Record<string, unknown> | undefined> =>
+  readFile(file, "utf8").then(
+    (text) => JSON.parse(text) as Record<string, unknown>,
+    () => undefined,
+  );
+
+/**
+ * Command Code's plan and the catalog facts that decide which of its models the route lists
+ * (ADR 20), from the Bundle's cache in the Harness Home. A new catalog with the same models, or
+ * a plan read again unchanged, leaves it as it was.
+ */
+async function commandCodeFacts(home: string): Promise<string> {
+  const cache = join(home, "cache", "paseo-harness");
+  const [plan, catalog] = await Promise.all([readJson(join(cache, "commandcode-plan.json")), readJson(join(cache, "commandcode-catalog.json"))]);
+  const models = Array.isArray(catalog?.models)
+    ? (catalog.models as Array<Record<string, unknown>>).map((model) => [model.id, model.name, model.hidden, model.zdr, model.minimumPlan, model.category])
+    : [];
+  return createHash("sha256")
+    .update(JSON.stringify([plan?.planId ?? null, models]))
+    .digest("hex")
+    .slice(0, 16);
+}
+
+/**
+ * Changes whenever anything that shapes the catalog changes: the Bundle, the settings and keys in
+ * the Harness Home, and Command Code's plan and catalog. Paseo discovers the catalog again when it
+ * does.
+ */
+export async function catalogRevision(home: string, bundleVersion: string): Promise<string> {
+  const files = [join(profileDirectory(home), "cordis.patch.yml"), join(home, "cordis.patch.yml"), join(home, ".credentials.yaml"), join(home, ".env")];
+  const [stamps, commandCode] = await Promise.all([Promise.all(files.map((file) => stat(file).then((s) => s.mtimeMs, () => 0))), commandCodeFacts(home)]);
+  return `${bundleVersion}:${stamps.join(",")}:${commandCode}`;
+}

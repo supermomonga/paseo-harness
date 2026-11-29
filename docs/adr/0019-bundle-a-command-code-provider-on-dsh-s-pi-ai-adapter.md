@@ -6,6 +6,8 @@ date: 2026-11-30
 links:
 - target: 18
   kind: amends
+- target: 20
+  kind: amendedby
 ---
 
 # Bundle a Command Code provider on dsh's pi-ai adapter

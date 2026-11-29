@@ -1,7 +1,7 @@
-import { stat } from "node:fs/promises";
-import { join } from "node:path";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { PROVIDER_ID } from "@supermomonga/paseo-harness-protocol";
 import { AgentStateStore } from "./server/agent-state.js";
+import { catalogRevision } from "./server/catalog-revision.js";
 import { registerAgentUi } from "./server/agent-ui.js";
 import { ChildAgents } from "./server/children.js";
 import { QuotaStore, registerQuota } from "./server/quota.js";
@@ -15,8 +15,8 @@ import { createProvider } from "./server/provider.js";
 import { createRuntimeSetupHandlers } from "./server/runtime-setup.js";
 import { ManagedRuntimeInstaller } from "./server/runtime/installer.js";
 import { harnessHome, OVERRIDE_ENV } from "./server/runtime/layout.js";
-import { profileDirectory, provisionProfile } from "./server/runtime/profile.js";
-import { modelsApplyRpc, modelsDiscoverRpc, modelsViewRpc } from "./shared/models.js";
+import { provisionProfile } from "./server/runtime/profile.js";
+import { commandCodeModelsRpc, modelsApplyRpc, modelsDiscoverRpc, modelsViewRpc } from "./shared/models.js";
 import { runtimeInstallRpc, runtimeRemoveRpc, runtimeStatusRpc } from "./shared/runtime.js";
 
 const log = (level: "info" | "warn" | "error", message: string) =>
@@ -71,12 +71,7 @@ export default function contribute(server: PluginServerContext): () => void {
       quotas,
       log,
       environment,
-      async catalogRevision() {
-        const home = harnessHome(environment);
-        const files = [join(profileDirectory(home), "cordis.patch.yml"), join(home, "cordis.patch.yml"), join(home, ".credentials.yaml"), join(home, ".env")];
-        const stamps = await Promise.all(files.map((file) => stat(file).then((s) => s.mtimeMs, () => 0)));
-        return `${BUNDLE_VERSION}:${stamps.join(",")}`;
-      },
+      catalogRevision: () => catalogRevision(harnessHome(environment), BUNDLE_VERSION),
     }),
   );
 
@@ -90,8 +85,15 @@ export default function contribute(server: PluginServerContext): () => void {
 
   const models = createModelsHandlers(environment);
   server.handle(modelsViewRpc, () => models.view());
-  server.handle(modelsApplyRpc, (input) => models.apply(input));
+  server.handle(modelsApplyRpc, async (input, { paseo }) => {
+    const result = await models.apply(input);
+    // Paseo keeps the model list it discovered; a saved change has it discover the list again.
+    if (result.completed > 0)
+      void paseo.providers.refresh({ providers: [PROVIDER_ID] }).catch((error: unknown) => log("warn", `Refreshing the model list failed: ${errorMessage(error)}`));
+    return result;
+  });
   server.handle(modelsDiscoverRpc, (input) => models.discover(input));
+  server.handle(commandCodeModelsRpc, (input) => models.commandCode(input));
   server.registerUsageSource(createUsageSource(environment));
 
   return () => {

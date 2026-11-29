@@ -1,4 +1,4 @@
-import { defineRpc } from "@getpaseo/plugin";
+import { defineRpc, type RpcOutput } from "@getpaseo/plugin";
 import { z } from "zod";
 
 /** A JSON value from dsh's settings, passed through as is. */
@@ -142,3 +142,16 @@ export const modelsDiscoverRpc = defineRpc({
   }),
   output: z.object({ models: z.array(DiscoveredModelSchema) }),
 });
+
+/** Command Code's visible models with the key's plan, for its model picker (ADR 20). */
+export const commandCodeModelsRpc = defineRpc({
+  name: "models.commandcode",
+  input: z.object({ apiKey: z.string().max(4096).optional() }),
+  output: z.object({
+    plan: z.object({ id: z.string(), label: z.string() }).nullable().optional(),
+    catalog: z.boolean(),
+    models: z.array(z.object({ id: z.string(), name: z.string(), zdr: z.boolean(), included: z.boolean(), needsPlan: z.string().optional() })),
+  }),
+});
+
+export type CommandCodeModelsView = RpcOutput<typeof commandCodeModelsRpc>;

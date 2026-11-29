@@ -535,4 +535,46 @@ export function inputFallback(input: {
   return ["text"];
 }
 
+// --- Command Code's model choice (ADR 20) ----------------------------------------------------
+
+interface CommandCodeModelFacts {
+  id: string;
+  name: string;
+  zdr: boolean;
+  included: boolean;
+  needsPlan?: string | undefined;
+}
+
+/** The models the picker offers: those the plan includes, and only ZDR-capable ones when asked. */
+export function commandCodeCandidates(models: readonly CommandCodeModelFacts[], zdrOnly: boolean): Candidate[] {
+  return models.filter((model) => model.included && (!zdrOnly || model.zdr)).map((model) => ({ id: model.id, name: model.name }));
+}
+
+/** Which candidates the picker opens with checked: the chosen ones, or all when none are chosen. */
+export function chosenPicked(chosen: readonly string[], candidates: readonly Candidate[]): Set<string> {
+  return new Set(chosen.length === 0 ? candidates.map((candidate) => candidate.id) : candidates.filter((candidate) => chosen.includes(candidate.id)).map((candidate) => candidate.id));
+}
+
+/**
+ * The chosen list after the picker: chosen models stay in their order, newly checked ones follow
+ * in catalog order. Undefined lists every model, which is also what checking all of them from
+ * "all" leaves.
+ */
+export function adoptChosen(chosen: readonly string[], candidates: readonly Candidate[], picked: ReadonlySet<string>): string[] | undefined {
+  const offered = candidates.filter((candidate) => picked.has(candidate.id)).map((candidate) => candidate.id);
+  if (chosen.length === 0 && offered.length === candidates.length) return undefined;
+  const kept = chosen.filter((id) => picked.has(id));
+  return [...kept, ...offered.filter((id) => !kept.includes(id))];
+}
+
+/** Why a chosen model is not listed, or undefined when it is. */
+export function chosenProblem(id: string, models: readonly CommandCodeModelFacts[] | undefined, zdrOnly: boolean): string | undefined {
+  if (models === undefined) return undefined;
+  const model = models.find((candidate) => candidate.id === id);
+  if (model === undefined) return "Not in Command Code's catalog";
+  if (!model.included) return model.needsPlan ? `Not listed: needs the ${model.needsPlan} plan or higher` : "Not listed: your plan does not include it";
+  if (zdrOnly && !model.zdr) return "Not listed: no zero data retention";
+  return undefined;
+}
+
 export { GEMINI };

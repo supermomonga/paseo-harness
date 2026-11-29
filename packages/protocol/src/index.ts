@@ -39,7 +39,8 @@ export type AdminAction =
   | { kind: "models.snapshot" }
   | { kind: "models.apply"; steps: ModelsStep[]; versions: Record<string, string> }
   | { kind: "models.discover"; settingsNs: string; request: ModelDiscoveryRequest }
-  | { kind: "quota.fetch"; provider: string };
+  | { kind: "quota.fetch"; provider: string }
+  | { kind: "commandcode.models"; apiKey?: string };
 
 /** A JSON value, as dsh's settings carry them. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -200,8 +201,30 @@ export interface CredentialSummary {
   masked?: string;
 }
 
+/** One model of Command Code's catalog, as the Models tab's model picker offers it (ADR 20). */
+export interface CommandCodeModelState {
+  id: string;
+  name: string;
+  /** Whether the model supports zero data retention. */
+  zdr: boolean;
+  /** Whether the plan includes the model; Paseo lists only those. */
+  included: boolean;
+  /** The lowest plan that includes the model, by name, when the plan does not. */
+  needsPlan?: string;
+}
+
+/** Command Code's visible models with the key's plan. */
+export interface CommandCodeModels {
+  /** The plan in force; null when the organization has none; absent when it could not be read. */
+  plan?: { id: string; label: string } | null;
+  /** Whether the model catalog could be read. */
+  catalog: boolean;
+  models: CommandCodeModelState[];
+}
+
 export interface AdminResults {
   "quota.fetch": QuotaReading;
+  "commandcode.models": CommandCodeModels;
   "models.snapshot": ModelsSnapshot;
   "models.apply": ModelsApplyResult;
   "models.discover": { models: DiscoveredModel[] };

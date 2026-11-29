@@ -1,6 +1,7 @@
 import type { Context } from "@deepseek-ai/cordis";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import type { QuotaReading, QuotaWindowState } from "@supermomonga/paseo-harness-protocol";
+import { activePlan, KEY_REFS, planName, rememberPlan } from "./commandcode-catalog.js";
 
 /**
  * Subscription usage of model providers that publish it, read inside dsh so the key stays in dsh's
@@ -67,7 +68,7 @@ const SOURCES: Record<string, QuotaSource> = {
   },
   commandcode: {
     profile: { ns: "llm-commandcode", path: [] },
-    fallbackRefs: ["COMMANDCODE_API_KEY", "COMMAND_CODE_API_KEY"],
+    fallbackRefs: KEY_REFS,
     async read(key, signal) {
       const get = async (path: string): Promise<{ status: number; body: unknown }> => {
         const response = await fetch(`https://api.commandcode.ai${path}`, {
@@ -93,6 +94,8 @@ const SOURCES: Record<string, QuotaSource> = {
       if (credits.status === 401 || credits.status === 403)
         return { status: "rejected", httpStatus: credits.status, message: errorMessageOf(credits.body) ?? `Command Code answered ${credits.status}` };
       if (credits.status !== 200) return { status: "error", message: `Command Code's credits answered ${credits.status}` };
+      // The route lists the models the plan includes (ADR 20); this keeps its reading fresh.
+      if (subscription.status === 200) await rememberPlan(key, activePlan(subscription.body));
       return { status: "available", ...commandCodeUsage(credits.body, subscription.status === 200 ? subscription.body : undefined) };
     },
   },
@@ -118,8 +121,6 @@ function resetIso(value: unknown): string | undefined {
   return new Date(number >= 1e12 ? number : number * 1000).toISOString();
 }
 
-const PLAN_LABELS: Record<string, string> = { go: "Go", pro: "Pro", goat: "GOAT", max: "Max", team: "Team", provider: "Provider" };
-
 /** Command Code's credits and subscription answers as usage windows, credits, and the plan. */
 export function commandCodeUsage(creditsBody: unknown, subscriptionBody: unknown): {
   windows: QuotaWindowState[];
@@ -144,11 +145,10 @@ export function commandCodeUsage(creditsBody: unknown, subscriptionBody: unknown
   });
   const credits = (root.credits ?? inner?.credits ?? inner) as Record<string, unknown> | undefined;
   const amounts = ["monthlyCredits", "purchasedCredits", "freeCredits"].map((key) => Number(credits?.[key] ?? Number.NaN)).filter((amount) => Number.isFinite(amount));
-  const plan = (unwrap(subscriptionBody) as { planId?: unknown } | undefined)?.planId;
-  const planKey = typeof plan === "string" ? plan.replace(/^(individual|team)[-_]/u, "").toLowerCase() : undefined;
+  const plan = subscriptionBody === undefined ? null : activePlan(subscriptionBody);
   return {
     windows,
-    ...(typeof plan === "string" && plan !== "" ? { planLabel: PLAN_LABELS[planKey ?? ""] ?? plan.replace(/[-_]+/gu, " ") } : {}),
+    ...(plan !== null ? { planLabel: planName(plan) } : {}),
     ...(amounts.length > 0 ? { balances: [{ id: "credits", label: "Credits", remaining: amounts.reduce((sum, amount) => sum + amount, 0), unit: "usd" as const }] } : {}),
   };
 }
@@ -165,16 +165,23 @@ function keyRefs(ctx: Context, _provider: string, source: QuotaSource): string[]
   return [...named, ...source.fallbackRefs.filter((ref) => !named.includes(ref))];
 }
 
+/** The key dsh stores for a provider whose usage this harness reads. */
+export async function providerKey(ctx: Context, provider: string): Promise<string | undefined> {
+  const source = SOURCES[provider];
+  if (source === undefined) return undefined;
+  for (const ref of keyRefs(ctx, provider, source)) {
+    const key = (await ctx.credentials.resolve(credentialRef(ref)).catch(() => undefined))?.value;
+    if (key) return key;
+  }
+  return undefined;
+}
+
 /** Reads one provider's subscription usage with the key dsh stores for it. */
 export async function fetchQuota(ctx: Context, provider: string): Promise<QuotaReading> {
   const observedAt = new Date().toISOString();
   const source = SOURCES[provider];
   if (source === undefined) return { provider, observedAt, result: { status: "error", message: `paseo-harness cannot read ${provider}'s usage` } };
-  let key: string | undefined;
-  for (const ref of keyRefs(ctx, provider, source)) {
-    key = (await ctx.credentials.resolve(credentialRef(ref)).catch(() => undefined))?.value;
-    if (key) break;
-  }
+  const key = await providerKey(ctx, provider);
   if (!key) return { provider, observedAt, result: { status: "not-configured" } };
   try {
     return { provider, observedAt, result: await source.read(key, AbortSignal.timeout(TIMEOUT_MS)) };

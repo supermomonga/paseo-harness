@@ -17,3 +17,4 @@
 * [17. Edit model providers through dsh's settings service from the Models tab](0017-edit-model-providers-through-dsh-s-settings-service-from-the-models-tab.md)
 * [18. Read subscription usage inside dsh, polled and refreshed after responses](0018-read-subscription-usage-inside-dsh-polled-and-refreshed-after-responses.md)
 * [19. Bundle a Command Code provider on dsh's pi-ai adapter](0019-bundle-a-command-code-provider-on-dsh-s-pi-ai-adapter.md)
+* [20. List the Command Code models the plan includes, or the ones the user chose](0020-list-the-command-code-models-the-plan-includes-or-the-ones-the-user-chose.md)

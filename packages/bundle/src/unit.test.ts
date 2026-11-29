@@ -204,6 +204,57 @@ describe("Command Code", () => {
     expect(routeModels(catalog, { zdr: false, zdrOnly: false }).every((model) => model.headers === undefined)).toBe(true);
   });
 
+  test("decides plan access as Command Code's CLI does", async () => {
+    const { activePlan, listedModels, planIncludes, planName } = await import("./commandcode-catalog.js");
+    const goat = "individual-goat";
+    // By minimum plan when both plans are ranked.
+    expect(planIncludes(goat, { minimumPlan: "individual-go", category: "opensource" })).toBe(true);
+    expect(planIncludes(goat, { minimumPlan: "individual-goat", category: "opensource" })).toBe(true);
+    expect(planIncludes(goat, { minimumPlan: "individual-pro", category: "opensource" })).toBe(false);
+    expect(planIncludes(goat, { minimumPlan: "individual-provider", category: "premium" })).toBe(false);
+    expect(planIncludes("individual-max", { minimumPlan: "individual-provider", category: "premium" })).toBe(true);
+    // A model no plan includes.
+    expect(planIncludes("teams-pro", { minimumPlan: null, category: "premium" })).toBe(false);
+    // By category when the minimum plan is absent or unknown.
+    expect(planIncludes(goat, { category: "premium" })).toBe(false);
+    expect(planIncludes(goat, { minimumPlan: "individual-new", category: "opensource" })).toBe(true);
+    expect(planIncludes("individual-pro", { category: "premium" })).toBe(true);
+    // Not filtered: no plan, an unknown plan, or a model without a known category.
+    expect(planIncludes(null, { minimumPlan: "individual-max", category: "premium" })).toBe(true);
+    expect(planIncludes("enterprise", { minimumPlan: "individual-max", category: "premium" })).toBe(true);
+    expect(planIncludes(goat, { minimumPlan: "individual-max" })).toBe(true);
+
+    expect(activePlan({ success: true, data: { planId: goat, status: "active" } })).toBe(goat);
+    expect(activePlan({ data: { planId: goat, status: "past_due" } })).toBe(goat);
+    expect(activePlan({ data: { planId: goat, status: "canceled" } })).toBeNull();
+    expect(activePlan({ data: null })).toBeNull();
+    expect([planName(goat), planName("individual-pro-v1"), planName("teams-pro"), planName("individual-starter"), planName("teams-scale")]).toEqual(["GOAT", "Pro", "Teams Pro", "Starter", "Teams Scale"]);
+
+    const models = [
+      { id: "a", minimumPlan: "individual-go", category: "opensource" },
+      { id: "b", minimumPlan: "individual-pro", category: "premium" },
+      { id: "c", minimumPlan: "individual-goat", category: "opensource" },
+    ];
+    expect(listedModels(models, goat, []).map((model) => model.id)).toEqual(["a", "c"]);
+    // The chosen models in the chosen order, without ones the plan leaves out.
+    expect(listedModels(models, goat, ["c", "b", "a", "c", "gone"]).map((model) => model.id)).toEqual(["c", "a"]);
+    expect(listedModels(models, undefined, ["b"]).map((model) => model.id)).toEqual(["b"]);
+  });
+
+  test("reads each model's minimum plan and category", async () => {
+    const { parseCatalog } = await import("./commandcode.js");
+    const catalog = parseCatalog(
+      { data: [{ id: "x", context_length: 10, minimumPlan: "individual-pro", category: "premium" }, { id: "y", context_length: 10, minimumPlan: null }, { id: "z", context_length: 10 }] },
+      undefined,
+      1,
+    );
+    expect(catalog.models.map((model) => [model.id, model.minimumPlan, model.category])).toEqual([
+      ["x", "individual-pro", "premium"],
+      ["y", null, undefined],
+      ["z", undefined, undefined],
+    ]);
+  });
+
   test("reads usage windows, credits, and the plan", async () => {
     const { commandCodeUsage } = await import("./quota.js");
     const usage = commandCodeUsage(
@@ -214,6 +265,7 @@ describe("Command Code", () => {
       { data: { planId: "individual-goat", status: "active" } },
     );
     expect(usage.planLabel).toBe("GOAT");
+    expect(commandCodeUsage({ credits: {} }, { data: { planId: "individual-goat", status: "canceled" } }).planLabel).toBeUndefined();
     expect(usage.balances).toEqual([{ id: "credits", label: "Credits", remaining: 18, unit: "usd" }]);
     expect(usage.windows).toEqual([{ id: "rolling", label: "5-hour limit", shortLabel: "5h", durationSeconds: 18000, usedPct: 25, limited: false, resetsAt: new Date(1795999999000).toISOString() }]);
   });

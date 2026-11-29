@@ -1,0 +1,39 @@
+import type { Context } from "@deepseek-ai/cordis";
+import type { CommandCodeModels } from "@supermomonga/paseo-harness-protocol";
+import { fetchPlan, loadCatalog, loadPlan, planIncludes, planName, type PlanReading } from "./commandcode-catalog.js";
+import { providerKey } from "./quota.js";
+
+/**
+ * Command Code's visible models with the key's plan, for the Models tab's model picker (ADR 20).
+ * A key typed into the form is used for this request only; otherwise the stored key is.
+ */
+export async function commandCodeModels(ctx: Context, typedKey: string | undefined): Promise<CommandCodeModels> {
+  const log = (message: string) => ctx.logger.warn(`commandcode.models: ${message}`);
+  const typed = typedKey?.trim() || undefined;
+  const key = typed ?? (await providerKey(ctx, "commandcode"));
+  const [catalog, plan] = await Promise.all([
+    loadCatalog(log),
+    key === undefined
+      ? Promise.resolve<PlanReading | undefined>(undefined)
+      : typed !== undefined
+        ? fetchPlan(typed).catch(() => undefined)
+        : loadPlan(key, log, { waitForStale: true }),
+  ]);
+  const planId = plan?.planId;
+  return {
+    ...(plan === undefined ? {} : { plan: plan.planId === null ? null : { id: plan.planId, label: planName(plan.planId) } }),
+    catalog: catalog !== undefined,
+    models: (catalog?.models ?? [])
+      .filter((model) => !model.hidden)
+      .map((model) => {
+        const included = planIncludes(planId, model);
+        return {
+          id: model.id,
+          name: model.name,
+          zdr: model.zdr,
+          included,
+          ...(!included && typeof model.minimumPlan === "string" ? { needsPlan: planName(model.minimumPlan) } : {}),
+        };
+      }),
+  };
+}
