@@ -73,7 +73,8 @@ export const PLAN_CONTROL: ProviderOptionControl = {
   key: PLAN_OPTION,
   label: "Plan",
   description: "Plan before changing anything, and ask to approve the plan. The permission mode stays as it is.",
-  icon: "ListChecks",
+  // The same icon as Paseo's own Codex plan mode toggle.
+  icon: "list-todo",
   defaultValue: false,
 };
 
