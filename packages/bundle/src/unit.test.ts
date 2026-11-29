@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { parseRouteId, reasoningEffortOf, routeId } from "./catalog.js";
 import { promptText } from "./content.js";
-import { modeById, MODES, READ_ONLY_TOOLS } from "./modes.js";
+import { modeById, MODES, PLAN_CONTROL, PLAN_OPTION, READ_ONLY_TOOLS } from "./modes.js";
 import { allowKey, permissionDescription } from "./permissions.js";
 import { ChildDirectory, childName, settledNoticeText } from "./subagent-tools.js";
 import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
@@ -20,10 +20,11 @@ describe("routes", () => {
 });
 
 describe("modes", () => {
-  test("only full access is unattended, and only plan is read-only", () => {
+  test("three permission modes, with plan mode as a separate toggle", () => {
+    expect(MODES.map((mode) => mode.id)).toEqual(["ask", "auto", "full-access"]);
     expect(MODES.filter((mode) => mode.mode.isUnattended).map((mode) => mode.id)).toEqual(["full-access"]);
-    expect(modeById("plan")?.sandbox).toBe("read-only");
-    expect(modeById("nope")).toBeUndefined();
+    expect(modeById("plan")).toBeUndefined();
+    expect(PLAN_CONTROL).toMatchObject({ type: "toggle", key: PLAN_OPTION, defaultValue: false });
     expect(READ_ONLY_TOOLS.has("bash")).toBe(false);
   });
 });

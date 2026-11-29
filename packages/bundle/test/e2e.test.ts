@@ -114,12 +114,12 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       },
     );
 
-  test("answers a catalog request with the four modes", async () => {
+  test("answers a catalog request with the three permission modes", async () => {
     const session = new Session(spawn("catalog"));
     await session.process.ready;
     session.send({ type: "catalog", requestId: "c1" }, CONTEXT);
     const catalog = await session.next("catalog");
-    expect(catalog.catalog.modes.map((mode) => mode.id)).toEqual(["plan", "ask", "auto", "full-access"]);
+    expect(catalog.catalog.modes.map((mode) => mode.id)).toEqual(["ask", "auto", "full-access"]);
     expect(catalog.catalog.defaultMode).toBe("ask");
     await session.process.close();
   }, 60_000);
@@ -339,8 +339,55 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     session.send({ type: "session.prompt", sessionId: "s", prompt: { clientMessageId: "c1", delivery: "auto", input: { type: "command", name: "plan", arguments: "" } } });
     const result = await session.next("session.prompt_result", (e) => e.clientMessageId === "c1");
     expect(result.result.type).toBe("completed");
-    const config = await session.next("session.config", (e) => e.config.mode === "plan");
-    expect(config.config.mode).toBe("plan");
+    const config = await session.next("session.config", (e) => e.config.providerOptions?.plan_mode === true);
+    expect(config.config.mode).toBe("ask");
+    expect(config.config.controls?.map((control) => control.key)).toEqual(["plan_mode"]);
+    await session.process.close();
+  }, 120_000);
+
+  test("keeps plan mode as a toggle that leaves the permission mode alone", async () => {
+    const session = new Session(spawn("session"));
+    await session.process.ready;
+    session.send(
+      {
+        type: "session.open",
+        requestId: "open",
+        sessionId: "s",
+        history: "skip",
+        config: {
+          cwd: workspace,
+          env: {},
+          mcpServers: {},
+          settings: {},
+          persist: true,
+          mode: "full-access",
+          model: "deepseek-official/deepseek-flash",
+          providerOptions: { plan_mode: true },
+        },
+      },
+      CONTEXT,
+    );
+    await session.next("session.ready");
+    const opened = await session.next("session.config");
+    expect(opened.config.mode).toBe("full-access");
+    expect(opened.config.providerOptions).toEqual({ plan_mode: true });
+    session.send({ type: "session.configure", requestId: "off", sessionId: "s", changes: { providerOptions: { plan_mode: false } } });
+    await session.next("request.completed", (e) => e.requestId === "off");
+    const off = session.events.filter((e) => e.type === "session.config").at(-1) as Extract<ProviderEvent, { type: "session.config" }>;
+    expect(off.config.providerOptions).toEqual({ plan_mode: false });
+    expect(off.config.mode).toBe("full-access");
+    session.send({ type: "session.configure", requestId: "bad", sessionId: "s", changes: { providerOptions: { fast: true } } });
+    const bad = await session.next("request.failed", (e) => e.requestId === "bad");
+    expect(bad.error.message).toContain("no provider option fast");
+    await session.process.close();
+  }, 120_000);
+
+  test("opens an agent saved with the former plan mode in Ask with plan mode on", async () => {
+    const session = new Session(spawn("session"));
+    await openSession(session, "plan");
+    const config = await session.next("session.config");
+    expect(config.config.mode).toBe("ask");
+    expect(config.config.providerOptions).toEqual({ plan_mode: true });
     await session.process.close();
   }, 120_000);
 });

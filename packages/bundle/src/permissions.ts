@@ -56,13 +56,11 @@ export interface PermissionsOptions {
   readonly toolPolicy: ProviderToolPolicy | undefined;
   /** Called after the allowed set changes, so the session can save it. */
   readonly persist: () => void;
-  /** Called when the user approved a plan in Paseo, so the session can leave the plan mode. */
-  readonly onPlanApproved: () => void;
 }
 
 /**
  * Connects dsh's tool confirmation, approvals, and questions to Paseo's permission requests for one
- * agent. The Ask and Plan modes confirm every tool that is not read-only (dsh itself asks only to
+ * agent. The Ask mode confirms every tool that is not read-only (dsh itself asks only to
  * leave the sandbox), and "allow for this session" answers later requests without asking.
  */
 export class Permissions {
@@ -198,10 +196,7 @@ export class Permissions {
         signal,
       );
       if (response === undefined) throw new UserQuestionError("The plan review was canceled", "ASK_CANCELLED");
-      if (response.behavior === "allow") {
-        this.options.onPlanApproved();
-        return { answers: [{ id: plan.id, selected: [plan.intent.approve] }] };
-      }
+      if (response.behavior === "allow") return { answers: [{ id: plan.id, selected: [plan.intent.approve] }] };
       return {
         answers: [{ id: plan.id, selected: ["Keep planning"], ...(response.message ? { custom: response.message } : {}) }],
       };

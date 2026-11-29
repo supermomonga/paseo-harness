@@ -10,3 +10,4 @@
 * [10. Let the Provider Plugin manage its own dsh runtime and DSH_HOME](0010-let-the-provider-plugin-manage-its-own-dsh-runtime-and-dsh-home.md)
 * [11. Install dsh with npm's global layout and pin only the dsh tarball](0011-install-dsh-with-npm-s-global-layout-and-pin-only-the-dsh-tarball.md)
 * [12. Embed the Bundle in the Provider Plugin and write the Harness Profile without pnpm](0012-embed-the-bundle-in-the-provider-plugin-and-write-the-harness-profile-without-pnpm.md)
+* [13. Make plan mode a toggle independent of the permission modes](0013-make-plan-mode-a-toggle-independent-of-the-permission-modes.md)

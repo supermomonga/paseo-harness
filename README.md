@@ -33,16 +33,17 @@ Data lives under `$XDG_DATA_HOME/paseo-harness` (default `~/.local/share/paseo-h
 - `runtimes/` — the Managed Runtime (Node.js and dsh).
 - `home/` — the Harness Home: the `paseo-harness` profile, Routes, credentials, and dsh sessions. Your own `~/.dsh` is never read or written.
 
-### Modes
+### Modes and plan mode
 
 | Mode | dsh sandbox | Asks before |
 | --- | --- | --- |
-| Plan | read-only, plan mode on | nothing while planning (the sandbox is read-only); approve the plan to leave, which returns to the previous working mode (Ask by default) |
 | Ask (default) | workspace-write | editing files, running commands, MCP tools, and leaving the sandbox |
 | Auto | workspace-write | leaving the sandbox only |
 | Full access | danger-full-access | nothing (unattended) |
 
 In the Ask mode, approvals offer **Allow once**, **Allow for this session** (remembered per exact command for shells, per tool otherwise, and kept across restarts), and **Deny**.
+
+**Plan** is a separate toggle in the composer, as plan mode is in dsh (ADR 13). With it on, the agent explores and writes a plan, then asks you to approve it; approving turns the toggle off and the agent carries out the plan in the same mode. Plan mode does not change the sandbox or approvals: in Ask mode the agent still asks before running commands while it plans.
 
 ### Models and Routes
 

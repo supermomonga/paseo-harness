@@ -1,39 +1,26 @@
-import type { ProviderMode } from "@getpaseo/plugin/server/provider";
+import type { ProviderMode, ProviderOptionControl } from "@getpaseo/plugin/server/provider";
 
-export type ModeId = "plan" | "ask" | "auto" | "full-access";
+export type ModeId = "ask" | "auto" | "full-access";
 
+/** A permission mode: dsh's sandbox and approval settings, plus whether the Bundle confirms tools. */
 export interface ModeDefinition {
   readonly id: ModeId;
   readonly sandbox: "read-only" | "workspace-write" | "danger-full-access";
   readonly approval: "ask" | "never";
-  /** Whether dsh's plan mode is on. */
-  readonly plan: boolean;
   /** Whether the Bundle asks before tools that change files, run commands, or call MCP tools. */
   readonly confirmTools: boolean;
   readonly mode: ProviderMode;
 }
 
-/** The four paseo-harness modes and the dsh permissions behind each. */
+/**
+ * The paseo-harness permission modes (ADR 13). Plan mode is not one of them: as in dsh, it is an
+ * independent toggle that neither reads nor changes the sandbox or the approval policy.
+ */
 export const MODES: readonly ModeDefinition[] = [
-  {
-    id: "plan",
-    sandbox: "read-only",
-    approval: "ask",
-    plan: true,
-    // The read-only sandbox already keeps the plan mode from changing anything.
-    confirmTools: false,
-    mode: {
-      id: "plan",
-      label: "Plan",
-      description: "Read and plan only. Asks to approve the plan before changing anything.",
-      icon: "ListChecks",
-    },
-  },
   {
     id: "ask",
     sandbox: "workspace-write",
     approval: "ask",
-    plan: false,
     confirmTools: true,
     mode: {
       id: "ask",
@@ -46,7 +33,6 @@ export const MODES: readonly ModeDefinition[] = [
     id: "auto",
     sandbox: "workspace-write",
     approval: "ask",
-    plan: false,
     confirmTools: false,
     mode: {
       id: "auto",
@@ -59,7 +45,6 @@ export const MODES: readonly ModeDefinition[] = [
     id: "full-access",
     sandbox: "danger-full-access",
     approval: "never",
-    plan: false,
     confirmTools: false,
     mode: {
       id: "full-access",
@@ -73,11 +58,26 @@ export const MODES: readonly ModeDefinition[] = [
 
 export const DEFAULT_MODE: ModeId = "ask";
 
+/** The mode ID that earlier releases used for plan mode; such agents open in Ask with plan mode on. */
+export const LEGACY_PLAN_MODE = "plan";
+
 export function modeById(id: string | undefined | null): ModeDefinition | undefined {
   return MODES.find((mode) => mode.id === id);
 }
 
-/** Tools that only read, so the Ask and Plan modes run them without a question. */
+/** The provider option that holds dsh's plan mode, drawn as a composer toggle. */
+export const PLAN_OPTION = "plan_mode";
+
+export const PLAN_CONTROL: ProviderOptionControl = {
+  type: "toggle",
+  key: PLAN_OPTION,
+  label: "Plan",
+  description: "Plan before changing anything, and ask to approve the plan. The permission mode stays as it is.",
+  icon: "ListChecks",
+  defaultValue: false,
+};
+
+/** Tools that only read, so the Ask mode runs them without a question. */
 export const READ_ONLY_TOOLS = new Set([
   "read",
   "read_image",

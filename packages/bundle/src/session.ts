@@ -23,7 +23,7 @@ import type { ChildSettledNotice, HarnessSessionContext } from "@supermomonga/pa
 import { listRoutes, parseRouteId, reasoningEffortOf, routeId, thinkingOptionsOf, type Route, type RouteDetails } from "./catalog.js";
 import type { HostChannel } from "./channel.js";
 import { promptText, toDshContent } from "./content.js";
-import { DEFAULT_MODE, MODES, modeById, type ModeDefinition } from "./modes.js";
+import { DEFAULT_MODE, LEGACY_PLAN_MODE, MODES, modeById, PLAN_CONTROL, PLAN_OPTION, type ModeDefinition } from "./modes.js";
 import { Permissions, type PermissionState } from "./permissions.js";
 import { paseoSystemPrompt, PASEO_SECTION_ORDER, subagentGuidance } from "./prompts.js";
 import { ChildDirectory, registerSubagentTools, settledNoticeText } from "./subagent-tools.js";
@@ -70,8 +70,8 @@ export class HarnessSession {
   private agent!: Agent;
   private handle!: AgentHandle;
   private mode: ModeDefinition;
-  /** The mode to return to when the plan is approved. */
-  private workMode: ModeDefinition;
+  /** dsh's plan mode as this session last set or observed it; a toggle independent of the mode (ADR 13). */
+  private plan = false;
   private routes: RouteDetails[] = [];
   private readonly turnQueue: string[] = [];
   private turn: TurnState | undefined;
@@ -94,7 +94,6 @@ export class HarnessSession {
     private readonly context: HarnessSessionContext,
   ) {
     this.mode = modeById(input.config.mode) ?? modeById(DEFAULT_MODE)!;
-    this.workMode = this.mode.plan ? modeById(DEFAULT_MODE)! : this.mode;
     this.permissions = new Permissions({
       sessionId: input.sessionId,
       channel,
@@ -102,7 +101,6 @@ export class HarnessSession {
       mode: () => this.mode,
       toolPolicy: input.config.toolPolicy,
       persist: () => this.emitPersistence(),
-      onPlanApproved: () => this.leavePlan(),
     });
   }
 
@@ -146,6 +144,12 @@ export class HarnessSession {
     this.agent = this.handle.agent;
     await this.ctx.sessions.flush(this.agent.session);
     if (!persisted) this.applyMode(this.mode, false);
+    // Paseo stores the plan toggle with the agent; a resumed dsh session restores its own state,
+    // which Paseo's saved value overrides. Agents saved with the former "plan" mode open with it on.
+    const requested = config.providerOptions?.[PLAN_OPTION];
+    const plan = typeof requested === "boolean" ? requested : config.mode === LEGACY_PLAN_MODE ? true : undefined;
+    this.plan = this.ctx.planMode.get(this.agent).active;
+    if (plan !== undefined && plan !== this.plan) this.setPlan(plan);
     this.channel.emit({
       type: "session.opened",
       requestId: this.input.requestId,
@@ -259,8 +263,8 @@ export class HarnessSession {
         models,
         modes: MODES.map((mode) => mode.mode),
         thinkingOptions,
-        controls: [],
-        providerOptions: {},
+        controls: [PLAN_CONTROL],
+        providerOptions: { [PLAN_OPTION]: this.plan },
       },
     });
   }
@@ -291,24 +295,25 @@ export class HarnessSession {
 
   private applyMode(mode: ModeDefinition, notify: boolean): void {
     this.mode = mode;
-    if (!mode.plan) this.workMode = mode;
     setSandboxMode(this.agent.session, mode.sandbox);
     if (notify) this.ctx.approval.setPolicy(this.agent, mode.approval);
     else setApprovalPolicy(this.agent.session, mode.approval);
-    const plan = this.ctx.planMode.get(this.agent);
-    if (plan.active !== mode.plan) this.ctx.planMode.set(this.agent, mode.plan);
   }
 
-  private leavePlan(): void {
-    if (!this.mode.plan) return;
-    this.applyMode(this.workMode, true);
-    void this.emitConfig();
+  /** Turns dsh's plan mode on or off. Inside a turn, dsh applies it at the next step. */
+  private setPlan(active: boolean): void {
+    const outcome = this.ctx.planMode.set(this.agent, active);
+    if (outcome === "cancelled") throw new Error("dsh refused to change plan mode");
+    this.plan = active;
   }
 
   async configure(requestId: string, changes: ProviderConfigChanges): Promise<void> {
     try {
-      const keys = Object.keys(changes.providerOptions ?? {});
-      if (keys.length > 0) throw new Error(`paseo-harness has no provider option ${keys.join(", ")}`);
+      const options = changes.providerOptions ?? {};
+      const unknown = Object.keys(options).filter((key) => key !== PLAN_OPTION);
+      if (unknown.length > 0) throw new Error(`paseo-harness has no provider option ${unknown.join(", ")}`);
+      const plan = options[PLAN_OPTION];
+      if (plan !== undefined && plan !== null && typeof plan !== "boolean") throw new Error(`${PLAN_OPTION} must be true or false`);
       if (changes.model !== undefined || changes.thinkingOption !== undefined) {
         const current = this.agent.model.current();
         const route = changes.model ? parseRouteId(changes.model) : current ? { provider: current.provider, model: current.model } : undefined;
@@ -328,6 +333,7 @@ export class HarnessSession {
         if (mode === undefined) throw new Error(`Unknown mode ${changes.mode}`);
         this.applyMode(mode, true);
       }
+      if (plan !== undefined && (plan ?? false) !== this.plan) this.setPlan(plan ?? false);
       await this.emitConfig();
       this.channel.emit({ type: "request.completed", requestId });
     } catch (error) {
@@ -529,12 +535,11 @@ export class HarnessSession {
         return;
       }
       case "plan/mode": {
-        if (replay) return;
-        if (data.active === false && this.mode.plan) this.leavePlan();
-        else if (data.active === true && !this.mode.plan) {
-          this.mode = modeById("plan")!;
-          void this.emitConfig();
-        }
+        // Approving a plan, `/plan`, and `/plan off` change dsh's plan mode on their own; Paseo
+        // stores the value the session reports.
+        if (replay || typeof data.active !== "boolean" || data.active === this.plan) return;
+        this.plan = data.active;
+        void this.emitConfig();
         return;
       }
       case "compaction/start":
