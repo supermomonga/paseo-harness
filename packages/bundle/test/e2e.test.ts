@@ -328,4 +328,19 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       await structured.close();
     }
   }, 120_000);
+
+  test("publishes dsh commands and runs one as a Paseo command", async () => {
+    const session = new Session(spawn("session"));
+    await openSession(session, "ask");
+    const commands = await session.next("session.commands");
+    const names = commands.commands.map((command) => command.name);
+    expect(names).toContain("plan");
+    expect(names).toContain("compact");
+    session.send({ type: "session.prompt", sessionId: "s", prompt: { clientMessageId: "c1", delivery: "auto", input: { type: "command", name: "plan", arguments: "" } } });
+    const result = await session.next("session.prompt_result", (e) => e.clientMessageId === "c1");
+    expect(result.result.type).toBe("completed");
+    const config = await session.next("session.config", (e) => e.config.mode === "plan");
+    expect(config.config.mode).toBe("plan");
+    await session.process.close();
+  }, 120_000);
 });
