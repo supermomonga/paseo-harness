@@ -33,6 +33,16 @@ function toJsonRecord(value: Args): Record<string, JsonValue> {
   }
 }
 
+/**
+ * What a permission request says the tool is about to do: the model's own description of a shell
+ * command, otherwise the reason dsh gave. dsh's generic "Run <tool>" reason adds nothing to the card.
+ */
+export function permissionDescription(toolName: string, args: Args, reason: string | undefined): string | undefined {
+  if (typeof args.description === "string" && args.description.trim() !== "") return args.description.trim();
+  if (reason === undefined || reason === `Run ${toolName}`) return undefined;
+  return reason;
+}
+
 export interface PermissionState {
   /** Keys from {@link allowKey} the user allowed for the rest of the session. Saved with the session. */
   readonly allowed: Set<string>;
@@ -86,7 +96,9 @@ export class Permissions {
             name: request.toolName,
             kind: "tool",
             title: request.toolName,
-            ...(request.displayReason?.en || request.reason ? { description: request.displayReason?.en ?? request.reason! } : {}),
+            ...(permissionDescription(request.toolName, args, request.displayReason?.en ?? request.reason)
+              ? { description: permissionDescription(request.toolName, args, request.displayReason?.en ?? request.reason)! }
+              : {}),
             input: toJsonRecord(args),
             detail: toolDetail(request.toolName, args),
             actions: [

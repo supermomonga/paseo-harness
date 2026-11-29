@@ -71,8 +71,11 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
     <View style={{ gap: compact ? 16 : 24 }}>
       <SettingsSection title="DeepSeek API key">
         <SettingsCard>
-          <SettingsRow label="Status" hint="Stored by dsh in the Harness Home's credentials file, never in Paseo.">
-            <Value color={key.configured ? theme.colors.statusSuccess : theme.colors.statusWarning} compact={compact}>
+          <SettingsRow
+            label="Status"
+            hint="Needed only for the deepseek-official Route. Stored by dsh in the Harness Home's credentials file, never in Paseo."
+          >
+            <Value color={key.configured ? theme.colors.statusSuccess : muted} compact={compact}>
               {key.configured ? `Configured${key.masked ? ` (${key.masked})` : ""}${key.source ? ` from ${key.source}` : ""}` : "Not configured"}
             </Value>
           </SettingsRow>

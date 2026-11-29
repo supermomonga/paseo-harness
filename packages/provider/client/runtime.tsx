@@ -137,7 +137,11 @@ export function RuntimeTab({ theme, layout }: PluginSurfaceProps) {
         </SettingsCard>
         <SettingsAction
           label={status.ready ? "Runtime ready" : "Install or repair"}
-          hint="Downloads about 60 MB, then installs dsh with npm (about 1.3 GB on disk)."
+          hint={
+            status.ready
+              ? "Rewrites the Harness Profile's Bundle from this plugin release. Your cordis.patch.yml is kept."
+              : "Downloads about 60 MB, then installs dsh with npm (about 1.3 GB on disk)."
+          }
           actionLabel={running ? "Installing…" : status.ready ? "Reinstall profile" : "Install"}
           disabled={busy}
           onPress={() => void act(() => install({}))}

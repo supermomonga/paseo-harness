@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { parseRouteId, reasoningEffortOf, routeId } from "./catalog.js";
 import { promptText } from "./content.js";
 import { modeById, MODES, READ_ONLY_TOOLS } from "./modes.js";
-import { allowKey } from "./permissions.js";
+import { allowKey, permissionDescription } from "./permissions.js";
 import { ChildDirectory, childName, settledNoticeText } from "./subagent-tools.js";
 import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
 
@@ -54,6 +54,11 @@ describe("tool cards", () => {
 });
 
 describe("permissions", () => {
+  test("approval cards describe the call, not the tool name again", () => {
+    expect(permissionDescription("bash", { command: "ls", description: "List files" }, "Run bash")).toBe("List files");
+    expect(permissionDescription("edit", { file_path: "a" }, "Run edit")).toBeUndefined();
+    expect(permissionDescription("bash", { command: "rm -rf x" }, "Needs to write outside the workspace")).toBe("Needs to write outside the workspace");
+  });
   test("shell approvals are remembered per exact command, other tools per name", () => {
     expect(allowKey("bash", { command: "npm test" })).toBe("bash\u0000npm test");
     expect(allowKey("write", { file_path: "a" })).toBe("write");
