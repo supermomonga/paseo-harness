@@ -11,8 +11,16 @@ DeepSeek Harness（dsh）を Paseo 専用のハーネスにするための、dsh
 _Avoid_: dsh プラグイン、拡張
 
 **Harness Profile**:
-Bundle を入れた dsh の profile `paseo-harness`。Provider Plugin が作成・更新し、起動する。
+Bundle を入れた dsh の profile `paseo-harness`。Harness Home の中にあり、Provider Plugin が作成・更新し、起動する。
 _Avoid_: profile（単独で使うこと）、dsh profile、agent profile（Paseo の別概念）
+
+**Harness Home**:
+Provider Plugin 専用の DSH_HOME。Harness Profile、Route と API キーの設定、セッションを置く。ユーザーが普段使う `~/.dsh` とは別のもの。
+_Avoid_: DSH_HOME（単独で使うこと）、`~/.dsh`
+
+**Managed Runtime**:
+Provider Plugin が版を固定して入れ、管理する Node.js と dsh の組。Harness Profile はこれで動く。
+_Avoid_: 同梱の dsh、ローカルの dsh
 
 **Provider Plugin**:
 このリポジトリが配布する Paseo の plugin で、Provider `paseo-harness` を Paseo に登録するもの。

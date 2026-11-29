@@ -1,8 +1,11 @@
 ---
 number: 5
 title: Let the Provider Plugin provision the paseo-harness profile
-status: accepted
+status: superseded
 date: 2026-11-29
+links:
+- target: 10
+  kind: supersededby
 ---
 
 # Let the Provider Plugin provision the paseo-harness profile
