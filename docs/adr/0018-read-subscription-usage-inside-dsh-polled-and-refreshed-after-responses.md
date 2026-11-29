@@ -6,6 +6,8 @@ date: 2026-11-30
 links:
 - target: 17
   kind: amends
+- target: 19
+  kind: amendedby
 ---
 
 # Read subscription usage inside dsh, polled and refreshed after responses

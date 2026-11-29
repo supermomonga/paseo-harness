@@ -162,3 +162,59 @@ describe("OpenCode Go usage", () => {
     expect(() => openCodeGoWindows({ error: "x" })).toThrow();
   });
 });
+
+describe("Command Code", () => {
+  const client = {
+    refreshAfterSeconds: 600,
+    data: [
+      { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", context_length: 1000000, inputModalities: ["text", "image"], reasoningEfforts: ["low", "high", "max"], maxOutputTokens: null, zdr: true, hidden: false, display: { label: "Claude Sonnet 5.5" }, pricing: { inputCost: 2, outputCost: 10, cacheReadCost: 0.1, cacheWriteCost: 2.5 } },
+      { id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", context_length: 1000000, inputModalities: ["text", "image"], reasoningEfforts: ["off", "low", "high", "max"], maxOutputTokens: 384000, zdr: true },
+      { id: "minimax/minimax-m3-free", name: "MiniMax M3 Free", context_length: 200000, inputModalities: ["text"], reasoningEfforts: [], zdr: false },
+      { id: "secret/hidden", name: "Hidden", context_length: 1000, zdr: true, hidden: true },
+    ],
+  };
+  const plain = { data: [{ id: "deepseek/deepseek-v4.1-flash", supported_endpoints: ["/chat/completions", "/responses"] }] };
+
+  test("reads Command Code's client catalog", async () => {
+    const { parseCatalog } = await import("./commandcode.js");
+    const catalog = parseCatalog(client, plain, 1);
+    expect(catalog.refreshAfterSeconds).toBe(600);
+    expect(catalog.models.map((model) => [model.id, model.zdr, model.hidden])).toEqual([
+      ["claude-sonnet-5-5", true, false],
+      ["deepseek/deepseek-v4.1-flash", true, false],
+      ["minimax/minimax-m3-free", false, false],
+      ["secret/hidden", true, true],
+    ]);
+    expect(catalog.models[1]?.endpoints).toEqual(["/chat/completions", "/responses"]);
+  });
+
+  test("builds pi-ai models with the wire, levels, and ZDR header each needs", async () => {
+    const { parseCatalog, routeModels, thinkingLevelMap } = await import("./commandcode.js");
+    const catalog = parseCatalog(client, plain, 1);
+    const models = routeModels(catalog, { zdr: true, zdrOnly: false });
+    expect(models.map((model) => [model.id, model.api, model.baseUrl, model.headers?.["x-cmd-zdr"]])).toEqual([
+      ["claude-sonnet-5-5", "anthropic-messages", "https://api.commandcode.ai/provider", "1"],
+      ["deepseek/deepseek-v4.1-flash", "openai-completions", "https://api.commandcode.ai/provider/v1", "1"],
+      ["minimax/minimax-m3-free", "openai-completions", "https://api.commandcode.ai/provider/v1", undefined],
+    ]);
+    expect(models[1]).toMatchObject({ reasoning: true, maxTokens: 384000, input: ["text", "image"] });
+    expect(models[2]).toMatchObject({ reasoning: false, maxTokens: 65536 });
+    expect(thinkingLevelMap(["off", "low", "high"])).toEqual({ minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: null });
+    expect(routeModels(catalog, { zdr: true, zdrOnly: true }).map((model) => model.id)).toEqual(["claude-sonnet-5-5", "deepseek/deepseek-v4.1-flash"]);
+    expect(routeModels(catalog, { zdr: false, zdrOnly: false }).every((model) => model.headers === undefined)).toBe(true);
+  });
+
+  test("reads usage windows, credits, and the plan", async () => {
+    const { commandCodeUsage } = await import("./quota.js");
+    const usage = commandCodeUsage(
+      {
+        credits: { monthlyCredits: 12.5, purchasedCredits: 5, freeCredits: 0.5 },
+        windowLimits: { fiveHour: { used: 30, cap: 120, resetAt: 1795999999 }, weekly: { used: 0, cap: 0, resetAt: 0 } },
+      },
+      { data: { planId: "individual-goat", status: "active" } },
+    );
+    expect(usage.planLabel).toBe("GOAT");
+    expect(usage.balances).toEqual([{ id: "credits", label: "Credits", remaining: 18, unit: "usd" }]);
+    expect(usage.windows).toEqual([{ id: "rolling", label: "5-hour limit", shortLabel: "5h", durationSeconds: 18000, usedPct: 25, limited: false, resetsAt: new Date(1795999999000).toISOString() }]);
+  });
+});

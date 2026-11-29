@@ -44,6 +44,10 @@ export function usageReport(reading: QuotaReading): UsageReport {
       return {
         status: "available",
         observedAt: reading.observedAt,
+        ...(reading.result.planLabel ? { planLabel: reading.result.planLabel } : {}),
+        ...(reading.result.balances
+          ? { balances: reading.result.balances.map((balance) => ({ id: balance.id, label: balance.label, remaining: balance.remaining, unit: balance.unit })) }
+          : {}),
         windows: reading.result.windows.map((window) => ({
           id: window.id,
           label: window.label,

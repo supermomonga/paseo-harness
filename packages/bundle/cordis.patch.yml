@@ -27,6 +27,9 @@
     maxConcurrentAgents: 8
 - insert:
     # dsh's experimental per-tool LLM review behind the "Auto review" mode.
+    # Command Code's subscription plans as the "commandcode" route, through dsh's pi-ai adapter (ADR 19).
+    - id: llm-commandcode
+      name: '@supermomonga/paseo-harness-bundle/commandcode'
     - id: auto-review
       name: '@deepseek-ai/dsh-experimental-auto-review'
     - id: tool-ask-user

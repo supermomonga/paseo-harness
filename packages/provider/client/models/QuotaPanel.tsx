@@ -90,6 +90,16 @@ export function QuotaPanel({
       theme={theme}
     >
       <View style={{ gap: 8 }}>
+        {result?.status === "available" && (result.planLabel || result.balances?.length) ? (
+          <Text style={{ color: theme.colors.foreground, fontSize: 13 }}>
+            {[
+              result.planLabel ? `${result.planLabel} plan` : undefined,
+              ...(result.balances ?? []).map((balance) => (balance.unit === "usd" ? `${balance.label}: $${balance.remaining.toFixed(2)} left` : `${balance.label}: ${balance.remaining} left`)),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </Text>
+        ) : null}
         {result?.status === "available"
           ? result.windows.map((window) => {
               const tone = window.limited || window.usedPct >= 100 ? "error" : window.usedPct >= 80 ? "notice" : "success";

@@ -169,7 +169,14 @@ export interface QuotaReading {
   /** When the reading was taken (ISO 8601). */
   observedAt: string;
   result:
-    | { status: "available"; windows: QuotaWindowState[] }
+    | {
+        status: "available";
+        windows: QuotaWindowState[];
+        /** The subscription plan, such as "GOAT". */
+        planLabel?: string;
+        /** Remaining prepaid amounts, such as credits in US dollars. */
+        balances?: Array<{ id: string; label: string; remaining: number; unit: "usd" | "credits" }>;
+      }
     /** The provider has no key, or no profile. */
     | { status: "not-configured" }
     /** The provider refused the key. */

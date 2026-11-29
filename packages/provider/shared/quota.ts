@@ -7,6 +7,7 @@ import { z } from "zod";
  */
 export const QUOTA_PROVIDERS: Readonly<Record<string, { label: string; defaultIntervalMinutes: number }>> = {
   "opencode-go": { label: "OpenCode Go", defaultIntervalMinutes: 10 },
+  commandcode: { label: "Command Code", defaultIntervalMinutes: 10 },
 };
 
 export const quotaSupported = (provider: string): boolean => Object.hasOwn(QUOTA_PROVIDERS, provider);
@@ -39,7 +40,12 @@ export const QuotaReadingSchema = z.object({
   provider: z.string(),
   observedAt: z.string(),
   result: z.discriminatedUnion("status", [
-    z.object({ status: z.literal("available"), windows: z.array(QuotaWindowSchema) }),
+    z.object({
+      status: z.literal("available"),
+      windows: z.array(QuotaWindowSchema),
+      planLabel: z.string().optional(),
+      balances: z.array(z.object({ id: z.string(), label: z.string(), remaining: z.number(), unit: z.enum(["usd", "credits"]) })).optional(),
+    }),
     z.object({ status: z.literal("not-configured") }),
     z.object({ status: z.literal("rejected"), httpStatus: z.number(), message: z.string() }),
     z.object({ status: z.literal("error"), message: z.string() }),
@@ -77,8 +83,11 @@ export const quotaRefreshRpc = defineRpc({
 export function quotaSummary(reading: QuotaReadingView | undefined): string | undefined {
   if (reading === undefined) return undefined;
   switch (reading.result.status) {
-    case "available":
-      return reading.result.windows.map((window) => `${window.shortLabel} ${Math.round(window.usedPct)}%${window.limited ? " (limited)" : ""}`).join(" · ");
+    case "available": {
+      const parts = reading.result.windows.map((window) => `${window.shortLabel} ${Math.round(window.usedPct)}%${window.limited ? " (limited)" : ""}`);
+      for (const balance of reading.result.balances ?? []) parts.push(balance.unit === "usd" ? `$${balance.remaining.toFixed(2)} left` : `${balance.remaining} ${balance.label.toLowerCase()} left`);
+      return parts.join(" · ") || "No limits reported";
+    }
     case "not-configured":
       return "No API key to read usage with";
     case "rejected":

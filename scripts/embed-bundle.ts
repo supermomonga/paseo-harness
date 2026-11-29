@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 const root = join(import.meta.dir, "..");
 const bundle = join(root, "packages", "bundle");
-const files = ["package.json", "cordis.patch.yml", "dist/index.js", "dist/startup.js"];
+const files = ["package.json", "cordis.patch.yml", "dist/index.js", "dist/startup.js", "dist/commandcode.js"];
 const check = process.argv.includes("--check");
 
 const manifest = JSON.parse(await readFile(join(bundle, "package.json"), "utf8"));

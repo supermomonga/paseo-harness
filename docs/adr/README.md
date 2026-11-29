@@ -16,3 +16,4 @@
 * [16. Map Paseo modes to dsh permission presets and offer Auto review](0016-map-paseo-modes-to-dsh-permission-presets-and-offer-auto-review.md)
 * [17. Edit model providers through dsh's settings service from the Models tab](0017-edit-model-providers-through-dsh-s-settings-service-from-the-models-tab.md)
 * [18. Read subscription usage inside dsh, polled and refreshed after responses](0018-read-subscription-usage-inside-dsh-polled-and-refreshed-after-responses.md)
+* [19. Bundle a Command Code provider on dsh's pi-ai adapter](0019-bundle-a-command-code-provider-on-dsh-s-pi-ai-adapter.md)

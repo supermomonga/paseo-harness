@@ -25,7 +25,7 @@ import { protocolLabel, protocolReasoningLevels } from "../../shared/provider-ru
 import { Button } from "../controls";
 import { describeError } from "../value";
 import { ApiKeyField } from "./ApiKeyField";
-import { Field, Fold, Line, Segmented, TextBox } from "./kit";
+import { Check, Field, Fold, Line, Segmented, TextBox } from "./kit";
 import { ModelListEditor } from "./ModelListEditor";
 import { RetryPolicyEditor } from "./RetryPolicyEditor";
 
@@ -224,17 +224,40 @@ export function ProviderEditor({
             />
           </Field>
         ) : null}
-        <Field label="Base URL" hint={baseUrlHint} theme={theme}>
-          <TextBox
-            label="Base URL"
-            value={typeof draft.baseURL === "string" ? draft.baseURL : ""}
-            placeholder={baseUrlPlaceholder}
-            mono
-            disabled={disabled}
-            onChangeText={(text) => setField("baseURL", text.trim() === "" ? undefined : text)}
+        {layout === "commandcode" ? (
+          <Field
+            label="Zero data retention"
+            info="Command Code routes a request with the x-cmd-zdr header only to providers that keep no data. Command Code's model catalog says which models support it."
             theme={theme}
-          />
-        </Field>
+          >
+            {(["zdr", "zdrOnly"] as const).map((field) => {
+              const fallback = isPlainObject(base) && typeof base[field] === "boolean" ? (base[field] as boolean) : field === "zdr";
+              const value = typeof draft[field] === "boolean" ? (draft[field] as boolean) : fallback;
+              return (
+                <Check
+                  key={field}
+                  label={field === "zdr" ? "Use zero data retention on models that support it" : "List only models that support zero data retention"}
+                  checked={value}
+                  disabled={disabled}
+                  onToggle={() => setField(field, !value === fallback ? undefined : !value)}
+                  theme={theme}
+                />
+              );
+            })}
+          </Field>
+        ) : (
+          <Field label="Base URL" hint={baseUrlHint} theme={theme}>
+            <TextBox
+              label="Base URL"
+              value={typeof draft.baseURL === "string" ? draft.baseURL : ""}
+              placeholder={baseUrlPlaceholder}
+              mono
+              disabled={disabled}
+              onChangeText={(text) => setField("baseURL", text.trim() === "" ? undefined : text)}
+              theme={theme}
+            />
+          </Field>
+        )}
         {layout === "pi-ai" && declared ? (
           <Field label="API protocol" theme={theme}>
             <Segmented
@@ -261,6 +284,9 @@ export function ProviderEditor({
             theme={theme}
           />
         ) : null}
+        {layout === "commandcode" ? (
+          <Line text="Models come from Command Code's catalog and follow it; the model picker lists them." theme={theme} />
+        ) : (
         <ModelListEditor
           rows={shownModels}
           overridden={overridden}
@@ -297,6 +323,7 @@ export function ProviderEditor({
           disabled={disabled}
           theme={theme}
         />
+        )}
         {catalogError ? <Line text={catalogError} tone="error" theme={theme} /> : null}
       </Fold>
       {extra}

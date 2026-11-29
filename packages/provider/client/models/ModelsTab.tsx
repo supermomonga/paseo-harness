@@ -5,7 +5,7 @@ import { copyText, Icon, Modal, SettingsAction, SettingsCard, SettingsRow, Setti
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { modelsApplyRpc, modelsViewRpc, type ModelsSnapshot, type ProviderRow } from "../../shared/models";
-import { addableProvider, listedProvider, OFFICIAL_DEEPSEEK, providerLabel, removal } from "../../shared/models-logic";
+import { addableProvider, builtinRoute, listedProvider, providerLabel, removal } from "../../shared/models-logic";
 import { quotaListRpc, quotaRefreshRpc, quotaSummary, quotaSupported, type QuotaReadingView } from "../../shared/quota";
 import { Button } from "../controls";
 import { describeError } from "../value";
@@ -23,9 +23,9 @@ const STORAGE_INFO =
 function deleteDescription(row: ProviderRow): string {
   const label = providerLabel(row);
   const plan = removal(row);
-  if (row.provider === OFFICIAL_DEEPSEEK) {
+  if (builtinRoute(row)) {
     const parts = [plan?.removesKey ? "removes its stored API key" : undefined, plan?.resetsSettings ? "returns its settings to the defaults" : undefined].filter(Boolean);
-    return `Deleting ${label} ${parts.join(" and ")}. dsh keeps its built-in DeepSeek route, and you can add the key again later.`;
+    return `Deleting ${label} ${parts.join(" and ")}. The route stays built in, and you can add the key again later.`;
   }
   return plan?.removesKey
     ? `Deleting ${label} removes its configuration and stored API key.`
@@ -342,7 +342,7 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
                   writable={writable}
                   embedded
                   applyLabel="Add provider"
-                  requireKey={catalogRow.provider === OFFICIAL_DEEPSEEK}
+                  requireKey={builtinRoute(catalogRow)}
                   onDone={(next) => saved(catalogRow, next, "Added")}
                   onSnapshot={setSnapshot}
                   onCancel={closeDialog}

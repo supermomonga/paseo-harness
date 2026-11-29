@@ -8,7 +8,7 @@ import type { CredentialState, ProviderRow, RetryFieldSpec, SettingsOp } from ".
 import { apiKeyFailure, deriveKeyRef, GEMINI, protocolNeedsKey } from "./provider-rules.js";
 
 export type JsonObject = Record<string, unknown>;
-export type Layout = "deepseek" | "pi-ai" | "unknown";
+export type Layout = "deepseek" | "pi-ai" | "commandcode" | "unknown";
 
 export const isPlainObject = (value: unknown): value is JsonObject =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -20,7 +20,8 @@ export function stringAt(value: unknown, key: string): string | undefined {
   return typeof field === "string" && field.trim() !== "" ? field : undefined;
 }
 
-export const layoutOf = (ns: string): Layout => (ns === "llm-deepseek" ? "deepseek" : ns === "llm-pi-ai" ? "pi-ai" : "unknown");
+export const layoutOf = (ns: string): Layout =>
+  ns === "llm-deepseek" ? "deepseek" : ns === "llm-pi-ai" ? "pi-ai" : ns === "llm-commandcode" ? "commandcode" : "unknown";
 
 export const clone = <T>(value: T): T => (value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T));
 
@@ -56,11 +57,19 @@ export function deleteCredentialRef(row: ProviderRow): string | undefined {
 /** dsh's official DeepSeek route: a whole adapter plugin, always loaded, rather than an entry. */
 export const OFFICIAL_DEEPSEEK = "deepseek-official";
 
+/**
+ * A route a whole adapter plugin owns (the official DeepSeek route, the bundled Command Code
+ * route): always loaded, configured by the plugin's whole settings section, and serving nothing
+ * without a key.
+ */
+export const builtinRoute = (row: Pick<ProviderRow, "provider" | "settingsPath" | "settingsNs">): boolean =>
+  row.settingsNs !== "" && row.settingsPath.length === 0 && row.provider !== "deepseek-account";
+
 const userKeys = (row: ProviderRow): string[] => (isPlainObject(row.profile.user) ? Object.keys(row.profile.user) : []);
 
 /**
- * Whether the official DeepSeek route counts as added. dsh always loads it, but it serves nothing
- * without a key, so the tab lists it once it has a key, or settings someone customized.
+ * Whether a built-in route counts as added. dsh always loads it, but it serves nothing without a
+ * key, so the tab lists it once it has a key, or settings someone customized.
  */
 export const officialAdded = (row: ProviderRow): boolean => row.credential?.configured === true || userKeys(row).length > 0;
 
@@ -71,13 +80,13 @@ export function listedProvider(row: ProviderRow, namespaces: Namespaces): boolea
   if (!row.configured || row.settingsNs === "") return false;
   if (row.provider === "deepseek-account") return true;
   if (namespaces[row.settingsNs] === undefined) return false;
-  return row.provider !== OFFICIAL_DEEPSEEK || officialAdded(row);
+  return !builtinRoute(row) || officialAdded(row);
 }
 
 /** Whether "Add provider" offers a provider from the catalog. */
 export function addableProvider(row: ProviderRow, namespaces: Namespaces): boolean {
   if (row.settingsNs === "" || namespaces[row.settingsNs] === undefined) return false;
-  return !row.configured || (row.provider === OFFICIAL_DEEPSEEK && !officialAdded(row));
+  return !row.configured || (builtinRoute(row) && !officialAdded(row));
 }
 
 /**
@@ -86,8 +95,8 @@ export function addableProvider(row: ProviderRow, namespaces: Namespaces): boole
  * key and returns its customized settings to the defaults.
  */
 export function removal(row: ProviderRow): { steps: ApplyPlan["steps"]; removesKey: boolean; resetsSettings: boolean } | undefined {
-  if (row.provider === OFFICIAL_DEEPSEEK) {
-    const ref = row.apiKeyEnv ?? "DEEPSEEK_API_KEY";
+  if (builtinRoute(row)) {
+    const ref = row.apiKeyEnv ?? deriveKeyRef(row.provider);
     const stored = row.credential?.configured === true && row.credential.writable && row.credential.source === "file";
     const keys = userKeys(row);
     const steps: ApplyPlan["steps"] = [
