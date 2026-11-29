@@ -1,5 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Modal } from "@getpaseo/plugin/client/ui";
+import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import {
@@ -106,20 +106,34 @@ export function ModelListEditor(props: ModelListProps) {
 
   return (
     <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
         <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>Models</Text>
         {overridden !== null ? (
-          <Text style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: 12 }}>{overridden ? "Customized model catalog" : "Using the adapter defaults"}</Text>
-        ) : (
-          <View style={{ flex: 1 }} />
-        )}
-        {overridden && onReset ? <Button label="Restore defaults" theme={theme} disabled={disabled} onPress={onReset} /> : null}
-        {props.fetch ? (
-          <Button label={fetching ? "Asking the provider…" : "Fetch available models"} theme={theme} disabled={disabled || fetching || props.fetch.blocked !== undefined} onPress={() => void runFetch()} />
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{overridden ? "Customized model catalog" : "Using the adapter defaults"}</Text>
         ) : null}
       </View>
+      {(overridden && onReset) || props.fetch ? (
+        <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+          {props.fetch ? (
+            <Button label={fetching ? "Asking the provider…" : "Fetch available models"} theme={theme} disabled={disabled || fetching || props.fetch.blocked !== undefined} onPress={() => void runFetch()} />
+          ) : null}
+          {overridden && onReset ? <Button label="Restore defaults" theme={theme} disabled={disabled} onPress={onReset} /> : null}
+        </View>
+      ) : null}
       {props.fetch?.blocked ? <Line text={props.fetch.blocked} theme={theme} /> : null}
       {fetchError ? <Line text={fetchError} tone="error" theme={theme} /> : null}
+      {picker ? (
+        <ModelPicker
+          picker={picker}
+          rows={rows}
+          onChange={setPicker}
+          onAdopt={() => {
+            onChange(adoptPicked(rows, picker.candidates, picker.picked));
+            setPicker(null);
+          }}
+          theme={theme}
+        />
+      ) : null}
       {rows.length === 0 ? <Line text="No models will be shown in the selector. Unlisted IDs can still be sent directly." theme={theme} /> : null}
       {rows.map((row, index) => {
         const key = keys[index] ?? `i${index}`;
@@ -266,18 +280,6 @@ export function ModelListEditor(props: ModelListProps) {
       <View style={{ flexDirection: "row" }}>
         <Button label="Add model" theme={theme} disabled={disabled} onPress={add} />
       </View>
-      {picker ? (
-        <ModelPicker
-          picker={picker}
-          rows={rows}
-          onChange={setPicker}
-          onAdopt={() => {
-            onChange(adoptPicked(rows, picker.candidates, picker.picked));
-            setPicker(null);
-          }}
-          theme={theme}
-        />
-      ) : null}
     </View>
   );
 }
@@ -399,14 +401,17 @@ function ModelPicker({
     onChange({ ...picker, picked });
   };
   return (
-    <Modal title="Choose models" open onOpenChange={(open) => !open && onChange(null)}>
-      <Modal.Content>
-        <Line text="These are the models this provider has available. Checked models make up the list." theme={theme} />
-        <TextBox label="Search models" placeholder="Search models" value={picker.search} onChangeText={(search) => onChange({ ...picker, search })} theme={theme} />
-        <View style={{ flexDirection: "row" }}>
-          <Button label={allVisible ? "Deselect all" : "Select all"} theme={theme} disabled={visible.length === 0} onPress={toggleAll} />
+    <View style={{ gap: 8, padding: 10, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.accent, backgroundColor: theme.colors.surface0 }}>
+      <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600" }}>Choose models</Text>
+      <Line text="These are the models this provider has available. Checked models make up the list." theme={theme} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <TextBox label="Search models" placeholder="Search models" value={picker.search} onChangeText={(search) => onChange({ ...picker, search })} theme={theme} />
         </View>
-        {visible.length === 0 ? <Line text="No matching models." theme={theme} /> : null}
+        <Button label={allVisible ? "Deselect all" : "Select all"} theme={theme} disabled={visible.length === 0} onPress={toggleAll} />
+      </View>
+      {visible.length === 0 ? <Line text="No matching models." theme={theme} /> : null}
+      <ScrollView style={{ maxHeight: 320 }} nestedScrollEnabled>
         <View style={{ gap: 2 }}>
           {visible.map((candidate) => (
             <View key={candidate.id} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -429,12 +434,12 @@ function ModelPicker({
             </View>
           ))}
         </View>
-        {wouldEmpty ? <Line text="Keep at least one model checked." tone="notice" theme={theme} /> : null}
-        <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
-          <Button label="Cancel" theme={theme} onPress={() => onChange(null)} />
-          <Button label="Update list" tone="accent" theme={theme} disabled={wouldEmpty} onPress={onAdopt} />
-        </View>
-      </Modal.Content>
-    </Modal>
+      </ScrollView>
+      {wouldEmpty ? <Line text="Keep at least one model checked." tone="notice" theme={theme} /> : null}
+      <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
+        <Button label="Cancel" theme={theme} onPress={() => onChange(null)} />
+        <Button label="Update list" tone="accent" theme={theme} disabled={wouldEmpty} onPress={onAdopt} />
+      </View>
+    </View>
   );
 }

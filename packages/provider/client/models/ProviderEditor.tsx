@@ -48,6 +48,7 @@ export function ProviderEditor({
   onSnapshot,
   onCancel,
   onBusy,
+  applyLabel = "Apply",
   theme,
 }: {
   row: ProviderRow;
@@ -61,6 +62,8 @@ export function ProviderEditor({
   onSnapshot: (snapshot: ModelsSnapshot) => void;
   onCancel: () => void;
   onBusy?: (busy: boolean) => void;
+  /** The submit button: "Apply" for an edit, "Add provider" when adding. */
+  applyLabel?: string;
   theme: PluginTheme;
 }) {
   const apply = useRpc(modelsApplyRpc);
@@ -290,7 +293,7 @@ export function ProviderEditor({
       {retryProblem && !open ? <Line text={retryProblem.message} tone="error" theme={theme} /> : null}
       <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
         <Button label={key.kind === "removal" && key.applied ? "Close" : "Cancel"} theme={theme} disabled={applying} onPress={onCancel} />
-        <Button label={applying ? "Applying…" : "Apply"} tone="accent" theme={theme} disabled={!canApply} onPress={() => void run()} />
+        <Button label={applying ? "Applying…" : applyLabel} tone="accent" theme={theme} disabled={!canApply} onPress={() => void run()} />
       </View>
     </View>
   );
