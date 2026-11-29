@@ -1,0 +1,193 @@
+import { describe, expect, test } from "bun:test";
+import type { ProviderRow } from "../shared/models.js";
+import {
+  adoptPicked,
+  changedLevelValue,
+  defaultPicked,
+  deleteCredentialRef,
+  formatCapacity,
+  initialEfforts,
+  keyView,
+  modelFailure,
+  nextLevel,
+  parseCapacity,
+  pathOps,
+  planApply,
+  reasoningRowFailure,
+  retryFailure,
+  routeCheck,
+  switchRetryMode,
+  type KeyDraft,
+  type RetryMode,
+} from "../shared/models-logic.js";
+import { apiKeyFailure, deriveKeyRef, endpointFailure } from "../shared/provider-rules.js";
+
+const row = (patch: Partial<ProviderRow>): ProviderRow => ({
+  provider: "openai",
+  displayName: "openai",
+  settingsNs: "llm-pi-ai",
+  settingsPath: ["providers", "openai"],
+  active: false,
+  configured: false,
+  removable: false,
+  profile: {},
+  ...patch,
+});
+
+describe("settings operations", () => {
+  test("objects are diffed by leaf, arrays and scalars set whole, removed keys unset", () => {
+    const before = { apiKeyEnv: "OPENAI_API_KEY", models: [{ id: "a" }], retryPolicy: { mode: "normal", maxRetries: 3 }, baseURL: "x" };
+    const after = { apiKeyEnv: "OPENAI_API_KEY", models: [{ id: "b" }], retryPolicy: { mode: "normal", maxRetries: 2, backoff: { initialDelayMs: 1 } } };
+    expect(pathOps(["providers", "openai"], before, after)).toEqual([
+      { op: "set", path: ["providers", "openai", "models"], value: [{ id: "b" }] },
+      { op: "set", path: ["providers", "openai", "retryPolicy", "maxRetries"], value: 2 },
+      { op: "set", path: ["providers", "openai", "retryPolicy", "backoff", "initialDelayMs"], value: 1 },
+      { op: "unset", path: ["providers", "openai", "baseURL"] },
+    ]);
+  });
+
+  test("typing a key on a catalog route names the derived reference, then stores the key", () => {
+    const target = row({ nativeAuth: { env: ["OPENAI_API_KEY"], oauth: true } });
+    const key: KeyDraft = { kind: "typed", text: " sk-1 " };
+    const view = keyView({ layout: "pi-ai", row: target, draft: {}, effective: undefined, base: undefined, key });
+    const plan = planApply({ layout: "pi-ai", row: target, draft: {}, committed: undefined, effective: undefined, base: undefined, key, view });
+    expect(plan.steps).toEqual([
+      { kind: "settings", ns: "llm-pi-ai", ops: [{ op: "set", path: ["providers", "openai", "apiKeyEnv"], value: "OPENAI_API_KEY" }] },
+      { kind: "credential.set", ref: "OPENAI_API_KEY", value: "sk-1" },
+    ]);
+  });
+
+  test("adding a catalog route without a key materializes an empty profile", () => {
+    const target = row({ nativeAuth: { env: ["OPENAI_API_KEY"], oauth: true } });
+    const key: KeyDraft = { kind: "untouched" };
+    const view = keyView({ layout: "pi-ai", row: target, draft: {}, effective: undefined, base: undefined, key });
+    const plan = planApply({ layout: "pi-ai", row: target, draft: {}, committed: undefined, effective: undefined, base: undefined, key, view });
+    expect(plan.steps).toEqual([{ kind: "settings", ns: "llm-pi-ai", ops: [{ op: "set", path: ["providers", "openai"], value: {} }] }]);
+  });
+
+  test("removing a saved derived key on a catalog route also drops apiKeyEnv, key first", () => {
+    const saved = { configured: true, writable: true, source: "file", masked: "sk-ab••••1234" };
+    const target = row({ configured: true, apiKeyEnv: "OPENAI_API_KEY", credential: saved, credentialChecks: { OPENAI_API_KEY: saved }, nativeAuth: { env: ["OPENAI_API_KEY"], oauth: true } });
+    const stored = { apiKeyEnv: "OPENAI_API_KEY" };
+    const untouched = keyView({ layout: "pi-ai", row: target, draft: stored, effective: stored, base: undefined, key: { kind: "untouched" } });
+    expect(untouched.saved).toMatchObject({ ref: "OPENAI_API_KEY" });
+    expect(untouched.placeholder).toBe("sk-ab••••1234");
+    expect(untouched.hint?.text).toBe("Use the existing saved API key.");
+    const key: KeyDraft = { kind: "removal", ref: "OPENAI_API_KEY", applied: false };
+    const view = keyView({ layout: "pi-ai", row: target, draft: stored, effective: stored, base: undefined, key });
+    expect(view.clearsDerivedRef).toBe(true);
+    const plan = planApply({ layout: "pi-ai", row: target, draft: stored, committed: stored, effective: stored, base: undefined, key, view });
+    expect(plan.steps).toEqual([
+      { kind: "credential.unset", ref: "OPENAI_API_KEY" },
+      { kind: "settings", ns: "llm-pi-ai", ops: [{ op: "unset", path: ["providers", "openai", "apiKeyEnv"] }] },
+    ]);
+  });
+
+  test("a Gemini route without a key cannot be applied", () => {
+    const view = keyView({ layout: "pi-ai", row: row({ declared: true }), draft: { api: "google-generative-ai" }, effective: {}, base: undefined, key: { kind: "untouched" } });
+    expect(view.failure).toEqual({ text: "Enter an API key to continue.", requirement: true });
+  });
+
+  test("an environment key is reported, and a missing one named", () => {
+    const env = { configured: true, writable: true, source: "env" };
+    const detected = keyView({
+      layout: "pi-ai",
+      row: row({ apiKeyEnv: "CC_KEY", credential: env, credentialChecks: { CC_KEY: env } }),
+      draft: {},
+      effective: { apiKeyEnv: "CC_KEY" },
+      base: undefined,
+      key: { kind: "untouched" },
+    });
+    expect(detected.hint).toEqual({ text: "Env var detected. (CC_KEY)", tone: "success" });
+    expect(detected.saved).toBeUndefined();
+    const missing = keyView({
+      layout: "pi-ai",
+      row: row({ nativeAuth: { env: ["OPENAI_API_KEY"], oauth: true }, credentialChecks: { OPENAI_API_KEY: { configured: false, writable: true } } }),
+      draft: {},
+      effective: undefined,
+      base: undefined,
+      key: { kind: "untouched" },
+    });
+    expect(missing.hint?.text).toBe("Env var not detected. Enter an API key, or configure OPENAI_API_KEY in your env.");
+    expect(missing.placeholder).toBe("Leave blank to use env as auth (OPENAI_API_KEY)");
+  });
+
+  test("deleting removes the stored key only when it is the derived one in the store", () => {
+    const stored = { configured: true, writable: true, source: "file" };
+    expect(deleteCredentialRef(row({ provider: "acme", apiKeyEnv: "ACME_API_KEY", credential: stored }))).toBe("ACME_API_KEY");
+    expect(deleteCredentialRef(row({ provider: "acme", apiKeyEnv: "SHARED_KEY", credential: stored }))).toBeUndefined();
+  });
+});
+
+describe("fields", () => {
+  test("keys, routes, endpoints, and capacities", () => {
+    expect(apiKeyFailure("")).toBeUndefined();
+    expect(apiKeyFailure("   ")).toBe("keyBlank");
+    expect(apiKeyFailure("OPENAI_API_KEY=sk-1")).toBe("keyIllegalCharacters");
+    expect(apiKeyFailure('"sk-1"')).toBe("keyIllegalCharacters");
+    expect(apiKeyFailure("sk-abc_DEF==")).toBeUndefined();
+    expect(deriveKeyRef("minimax-cn")).toBe("MINIMAX_CN_API_KEY");
+    expect(routeCheck("Acme", []).error).toBeDefined();
+    expect(routeCheck("acme-gw", ["acme-gw"]).error).toBe("A provider already uses this ID.");
+    expect(routeCheck("acme-gw2", []).error).toBeUndefined();
+    expect(endpointFailure("ftp://x")).toBeDefined();
+    expect(endpointFailure("http://127.0.0.1:8080/v1")).toBeUndefined();
+    expect(parseCapacity("128K")).toBe(128_000);
+    expect(parseCapacity("1.5k")).toBe(1_500);
+    expect(parseCapacity("")).toBeUndefined();
+    expect(parseCapacity("1,000")).toBeNaN();
+    expect(formatCapacity(1_000_000)).toBe("1M");
+    expect(formatCapacity(200_000)).toBe("200K");
+    expect(formatCapacity(1_048_576)).toBe("1048576");
+  });
+
+  test("model rows", () => {
+    expect(modelFailure([{ id: "a" }, { id: " a " }])).toBe("Model 2: Model ID must be unique.");
+    expect(modelFailure([{ id: "a", contextWindow: Number.NaN }])).toBe("Model 1: Context window must be a positive count, like 131072, 256K, or 1M.");
+    expect(modelFailure([{ id: "a", name: "" }])).toBe("Model 1: Display name cannot be empty.");
+    expect(modelFailure([{ id: "a", maxTokens: 8192 }])).toBeUndefined();
+  });
+
+  test("reasoning levels", () => {
+    const all = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+    expect(initialEfforts(all)).toEqual({ off: null, low: "low", medium: "medium", high: "high" });
+    expect(initialEfforts(["minimal", "low", "medium", "high"])).toEqual({ low: "low", medium: "medium", high: "high" });
+    expect(nextLevel(["off", "low", "medium", "high"], all)).toBe("xhigh");
+    expect(changedLevelValue("low", "LOW-1", "high", false)).toBe("LOW-1");
+    expect(changedLevelValue("low", "LOW-1", "off", false)).toBeNull();
+    expect(reasoningRowFailure({ off: null }, all, false)).toBe("Add at least one level besides Off, or turn reasoning levels off.");
+    expect(reasoningRowFailure({ low: "" }, all, false)).toBe("Every level besides Off needs an API value, and no value can be empty.");
+    expect(reasoningRowFailure({ max: "max" }, ["minimal", "low", "medium", "high"], true)).toBeDefined();
+  });
+
+  test("the model picker keeps unlisted rows and appends checked candidates", () => {
+    const rows = [{ id: "a", name: "Mine" }, { id: "b" }, { id: "local" }];
+    const candidates = [{ id: "a", name: "A" }, { id: "b" }, { id: "c", contextWindow: 1000, inputModalities: ["text", "image"] }];
+    expect([...defaultPicked(rows, candidates)]).toEqual(["a", "b"]);
+    expect([...defaultPicked([], candidates)]).toEqual(["a", "b", "c"]);
+    expect(adoptPicked(rows, candidates, new Set(["a", "c"]))).toEqual([{ id: "a", name: "Mine" }, { id: "local" }, { id: "c", contextWindow: 1000, input: ["text", "image"] }]);
+  });
+
+  test("retry policies", () => {
+    const backoff = {
+      key: "backoff",
+      kind: "group" as const,
+      fields: [
+        { key: "initialDelayMs", kind: "number" as const, min: Number.MIN_VALUE, max: 2147483647, default: 500 },
+        { key: "maxDelayMs", kind: "number" as const, min: Number.MIN_VALUE, max: 2147483647, default: 10000 },
+      ],
+    };
+    const modes: RetryMode[] = [
+      { mode: "normal", fields: [{ key: "maxRetries", kind: "number", min: 0, integer: true, default: 5 }, backoff] },
+      { mode: "always", fields: [backoff] },
+    ];
+    expect(retryFailure(undefined, modes, undefined)).toBeUndefined();
+    expect(retryFailure({ mode: "normal", maxRetries: 1.5 }, modes, undefined)).toEqual({ path: ["maxRetries"], message: "Enter a whole number." });
+    expect(retryFailure({ mode: "normal", backoff: { initialDelayMs: 0 } }, modes, undefined)?.message).toBe("Must be greater than 0.");
+    expect(retryFailure({ mode: "always", backoff: { initialDelayMs: 20000 } }, modes, undefined)).toEqual({
+      path: ["backoff", "initialDelayMs"],
+      message: "Initial delay cannot exceed max delay.",
+    });
+    expect(switchRetryMode({ mode: "normal", maxRetries: 2, backoff: { maxDelayMs: 3 } }, modes[1]!)).toEqual({ mode: "always", backoff: { maxDelayMs: 3 } });
+  });
+});

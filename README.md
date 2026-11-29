@@ -26,7 +26,7 @@ The design is recorded in [`docs/adr`](docs/adr) and the vocabulary in [`CONTEXT
 
 1. Install the plugin in Paseo 0.18.1 or later and open **Settings → Plugins → paseo-harness**.
 2. On **Runtime**, choose **Install**. The plugin downloads Node.js 24.22.3 from nodejs.org and dsh 0.2.2-rc.5 from the npm registry, checks both against pinned hashes, installs dsh with npm (about 1.3 GB on disk), and writes the Harness Profile. Nothing outside the plugin's data directory changes. Paseo's provider page offers the same install as **Update**. The runtime is pinned for macOS (arm64, x64), Linux (x64, arm64), and Windows (x64, arm64), and has been tested on Linux x64 so far.
-3. On **Models**, save a DeepSeek API key. dsh stores it in the Harness Home's credentials file; the plugin never stores keys.
+3. On **Models**, enter an API key for DeepSeek or add another provider (see below). dsh stores keys in the Harness Home's credentials file; the plugin never stores or shows them.
 4. Create an agent with the **paseo-harness** Provider.
 
 Data lives under `$XDG_DATA_HOME/paseo-harness` (default `~/.local/share/paseo-harness`, or `%LOCALAPPDATA%\paseo-harness` on Windows):
@@ -61,7 +61,15 @@ In the Ask mode, approvals offer **Allow once**, **Allow for this session** (rem
 
 ### Models and Routes
 
-Paseo lists dsh's Routes as models, as `<dsh provider>/<model>`, and reasoning efforts as thinking options. To add Routes for other providers (Anthropic, OpenAI, gateways), edit the `llm-pi-ai` row in `<Harness Home>/profiles/paseo-harness/cordis.patch.yml`; the plugin never changes that file.
+Paseo lists dsh's Routes as models, as `<dsh provider>/<model>`, and reasoning efforts as thinking options.
+
+The **Models** tab works like the Models page of dsh's Web app (ADR 17):
+
+- Every configured provider is listed with the state of its API key. **Edit** sets or clears the key, and under **Customized settings** the base URL, the retry policy, and the model list (ID, display name, context window, max output tokens, input types, and, for custom APIs, display name, API protocol, and reasoning levels). **Fetch available models** asks the provider which models it serves.
+- **Add model provider** adds a provider from pi-ai's built-in catalog (OpenAI, Anthropic, OpenRouter, Groq, and others) or a **custom model API**: a relay, a self-hosted server, or any OpenAI-, Anthropic-, or Gemini-compatible endpoint.
+- **Delete** removes a provider you added, and its stored key.
+
+dsh validates each change and writes it into `<Harness Home>/profiles/paseo-harness/cordis.patch.yml`, keeping comments; values it rewrites may change formatting. A save is refused when the file changed after the tab loaded it. Sessions started after a change use it. Request headers and other fields the tab does not show are still edited in that file.
 
 ### Environment overrides
 

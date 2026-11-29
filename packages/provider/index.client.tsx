@@ -2,7 +2,7 @@ import type { PluginAgentCommandContext, PluginClientContext } from "@getpaseo/p
 import { followAgentStates } from "./client/agent-pills";
 import { GoalPopover } from "./client/goal";
 import { JobsPanel } from "./client/jobs";
-import { ModelsTab } from "./client/models";
+import { ModelsTab } from "./client/models/ModelsTab";
 import { RuntimeTab } from "./client/runtime";
 import { TrajectoryPanel } from "./client/trajectory";
 

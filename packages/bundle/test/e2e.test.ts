@@ -221,17 +221,64 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     return result;
   };
 
-  test("manages the DeepSeek key with dsh's own credential store", async () => {
-    const before = await admin({ kind: "credentials.describe" });
+  test("manages providers like dsh Web's Models page: keys, a custom API, and its removal", async () => {
+    const before = await admin({ kind: "models.snapshot" });
     expect(before.ok).toBe(true);
-    const set = await admin({ kind: "credentials.set", ref: "DEEPSEEK_API_KEY", value: "sk-test-123456" });
-    expect(set.ok).toBe(true);
-    expect(set.value.deepseek.configured).toBe(true);
-    const routes = await admin({ kind: "routes.list" });
-    expect(routes.ok).toBe(true);
-    expect(routes.value.routes.some((route: { id: string }) => route.id.startsWith("deepseek-official/"))).toBe(true);
-    const unset = await admin({ kind: "credentials.unset", ref: "DEEPSEEK_API_KEY" });
-    expect(unset.ok).toBe(true);
+    const official = before.value.rows.find((row: { provider: string }) => row.provider === "deepseek-official");
+    expect(official).toMatchObject({ settingsNs: "llm-deepseek", configured: true });
+    const piAi = before.value.namespaces["llm-pi-ai"];
+    expect(piAi.protocols).toContain("openai-completions");
+    expect(piAi.reasoningLevels).toContain("high");
+    expect(piAi.retryModes.map((mode: { mode: string }) => mode.mode)).toEqual(["normal", "always"]);
+
+    const keyed = await admin({ kind: "models.apply", steps: [{ kind: "credential.set", ref: "DEEPSEEK_API_KEY", value: "sk-test-123456" }], versions: {} });
+    expect(keyed.ok).toBe(true);
+    expect(keyed.value.completed).toBe(1);
+    expect(keyed.value.snapshot.rows.find((row: { provider: string }) => row.provider === "deepseek-official").credential.configured).toBe(true);
+
+    const profile = {
+      displayName: "Example Gateway",
+      api: "openai-completions",
+      baseURL: "http://127.0.0.1:9/v1",
+      apiKeyEnv: "EXAMPLE_GW_API_KEY",
+      models: [{ id: "example-model", name: "Example", contextWindow: 128000, input: ["text"] }],
+    };
+    const added = await admin({
+      kind: "models.apply",
+      steps: [
+        { kind: "settings", ns: "llm-pi-ai", ops: [{ op: "set", path: ["providers", "example-gw"], value: profile }] },
+        { kind: "credential.set", ref: "EXAMPLE_GW_API_KEY", value: "gw-key-1" },
+      ],
+      versions: { "llm-pi-ai": piAi.version },
+    });
+    expect(added.ok).toBe(true);
+    expect(added.value.failure).toBeUndefined();
+    const row = added.value.snapshot.rows.find((candidate: { provider: string }) => candidate.provider === "example-gw");
+    expect(row).toMatchObject({ declared: true, removable: true, apiKeyEnv: "EXAMPLE_GW_API_KEY", credential: { configured: true } });
+
+    // A save from a screen that read the settings before that change is refused.
+    const stale = await admin({
+      kind: "models.apply",
+      steps: [{ kind: "settings", ns: "llm-pi-ai", ops: [{ op: "unset", path: ["providers", "example-gw"] }] }],
+      versions: { "llm-pi-ai": piAi.version },
+    });
+    expect(stale.value.failure).toMatchObject({ step: 0, conflict: true });
+
+    const known = await admin({ kind: "models.discover", settingsNs: "llm-pi-ai", request: { provider: "anthropic" } });
+    expect(known.ok).toBe(true);
+    expect(known.value.models.length).toBeGreaterThan(0);
+
+    const removed = await admin({
+      kind: "models.apply",
+      steps: [
+        { kind: "credential.unset", ref: "EXAMPLE_GW_API_KEY" },
+        { kind: "settings", ns: "llm-pi-ai", ops: [{ op: "unset", path: ["providers", "example-gw"] }] },
+        { kind: "credential.unset", ref: "DEEPSEEK_API_KEY" },
+      ],
+      versions: { "llm-pi-ai": added.value.snapshot.namespaces["llm-pi-ai"].version },
+    });
+    expect(removed.value.failure).toBeUndefined();
+    expect(removed.value.snapshot.rows.some((candidate: { provider: string }) => candidate.provider === "example-gw")).toBe(false);
   }, 120_000);
 
   const openSession = async (session: Session, mode: string, context: HarnessSessionContext = CONTEXT) => {

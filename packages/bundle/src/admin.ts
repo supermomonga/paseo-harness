@@ -1,7 +1,8 @@
 import type { Context } from "@deepseek-ai/cordis";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
+import type {} from "@deepseek-ai/dsh-settings";
 import { DEEPSEEK_API_KEY_REF, type AdminAction, type AdminResults, type CredentialSummary } from "@supermomonga/paseo-harness-protocol";
-import { listRoutes } from "./catalog.js";
+import { applyModels, discoverModels, modelsSnapshot } from "./models-settings.js";
 
 const DEEPSEEK_API = "https://api.deepseek.com";
 
@@ -38,19 +39,12 @@ export async function runAdmin(ctx: Context, action: AdminAction): Promise<Admin
   switch (action.kind) {
     case "credentials.describe":
       return { deepseek: await describeKey(ctx) };
-    case "credentials.set": {
-      const value = action.value.trim();
-      if (value === "" || /\s/u.test(value)) throw new Error("The API key is empty or contains spaces.");
-      await ctx.credentials.set(credentialRef(DEEPSEEK_API_KEY_REF), value);
-      return { deepseek: await describeKey(ctx) };
-    }
-    case "credentials.unset":
-      await ctx.credentials.unset(credentialRef(DEEPSEEK_API_KEY_REF));
-      return { deepseek: await describeKey(ctx) };
-    case "routes.list": {
-      const routes = await listRoutes(ctx, { resolve: false });
-      return { routes: routes.map((route) => ({ id: route.model.id, label: route.model.label, images: route.model.metadata?.images === true })) };
-    }
+    case "models.snapshot":
+      return modelsSnapshot(ctx);
+    case "models.apply":
+      return applyModels(ctx, action.steps, action.versions);
+    case "models.discover":
+      return { models: await discoverModels(ctx, action.settingsNs, action.request) };
     case "deepseek.balance": {
       const key = await ctx.credentials.resolve(credentialRef(DEEPSEEK_API_KEY_REF));
       if (key === undefined) throw new Error("No DeepSeek API key is configured in the Harness Home.");

@@ -10,6 +10,8 @@ links:
   kind: amendedby
 - target: 12
   kind: amendedby
+- target: 17
+  kind: amendedby
 ---
 
 # Let the Provider Plugin manage its own dsh runtime and DSH_HOME

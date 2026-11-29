@@ -15,7 +15,7 @@ import { createRuntimeSetupHandlers } from "./server/runtime-setup.js";
 import { ManagedRuntimeInstaller } from "./server/runtime/installer.js";
 import { harnessHome, OVERRIDE_ENV } from "./server/runtime/layout.js";
 import { profileDirectory, provisionProfile } from "./server/runtime/profile.js";
-import { deepseekKeyRpc, modelsViewRpc } from "./shared/models.js";
+import { modelsApplyRpc, modelsDiscoverRpc, modelsViewRpc } from "./shared/models.js";
 import { runtimeInstallRpc, runtimeRemoveRpc, runtimeStatusRpc } from "./shared/runtime.js";
 
 const log = (level: "info" | "warn" | "error", message: string) =>
@@ -86,7 +86,8 @@ export default function contribute(server: PluginServerContext): () => void {
 
   const models = createModelsHandlers(environment);
   server.handle(modelsViewRpc, () => models.view());
-  server.handle(deepseekKeyRpc, (input) => models.deepseekKey(input));
+  server.handle(modelsApplyRpc, (input) => models.apply(input));
+  server.handle(modelsDiscoverRpc, (input) => models.discover(input));
   server.registerUsageSource(createUsageSource(environment));
 
   return () => {};

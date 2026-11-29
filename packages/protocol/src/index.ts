@@ -29,16 +29,133 @@ export const HARNESS_ENV = {
 
 export type HarnessRole = "session" | "catalog" | "admin";
 
-/** The credential the settings screen manages, by its dsh credential reference. */
+/** The DeepSeek API key, by its dsh credential reference (the usage display reads its state). */
 export const DEEPSEEK_API_KEY_REF = "DEEPSEEK_API_KEY";
 
 /** What the settings screen and the usage display ask a short-lived `admin` process to do. */
 export type AdminAction =
   | { kind: "credentials.describe" }
-  | { kind: "credentials.set"; ref: typeof DEEPSEEK_API_KEY_REF; value: string }
-  | { kind: "credentials.unset"; ref: typeof DEEPSEEK_API_KEY_REF }
-  | { kind: "routes.list" }
-  | { kind: "deepseek.balance" };
+  | { kind: "deepseek.balance" }
+  | { kind: "models.snapshot" }
+  | { kind: "models.apply"; steps: ModelsStep[]; versions: Record<string, string> }
+  | { kind: "models.discover"; settingsNs: string; request: ModelDiscoveryRequest };
+
+/** A JSON value, as dsh's settings carry them. */
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+
+/** dsh's description of one credential reference; never the value. */
+export interface CredentialState {
+  configured: boolean;
+  writable: boolean;
+  source?: string;
+  /** A masked preview of a stored value. */
+  masked?: string;
+}
+
+/** One provider route dsh can configure, joined with its settings and credentials (dsh Web's Models rows). */
+export interface ProviderRowState {
+  provider: string;
+  displayName: string;
+  /** The settings namespace that configures it, or "" for a live route nothing configures. */
+  settingsNs: string;
+  /** The path from the namespace root to the provider's profile; empty when the whole section is the profile. */
+  settingsPath: string[];
+  /** Whether the route is registered and can serve requests. */
+  active: boolean;
+  /** For pi-ai: whether the route exists only because configuration declared it (a custom API). */
+  declared?: boolean;
+  defaultBaseURL?: string;
+  baseURLEnv?: string[];
+  nativeAuth?: { env: string[]; oauth: boolean };
+  /** A configuration diagnostic. */
+  error?: string;
+  /** Whether any layer configures the provider. */
+  configured: boolean;
+  /** Whether the user layer alone carries the profile, so deleting it restores the base. */
+  removable: boolean;
+  /** The credential reference the resolved profile names. */
+  apiKeyEnv?: string;
+  credential?: CredentialState;
+  /** The derived `<ROUTE>_API_KEY`, described while the profile names no reference. */
+  derivedCredential?: CredentialState;
+  /** Named or native references, absent when reading them failed. */
+  credentialChecks?: Record<string, CredentialState>;
+  /** For the DeepSeek account route: whether it lists models. */
+  accountAvailable?: boolean;
+  /** The provider's profile in the resolved value, the user layer, and the composition base (secrets redacted). */
+  profile: { value?: Json; user?: Json; base?: Json };
+}
+
+/** One numeric, code-list, or nested field of a retry-policy mode, read from the namespace schema. */
+export interface RetryFieldSpec {
+  key: string;
+  kind: "number" | "codes" | "group";
+  min?: number;
+  max?: number;
+  integer?: boolean;
+  default?: Json;
+  /** The codes the schema lists, for a code list. */
+  choices?: string[];
+  /** Whether a code list also takes codes outside {@link choices}. */
+  custom?: boolean;
+  /** The fields of a nested object. */
+  fields?: RetryFieldSpec[];
+}
+
+export interface NamespaceState {
+  ns: string;
+  /** A fingerprint of the stored user section; a write that sends a stale one is refused. */
+  version: string;
+  /** The wire protocols a declared route may name. */
+  protocols: string[];
+  /** The reasoning levels a declared route's models may declare, in escalation order. */
+  reasoningLevels: string[];
+  /** The retry-policy modes and their fields. */
+  retryModes: Array<{ mode: string; fields: RetryFieldSpec[] }>;
+}
+
+export interface ModelsSnapshot {
+  /** Whether the profile accepts writes. */
+  writable: boolean;
+  /** Why credential states could not be read; rows stay usable. */
+  credentialError?: string;
+  rows: ProviderRowState[];
+  namespaces: Record<string, NamespaceState>;
+}
+
+export type SettingsOp = { op: "set"; path: string[]; value: Json } | { op: "unset"; path: string[] };
+
+/** One step of a Models save, run in order. */
+export type ModelsStep =
+  | { kind: "settings"; ns: string; ops: SettingsOp[] }
+  | { kind: "credential.set"; ref: string; value: string }
+  | { kind: "credential.unset"; ref: string };
+
+export interface ModelsApplyResult {
+  /** How many steps completed. */
+  completed: number;
+  failure?: { step: number; conflict: boolean; message: string };
+  snapshot: ModelsSnapshot;
+}
+
+export interface ModelDiscoveryRequest {
+  /** The route being edited, when it exists. */
+  provider?: string;
+  baseURL?: string;
+  api?: string;
+  /** A key typed into the form, used for this request only. */
+  apiKey?: string;
+  /** A stored credential reference to use when no key is typed. */
+  apiKeyRef?: string;
+}
+
+export interface DiscoveredModel {
+  id: string;
+  name?: string;
+  contextWindow?: number;
+  maxTokens?: number;
+  inputModalities?: string[];
+}
 
 export interface CredentialSummary {
   configured: boolean;
@@ -49,10 +166,10 @@ export interface CredentialSummary {
 }
 
 export interface AdminResults {
+  "models.snapshot": ModelsSnapshot;
+  "models.apply": ModelsApplyResult;
+  "models.discover": { models: DiscoveredModel[] };
   "credentials.describe": { deepseek: CredentialSummary };
-  "credentials.set": { deepseek: CredentialSummary };
-  "credentials.unset": { deepseek: CredentialSummary };
-  "routes.list": { routes: Array<{ id: string; label: string; images: boolean }> };
   "deepseek.balance": {
     available: boolean;
     balances: Array<{ currency: string; total: number; granted: number; toppedUp: number }>;

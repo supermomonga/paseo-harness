@@ -42,6 +42,7 @@ export const inject = [
   "permissionPresets",
   "goals",
   "jobs",
+  "settings",
 ];
 
 

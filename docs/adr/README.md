@@ -14,3 +14,4 @@
 * [14. Rewind the conversation by forking the dsh session](0014-rewind-the-conversation-by-forking-the-dsh-session.md)
 * [15. Serve the plugin's goal, jobs, and trajectory views from the Bundle over the harness channel](0015-serve-the-plugin-s-goal-jobs-and-trajectory-views-from-the-bundle-over-the-harness-channel.md)
 * [16. Map Paseo modes to dsh permission presets and offer Auto review](0016-map-paseo-modes-to-dsh-permission-presets-and-offer-auto-review.md)
+* [17. Edit model providers through dsh's settings service from the Models tab](0017-edit-model-providers-through-dsh-s-settings-service-from-the-models-tab.md)

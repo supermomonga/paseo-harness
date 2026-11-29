@@ -10,7 +10,7 @@ For every session, the plugin starts dsh with the paseo-harness profile, using a
 
 - Paseo 0.18.1 or later. The managed runtime is pinned for macOS (arm64, x64), Linux (x64, arm64), and Windows (x64, arm64); so far it has been tested on Linux x64 only.
 - Settings → Plugins → paseo-harness → Runtime installs Node.js 24.22.3 from nodejs.org and dsh 0.2.2-rc.5 from registry.npmjs.org, verified against pinned hashes. dsh's install takes about 1.3 GB.
-- Settings → Plugins → paseo-harness → Models stores a DeepSeek API key through dsh's own credential store. Routes for other LLM providers are configured in the profile's `cordis.patch.yml`.
+- Settings → Plugins → paseo-harness → Models works like dsh Web's Models page: API keys, catalog providers and custom APIs (OpenAI-, Anthropic-, or Gemini-compatible), endpoints, model lists, reasoning levels, and retry policies. dsh validates and writes the changes into the profile's `cordis.patch.yml`, and keys into its own credential store.
 - `PASEO_HARNESS_NODE`, `PASEO_HARNESS_DSH`, and `PASEO_HARNESS_HOME` in the daemon's environment replace the managed runtime or the data directory.
 
 ## Capabilities and data
