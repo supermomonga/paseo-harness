@@ -23,6 +23,7 @@ import {
 } from "@supermomonga/paseo-harness-protocol";
 import { randomUUID } from "node:crypto";
 import type { AgentStateStore } from "./agent-state.js";
+import type { QuotaStore } from "./quota.js";
 import type { ChildAgents, ChildParent } from "./children.js";
 import { errorMessage, HarnessError } from "./errors.js";
 import { describeExit, HarnessProcess, type HarnessLaunch } from "./harness-process.js";
@@ -50,6 +51,8 @@ export const SUPPORTED_CAPABILITIES = [
 export interface ConnectionDependencies {
   /** Where sessions report their goal and jobs for the plugin's UI. */
   readonly states?: AgentStateStore;
+  /** Where sessions report the subscription usage they read after a response (ADR 18). */
+  readonly quotas?: QuotaStore;
   /** Finds the Managed Runtime or its override; throws a HarnessError when there is none. */
   resolveLaunch(): Promise<HarnessLaunch>;
   readonly api: PaseoApiHolder;
@@ -265,6 +268,9 @@ export async function connectHarness(
           return;
         case "state":
           if (agentId !== undefined) dependencies.states?.update(agentId, message.state);
+          return;
+        case "quota":
+          dependencies.quotas?.update(message.reading);
           return;
         case "query.result":
           session.settleQuery(message.id, message.result);

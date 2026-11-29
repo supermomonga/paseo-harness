@@ -26,6 +26,7 @@ import type {
 } from "@supermomonga/paseo-harness-protocol";
 import { GoalController } from "./goal.js";
 import { JobsController } from "./jobs.js";
+import { fetchQuota, quotaSupported } from "./quota.js";
 import { rewindBoundary } from "./rewind.js";
 import { buildTrajectory, trajectoryDetail, type TrajectoryEvent } from "./trajectory.js";
 import { listRoutes, parseRouteId, reasoningEffortOf, routeId, thinkingOptionsOf, type Route, type RouteDetails } from "./catalog.js";
@@ -96,6 +97,9 @@ export class HarnessSession {
   /** Whether Paseo shows a todo list; dsh's list lasts until the next turn starts. */
   private todoListed = false;
   private stateTimer: NodeJS.Timeout | undefined;
+  /** Pending and last subscription-usage reads, by provider (ADR 18). */
+  private readonly quotaTimers = new Map<string, NodeJS.Timeout>();
+  private readonly quotaLast = new Map<string, number>();
   private structured: { schema: JsonValue; turnId?: string; value?: JsonValue } | undefined;
   private readonly disposers: Array<() => void> = [];
   private closed = false;
@@ -507,7 +511,31 @@ export class HarnessSession {
       this.channel.log("warn", `Closing the dsh session failed: ${error instanceof Error ? error.message : String(error)}`);
     }
     for (const dispose of this.disposers) dispose();
+    for (const timer of this.quotaTimers.values()) clearTimeout(timer);
+    this.quotaTimers.clear();
     this.channel.emit({ type: "request.completed", requestId });
+  }
+
+  /**
+   * Reads a provider's subscription usage after a response from it, so the plugin's reading stays
+   * fresh while a session runs: a few seconds after the response, since the provider counts it
+   * only then, and at most once per QUOTA_GAP_MS.
+   */
+  private refreshQuota(provider: string): void {
+    if (this.quotaTimers.has(provider) || this.closed) return;
+    const wait = Math.max(QUOTA_SETTLE_MS, (this.quotaLast.get(provider) ?? 0) + QUOTA_GAP_MS - Date.now());
+    const timer = setTimeout(() => {
+      this.quotaTimers.delete(provider);
+      this.quotaLast.set(provider, Date.now());
+      fetchQuota(this.ctx, provider).then(
+        (reading) => {
+          if (!this.closed) this.channel.send({ type: "quota", reading });
+        },
+        (error: unknown) => this.channel.log("warn", `Reading ${provider}'s usage failed: ${error instanceof Error ? error.message : String(error)}`),
+      );
+    }, wait);
+    timer.unref?.();
+    this.quotaTimers.set(provider, timer);
   }
 
   // --- plugin UI state and queries ----------------------------------------------------------
@@ -618,6 +646,10 @@ export class HarnessSession {
             this.emitItem({ type: "reasoning", id: `reasoning:${turn}:${step}:${index}`, text: block.text });
         });
         if (!replay && data.usage) this.recordUsage(data.usage as TokenUsage);
+        if (!replay) {
+          const provider = (data.message as { source?: { provider?: unknown } }).source?.provider ?? this.currentRoute()?.provider;
+          if (typeof provider === "string" && quotaSupported(provider)) this.refreshQuota(provider);
+        }
         return;
       }
       case "tool/call": {
@@ -816,6 +848,9 @@ function safeList<T>(list: () => readonly T[]): readonly T[] {
 function isCoded(error: unknown): error is { code: string } {
   return typeof error === "object" && error !== null && typeof (error as { code?: unknown }).code === "string";
 }
+
+const QUOTA_SETTLE_MS = 3_000;
+const QUOTA_GAP_MS = 30_000;
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 

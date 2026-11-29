@@ -4,6 +4,7 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { AgentStateStore } from "./server/agent-state.js";
 import { registerAgentUi } from "./server/agent-ui.js";
 import { ChildAgents } from "./server/children.js";
+import { QuotaStore, registerQuota } from "./server/quota.js";
 import { createModelsHandlers } from "./server/models.js";
 import { createUsageSource } from "./server/usage.js";
 import { SessionDirectory } from "./server/connection.js";
@@ -26,6 +27,7 @@ export default function contribute(server: PluginServerContext): () => void {
   const api = new PaseoApiHolder();
   const directory = new SessionDirectory();
   const states = new AgentStateStore();
+  const quotas = new QuotaStore();
   const children = new ChildAgents(api, (parentId, notice) => {
     if (!directory.deliver(parentId, notice))
       log("warn", `Subagent ${notice.name} settled, but its parent ${parentId} has no open session.`);
@@ -66,6 +68,7 @@ export default function contribute(server: PluginServerContext): () => void {
       installer,
       directory,
       states,
+      quotas,
       log,
       environment,
       async catalogRevision() {
@@ -78,6 +81,7 @@ export default function contribute(server: PluginServerContext): () => void {
   );
 
   registerAgentUi(server, directory, states);
+  const stopQuota = registerQuota(server, quotas, environment, (message) => log("warn", message));
 
   const setup = createRuntimeSetupHandlers(installer, environment);
   server.handle(runtimeStatusRpc, () => setup.status());
@@ -90,5 +94,7 @@ export default function contribute(server: PluginServerContext): () => void {
   server.handle(modelsDiscoverRpc, (input) => models.discover(input));
   server.registerUsageSource(createUsageSource(environment));
 
-  return () => {};
+  return () => {
+    stopQuota();
+  };
 }

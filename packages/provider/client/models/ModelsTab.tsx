@@ -1,16 +1,18 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
-import { copyText, Modal, SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSelect, useToast } from "@getpaseo/plugin/client/ui";
+import { copyText, Icon, Modal, SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSelect, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { modelsApplyRpc, modelsViewRpc, type ModelsSnapshot, type ProviderRow } from "../../shared/models";
 import { addableProvider, listedProvider, OFFICIAL_DEEPSEEK, providerLabel, removal } from "../../shared/models-logic";
+import { quotaListRpc, quotaRefreshRpc, quotaSummary, quotaSupported, type QuotaReadingView } from "../../shared/quota";
 import { Button } from "../controls";
 import { describeError } from "../value";
 import { CustomProviderCard } from "./CustomProviderCard";
 import { Field, Line, Segmented } from "./kit";
 import { ProviderEditor } from "./ProviderEditor";
+import { QuotaPanel } from "./QuotaPanel";
 
 type AddMode = "catalog" | "custom";
 type Dialog = { kind: "edit"; provider: string } | { kind: "add" } | null;
@@ -38,6 +40,29 @@ function KeyState({ row, theme }: { row: ProviderRow; theme: PluginTheme }) {
   return null;
 }
 
+/** The usage of a provider whose subscription usage paseo-harness reads. */
+function UsageChip({ reading, theme }: { reading: QuotaReadingView | undefined; theme: PluginTheme }) {
+  const result = reading?.result;
+  const worst = result?.status === "available" ? Math.max(0, ...result.windows.map((window) => (window.limited ? 100 : window.usedPct))) : undefined;
+  const color =
+    result === undefined
+      ? theme.colors.foregroundMuted
+      : result.status !== "available"
+        ? theme.colors.statusWarning
+        : worst !== undefined && worst >= 100
+          ? theme.colors.statusDanger
+          : worst !== undefined && worst >= 80
+            ? theme.colors.statusWarning
+            : theme.colors.foregroundMuted;
+  const text = result?.status === "available" ? quotaSummary(reading) : result ? "Usage unavailable" : "Usage";
+  return (
+    <View accessibilityLabel={`Usage: ${quotaSummary(reading) ?? "not read yet"}`} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+      <Icon name="Gauge" size={13} color={color} />
+      <Text style={{ color, fontSize: 12, fontVariant: ["tabular-nums"] }}>{text}</Text>
+    </View>
+  );
+}
+
 function Status({ text, color }: { text: string; color: string }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
@@ -54,6 +79,9 @@ function Status({ text, color }: { text: string; color: string }) {
  */
 export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
   const fetchView = useRpc(modelsViewRpc);
+  const fetchQuotas = useRpc(quotaListRpc);
+  const refreshQuota = useRpc(quotaRefreshRpc);
+  const [quotas, setQuotas] = useState<Record<string, QuotaReadingView>>({});
   const apply = useRpc(modelsApplyRpc);
   const toast = useToast();
   const [snapshot, setSnapshot] = useState<ModelsSnapshot | null>(null);
@@ -67,8 +95,18 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
   const [deleting, setDeleting] = useState<{ row: ProviderRow; running: boolean; error: string | null } | null>(null);
   const muted = theme.colors.foregroundMuted;
 
+  const loadQuotas = useCallback(async () => {
+    try {
+      const { providers } = await fetchQuotas({});
+      setQuotas(Object.fromEntries(providers.flatMap((entry) => (entry.reading ? [[entry.provider, entry.reading]] : []))));
+    } catch {
+      // Usage is extra; the providers still load.
+    }
+  }, [fetchQuotas]);
+
   const load = useCallback(async () => {
     setLoading(true);
+    void loadQuotas();
     try {
       const view = await fetchView({});
       if (view.status === "ready") {
@@ -81,7 +119,7 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
     } finally {
       setLoading(false);
     }
-  }, [fetchView]);
+  }, [fetchView, loadQuotas]);
 
   useEffect(() => {
     void load();
@@ -105,6 +143,12 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
     setDialogBusy(false);
     setDialog(null);
     const now = row ? ((next?.rows ?? []).find((candidate) => candidate.provider === row.provider) ?? row) : undefined;
+    // A changed key or endpoint may change what the usage reads.
+    if (row && quotaSupported(row.provider))
+      refreshQuota({ provider: row.provider }).then(
+        (reading) => setQuotas((current) => ({ ...current, [reading.provider]: reading })),
+        () => undefined,
+      );
     toast.show(now ? `${verb} ${providerLabel(now)}.` : "Added the provider.", { variant: "success" });
   };
 
@@ -185,6 +229,7 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
                 error={row.error}
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                  {quotaSupported(row.provider) ? <UsageChip reading={quotas[row.provider]} theme={theme} /> : null}
                   <KeyState row={row} theme={theme} />
                   {account ? null : (
                     <Button
@@ -233,6 +278,16 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
               namespace={snapshot.namespaces[editRow.settingsNs]}
               writable={writable}
               embedded
+              extra={
+                quotaSupported(editRow.provider) ? (
+                  <QuotaPanel
+                    provider={editRow.provider}
+                    reading={quotas[editRow.provider]}
+                    onReading={(reading) => setQuotas((current) => ({ ...current, [reading.provider]: reading }))}
+                    theme={theme}
+                  />
+                ) : undefined
+              }
               onDone={(next) => saved(editRow, next)}
               onSnapshot={setSnapshot}
               onCancel={closeDialog}

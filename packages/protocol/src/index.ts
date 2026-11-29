@@ -38,7 +38,8 @@ export type AdminAction =
   | { kind: "deepseek.balance" }
   | { kind: "models.snapshot" }
   | { kind: "models.apply"; steps: ModelsStep[]; versions: Record<string, string> }
-  | { kind: "models.discover"; settingsNs: string; request: ModelDiscoveryRequest };
+  | { kind: "models.discover"; settingsNs: string; request: ModelDiscoveryRequest }
+  | { kind: "quota.fetch"; provider: string };
 
 /** A JSON value, as dsh's settings carry them. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -149,6 +150,33 @@ export interface ModelDiscoveryRequest {
   apiKeyRef?: string;
 }
 
+/** One usage limit of a subscription plan, as the provider reports it. */
+export interface QuotaWindowState {
+  id: string;
+  label: string;
+  /** A few characters for tight spaces, such as "5h". */
+  shortLabel: string;
+  usedPct: number;
+  /** The provider refuses requests until the window resets. */
+  limited: boolean;
+  resetsAt?: string;
+  durationSeconds?: number;
+}
+
+/** A reading of a provider's subscription usage, taken by dsh with the key it stores. */
+export interface QuotaReading {
+  provider: string;
+  /** When the reading was taken (ISO 8601). */
+  observedAt: string;
+  result:
+    | { status: "available"; windows: QuotaWindowState[] }
+    /** The provider has no key, or no profile. */
+    | { status: "not-configured" }
+    /** The provider refused the key. */
+    | { status: "rejected"; httpStatus: number; message: string }
+    | { status: "error"; message: string };
+}
+
 export interface DiscoveredModel {
   id: string;
   name?: string;
@@ -166,6 +194,7 @@ export interface CredentialSummary {
 }
 
 export interface AdminResults {
+  "quota.fetch": QuotaReading;
   "models.snapshot": ModelsSnapshot;
   "models.apply": ModelsApplyResult;
   "models.discover": { models: DiscoveredModel[] };
@@ -396,6 +425,8 @@ export type HarnessMessage =
   | { type: "admin.result"; id: string; result: HarnessRpcResult }
   | { type: "query.result"; id: string; result: HarnessRpcResult }
   | { type: "state"; state: Partial<HarnessState> }
+  /** A session read a provider's subscription usage after a response from it. */
+  | { type: "quota"; reading: QuotaReading }
   | { type: "log"; level: "debug" | "info" | "warn" | "error"; message: string };
 
 export function encodeMessage(message: HostMessage | HarnessMessage): string {

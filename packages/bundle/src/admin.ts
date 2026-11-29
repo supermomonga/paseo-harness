@@ -3,6 +3,7 @@ import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import type {} from "@deepseek-ai/dsh-settings";
 import { DEEPSEEK_API_KEY_REF, type AdminAction, type AdminResults, type CredentialSummary } from "@supermomonga/paseo-harness-protocol";
 import { applyModels, discoverModels, modelsSnapshot } from "./models-settings.js";
+import { fetchQuota } from "./quota.js";
 
 const DEEPSEEK_API = "https://api.deepseek.com";
 
@@ -39,6 +40,8 @@ export async function runAdmin(ctx: Context, action: AdminAction): Promise<Admin
   switch (action.kind) {
     case "credentials.describe":
       return { deepseek: await describeKey(ctx) };
+    case "quota.fetch":
+      return fetchQuota(ctx, action.provider);
     case "models.snapshot":
       return modelsSnapshot(ctx);
     case "models.apply":

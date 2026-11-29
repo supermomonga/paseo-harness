@@ -6,6 +6,8 @@ date: 2026-11-29
 links:
 - target: 10
   kind: amends
+- target: 18
+  kind: amendedby
 ---
 
 # Edit model providers through dsh's settings service from the Models tab

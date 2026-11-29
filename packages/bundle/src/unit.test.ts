@@ -143,3 +143,22 @@ describe("rewindBoundary", () => {
     expect(() => rewindBoundary(events, "missing")).toThrow();
   });
 });
+
+describe("OpenCode Go usage", () => {
+  test("reads the three limits from the usage endpoint's answer", async () => {
+    const { openCodeGoWindows } = await import("./quota.js");
+    const windows = openCodeGoWindows({
+      usage: {
+        rolling: { status: "ok", percent: 30, resetsAt: "2026-11-21T15:00:00.000Z" },
+        weekly: { status: "rate-limited", percent: 100, resetsAt: "2026-11-23T00:00:00.000Z" },
+        monthly: { status: "ok", percent: 50, resetsAt: "2026-12-01T00:00:00.000Z" },
+      },
+    });
+    expect(windows.map((window) => [window.id, window.shortLabel, window.usedPct, window.limited])).toEqual([
+      ["rolling", "5h", 30, false],
+      ["weekly", "wk", 100, true],
+      ["monthly", "mo", 50, false],
+    ]);
+    expect(() => openCodeGoWindows({ error: "x" })).toThrow();
+  });
+});

@@ -1,6 +1,6 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { modelsApplyRpc, modelsDiscoverRpc, type ModelsSnapshot, type NamespaceState, type ProviderRow } from "../../shared/models";
 import {
@@ -50,6 +50,7 @@ export function ProviderEditor({
   onBusy,
   applyLabel = "Apply",
   requireKey = false,
+  extra,
   theme,
 }: {
   row: ProviderRow;
@@ -67,6 +68,8 @@ export function ProviderEditor({
   applyLabel?: string;
   /** Adding a provider that serves nothing without a key (the official DeepSeek route). */
   requireKey?: boolean;
+  /** Shown after the settings, before the buttons, such as the provider's usage limits. */
+  extra?: ReactNode;
   theme: PluginTheme;
 }) {
   const apply = useRpc(modelsApplyRpc);
@@ -296,6 +299,7 @@ export function ProviderEditor({
         />
         {catalogError ? <Line text={catalogError} tone="error" theme={theme} /> : null}
       </Fold>
+      {extra}
       {error ? <Line text={error} tone="error" theme={theme} /> : null}
       {modelProblem ? <Line text={modelProblem} theme={theme} /> : null}
       {retryProblem && !open ? <Line text={retryProblem.message} tone="error" theme={theme} /> : null}

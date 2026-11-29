@@ -229,3 +229,45 @@ describe("the official DeepSeek route", () => {
     ]);
   });
 });
+
+describe("subscription usage", () => {
+  test("polls when the interval has passed since the last reading", async () => {
+    const { pollDue } = await import("./quota.js");
+    expect(pollDue(10 * 60_000, 0, 10)).toBe(true);
+    expect(pollDue(10 * 60_000 - 1, 0, 10)).toBe(false);
+  });
+
+  test("keeps the newer reading and maps it to Paseo's usage display", async () => {
+    const { QuotaStore, usageReport } = await import("./quota.js");
+    const store = new QuotaStore();
+    const windows = [
+      { id: "rolling", label: "5-hour limit", shortLabel: "5h", usedPct: 85, limited: false, resetsAt: "2026-11-30T01:00:00.000Z", durationSeconds: 18000 },
+      { id: "weekly", label: "Weekly limit", shortLabel: "wk", usedPct: 100, limited: true },
+    ];
+    store.update({ provider: "opencode-go", observedAt: "2026-11-30T00:10:00.000Z", result: { status: "available", windows } });
+    store.update({ provider: "opencode-go", observedAt: "2026-11-30T00:05:00.000Z", result: { status: "error", message: "old" } });
+    expect(store.get("opencode-go")?.result.status).toBe("available");
+    const report = usageReport(store.get("opencode-go")!);
+    expect(report).toMatchObject({ status: "available", observedAt: "2026-11-30T00:10:00.000Z" });
+    if (report.status !== "available") throw new Error("unreachable");
+    expect(report.windows.map((window) => [window.id, window.tone, window.remainingPct])).toEqual([
+      ["rolling", "warning", 15],
+      ["weekly", "danger", 0],
+    ]);
+    expect(usageReport({ provider: "opencode-go", observedAt: "x", result: { status: "rejected", httpStatus: 403, message: "no" } })).toMatchObject({
+      status: "unavailable",
+      problem: { kind: "rejected", status: 403 },
+    });
+  });
+
+  test("summarizes a reading for the provider list", async () => {
+    const { quotaSummary } = await import("../shared/quota.js");
+    expect(
+      quotaSummary({
+        provider: "opencode-go",
+        observedAt: "x",
+        result: { status: "available", windows: [{ id: "rolling", label: "5-hour limit", shortLabel: "5h", usedPct: 12.4, limited: false }] },
+      }),
+    ).toBe("5h 12%");
+  });
+});

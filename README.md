@@ -70,6 +70,8 @@ The **Models** tab works like the Models page of dsh's Web app (ADR 17):
 - **Delete** removes a provider you added, and its stored key.
 - The official DeepSeek route is built into dsh and always loaded, but it serves nothing without a key, so the tab lists it only once it has a key (or customized settings). Until then **Add provider** offers it, and adding it means entering the key. Deleting it removes its stored key and returns its settings to the defaults.
 
+- **Subscription usage**: for OpenCode Go, the tab shows how much of the 5-hour, weekly, and monthly limits is used, and Paseo's usage display lists it. paseo-harness reads OpenCode Go's usage API with the key dsh stores: a few seconds after each response while a session uses it, and otherwise every 10 minutes (changeable in the provider's dialog) (ADR 18).
+
 dsh validates each change and writes it into `<Harness Home>/profiles/paseo-harness/cordis.patch.yml`, keeping comments; values it rewrites may change formatting. A save is refused when the file changed after the tab loaded it. Sessions started after a change use it. Request headers and other fields the tab does not show are still edited in that file; the tab shows its full path with a **Copy path** button.
 
 ### Environment overrides
