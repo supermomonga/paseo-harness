@@ -14,10 +14,15 @@ import {
   type ChildLimits,
   type ChildSettledNotice,
   type HarnessMessage,
+  type HarnessQueries,
+  type HarnessQueryCall,
+  type HarnessQueryMethod,
   type HarnessRpcCall,
   type HarnessRpcResult,
   type HarnessSessionContext,
 } from "@supermomonga/paseo-harness-protocol";
+import { randomUUID } from "node:crypto";
+import type { AgentStateStore } from "./agent-state.js";
 import type { ChildAgents, ChildParent } from "./children.js";
 import { errorMessage, HarnessError } from "./errors.js";
 import { describeExit, HarnessProcess, type HarnessLaunch } from "./harness-process.js";
@@ -37,11 +42,14 @@ export const SUPPORTED_CAPABILITIES = [
   "session.launch_wrap",
   "session.metrics",
   "session.persistence",
+  "session.revert.conversation",
   "permission",
   "request.cancel",
 ] as const;
 
 export interface ConnectionDependencies {
+  /** Where sessions report their goal and jobs for the plugin's UI. */
+  readonly states?: AgentStateStore;
   /** Finds the Managed Runtime or its override; throws a HarnessError when there is none. */
   resolveLaunch(): Promise<HarnessLaunch>;
   readonly api: PaseoApiHolder;
@@ -56,6 +64,7 @@ type Emit = (event: ProviderEvent) => void;
 class SessionRuntime {
   closing = false;
   defaults: ChildParent["defaults"] = {};
+  private readonly queries = new Map<string, { resolve(value: unknown): void; reject(error: Error): void }>();
 
   constructor(
     readonly sessionId: string,
@@ -67,6 +76,41 @@ class SessionRuntime {
 
   parent(): ChildParent {
     return { context: this.context, cwd: this.cwd, defaults: this.defaults, paseoMcp: this.paseoMcp };
+  }
+
+  /** Asks the harness something only the running dsh session knows, for the plugin's UI. */
+  query<M extends HarnessQueryMethod>(method: M, params: HarnessQueries[M]["params"], timeoutMs = 60_000): Promise<HarnessQueries[M]["result"]> {
+    const id = randomUUID();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.queries.delete(id);
+        reject(new HarnessError("QUERY_TIMEOUT", "The paseo-harness session did not answer in time"));
+      }, timeoutMs);
+      this.queries.set(id, {
+        resolve: (value) => {
+          clearTimeout(timer);
+          resolve(value as HarnessQueries[M]["result"]);
+        },
+        reject: (error) => {
+          clearTimeout(timer);
+          reject(error);
+        },
+      });
+      this.process.send({ type: "query", id, query: { method, params } as HarnessQueryCall });
+    });
+  }
+
+  settleQuery(id: string, result: HarnessRpcResult): void {
+    const waiter = this.queries.get(id);
+    if (waiter === undefined) return;
+    this.queries.delete(id);
+    if (result.ok) waiter.resolve(result.value);
+    else waiter.reject(new HarnessError(result.error.code ?? "QUERY_FAILED", result.error.message));
+  }
+
+  failQueries(): void {
+    for (const waiter of this.queries.values()) waiter.reject(new HarnessError("HARNESS_EXITED", "The paseo-harness session ended"));
+    this.queries.clear();
   }
 }
 
@@ -86,6 +130,12 @@ export class SessionDirectory {
     const agentId = session.context.agentId;
     if (agentId === undefined) return;
     this.byAgent.get(agentId)?.delete(session);
+  }
+
+  /** The running session of a Paseo agent, for the plugin's UI. */
+  live(agentId: string): SessionRuntime {
+    for (const session of this.byAgent.get(agentId) ?? []) if (session.process.alive && !session.closing) return session;
+    throw new HarnessError("SESSION_NOT_RUNNING", "This agent has no running paseo-harness session. Send it a message to start one.");
   }
 
   deliver(agentId: string, notice: ChildSettledNotice): boolean {
@@ -213,11 +263,21 @@ export async function connectHarness(
           return;
         case "ready":
           return;
+        case "state":
+          if (agentId !== undefined) dependencies.states?.update(agentId, message.state);
+          return;
+        case "query.result":
+          session.settleQuery(message.id, message.result);
+          return;
+        case "admin.result":
+          return;
       }
     });
     harness.onExit((exit) => {
       sessions.delete(input.sessionId);
       directory.remove(session);
+      session.failQueries();
+      if (agentId !== undefined) dependencies.states?.offline(agentId);
       if (session.closing) return;
       const error = { message: describeExit(exit), code: "HARNESS_EXITED" };
       emit({ type: "session.runtime_failed", sessionId: input.sessionId, error });

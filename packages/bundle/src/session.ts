@@ -4,10 +4,9 @@ import type { Context } from "@deepseek-ai/cordis";
 import type { Agent, AgentHandle } from "@deepseek-ai/dsh-agent";
 import { createUserMessage, type ContentBlock, type TokenUsage, type UserMessage } from "@deepseek-ai/dsh-llm";
 import * as McpClient from "@deepseek-ai/dsh-mcp-client";
-import { setSandboxMode } from "@deepseek-ai/dsh-sandbox-policy";
-import type { SessionEvent, SessionId } from "@deepseek-ai/dsh-session";
+import { SessionLogOffset, type SessionEvent, type SessionId, type SessionSeq } from "@deepseek-ai/dsh-session";
+import { buildForkSeed } from "@deepseek-ai/dsh-session/fork";
 import { defineTool } from "@deepseek-ai/dsh-tools";
-import { setApprovalPolicy } from "@deepseek-ai/dsh-user-approval";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
 import type {
   ProviderCommand,
@@ -19,7 +18,16 @@ import type {
   ProviderTimelineItem,
   ProviderUsage,
 } from "@getpaseo/plugin/server/provider";
-import type { ChildSettledNotice, HarnessSessionContext } from "@supermomonga/paseo-harness-protocol";
+import type {
+  ChildSettledNotice,
+  HarnessQueryCall,
+  HarnessSessionContext,
+  HarnessState,
+} from "@supermomonga/paseo-harness-protocol";
+import { GoalController } from "./goal.js";
+import { JobsController } from "./jobs.js";
+import { rewindBoundary } from "./rewind.js";
+import { buildTrajectory, trajectoryDetail, type TrajectoryEvent } from "./trajectory.js";
 import { listRoutes, parseRouteId, reasoningEffortOf, routeId, thinkingOptionsOf, type Route, type RouteDetails } from "./catalog.js";
 import type { HostChannel } from "./channel.js";
 import { promptText, toDshContent } from "./content.js";
@@ -83,6 +91,11 @@ export class HarnessSession {
   private readonly permissionState: PermissionState = { allowed: new Set() };
   private readonly permissions: Permissions;
   readonly children = new ChildDirectory();
+  private readonly goal: GoalController;
+  private readonly jobs: JobsController;
+  /** Whether Paseo shows a todo list; dsh's list lasts until the next turn starts. */
+  private todoListed = false;
+  private stateTimer: NodeJS.Timeout | undefined;
   private structured: { schema: JsonValue; turnId?: string; value?: JsonValue } | undefined;
   private readonly disposers: Array<() => void> = [];
   private closed = false;
@@ -102,6 +115,8 @@ export class HarnessSession {
       toolPolicy: input.config.toolPolicy,
       persist: () => this.emitPersistence(),
     });
+    this.goal = new GoalController(ctx, () => this.agent);
+    this.jobs = new JobsController(ctx, () => this.agent);
   }
 
   get sessionId(): string {
@@ -143,7 +158,8 @@ export class HarnessSession {
     }
     this.agent = this.handle.agent;
     await this.ctx.sessions.flush(this.agent.session);
-    if (!persisted) this.applyMode(this.mode, false);
+    // A resumed session restores dsh's own permission preset; Paseo's saved mode wins.
+    if (!persisted || this.ctx.permissionPresets.current(this.agent.session) !== this.mode.preset) this.applyMode(this.mode);
     // Paseo stores the plan toggle with the agent; a resumed dsh session restores its own state,
     // which Paseo's saved value overrides. Agents saved with the former "plan" mode open with it on.
     const requested = config.providerOptions?.[PLAN_OPTION];
@@ -163,6 +179,7 @@ export class HarnessSession {
     await this.emitConfig();
     await this.emitCommands();
     this.channel.emit({ type: "session.ready", requestId: this.input.requestId, sessionId: this.sessionId });
+    this.sendState();
   }
 
   private async setup(agentCtx: Context, agent: Agent): Promise<void> {
@@ -229,6 +246,8 @@ export class HarnessSession {
       return Promise.resolve({ accepted: true });
     };
     this.disposers.push(this.permissions.attach(agentCtx, agent));
+    this.disposers.push(this.goal.watch(agentCtx, () => String(agent.session.id), () => this.scheduleState()));
+    this.disposers.push(this.jobs.watch(agent.session.id, () => this.scheduleState()));
     agentCtx.on("session/event", (session, event) => {
       if (session === agent.session) this.onEvent(event, false);
     });
@@ -293,11 +312,9 @@ export class HarnessSession {
     this.channel.emit({ type: "session.commands", sessionId: this.sessionId, commands });
   }
 
-  private applyMode(mode: ModeDefinition, notify: boolean): void {
+  private applyMode(mode: ModeDefinition): void {
     this.mode = mode;
-    setSandboxMode(this.agent.session, mode.sandbox);
-    if (notify) this.ctx.approval.setPolicy(this.agent, mode.approval);
-    else setApprovalPolicy(this.agent.session, mode.approval);
+    this.ctx.permissionPresets.set(this.agent.session, mode.preset);
   }
 
   /** Turns dsh's plan mode on or off. Inside a turn, dsh applies it at the next step. */
@@ -331,7 +348,7 @@ export class HarnessSession {
       if (changes.mode !== undefined) {
         const mode = modeById(changes.mode ?? DEFAULT_MODE);
         if (mode === undefined) throw new Error(`Unknown mode ${changes.mode}`);
-        this.applyMode(mode, true);
+        this.applyMode(mode);
       }
       if (plan !== undefined && (plan ?? false) !== this.plan) this.setPlan(plan ?? false);
       await this.emitConfig();
@@ -371,14 +388,14 @@ export class HarnessSession {
       const running = this.agent.status === "running" && this.turn !== undefined;
       if (running && prompt.delivery === "steer") {
         this.agent.steer(message);
-        this.emitItem({ type: "user_message", id: `user:${message.id}`, text, clientMessageId: prompt.clientMessageId });
+        this.emitItem(userItem(String(message.id), text, prompt.clientMessageId));
         result({ type: "session.prompt_result", sessionId: this.sessionId, clientMessageId: prompt.clientMessageId, result: { type: "steer", turnId: this.turn!.id } });
         return;
       }
       const turnId = randomUUID();
       this.turnQueue.push(turnId);
       if (this.structured && this.structured.turnId === undefined) this.structured.turnId = turnId;
-      this.emitItem({ type: "user_message", id: `user:${turnId}`, text, clientMessageId: prompt.clientMessageId });
+      this.emitItem(userItem(String(message.id), text, prompt.clientMessageId));
       result({ type: "session.prompt_result", sessionId: this.sessionId, clientMessageId: prompt.clientMessageId, result: { type: "turn", turnId } });
       this.agent.followup(message);
     } catch (error) {
@@ -398,6 +415,51 @@ export class HarnessSession {
     return entry?.model.metadata?.images === true;
   }
 
+  /**
+   * Rewinds the conversation to before a user message (Paseo's "Rewind conversation"). dsh logs
+   * are append-only, so, as dsh's own fork does, a new dsh session is created from the events
+   * before the message; Paseo then reopens the agent from the new persistence and replays it.
+   */
+  async revert(requestId: string, token: unknown, scope: string): Promise<void> {
+    try {
+      if (scope !== "conversation") throw new Error("paseo-harness can rewind the conversation only, not files");
+      const messageId = (token as { messageId?: unknown } | null)?.messageId;
+      if (typeof messageId !== "string") throw new Error("This message cannot be rewound");
+      if (this.agent.status === "running") {
+        this.agent.cancel({ kind: "user" });
+        await Promise.race([this.agent.whenIdle(), delay(10_000)]);
+      }
+      await this.ctx.sessions.flush(this.agent.session);
+      const events = this.agent.session.snapshotEvents();
+      const boundary = rewindBoundary(events, messageId);
+      if (boundary < 0) throw new Error("The first event of a session cannot be rewound; start a new agent instead");
+      const route = this.currentRoute();
+      const fallback = this.ctx.agentDefaultModel.currentSelection();
+      const cwd = this.agent.session.header.cwd;
+      const fork = await this.ctx.agents.create({
+        sessionId: randomUUID() as SessionId,
+        seed: buildForkSeed(events, boundary as SessionSeq),
+        inheritedEventCount: SessionLogOffset(boundary + 1),
+        meta: { ...(cwd !== undefined ? { cwd } : {}), isSeeded: true },
+        agentOptions: route ?? { provider: fallback.provider, model: fallback.model },
+      });
+      const forkedId = String(fork.agent.session.header.id);
+      try {
+        await this.ctx.sessions.flush(fork.agent.session);
+      } finally {
+        await fork.dispose();
+      }
+      this.channel.emit({
+        type: "session.persistence",
+        sessionId: this.sessionId,
+        persistence: { version: PERSISTENCE_VERSION, data: { dshSessionId: forkedId, allowed: [...this.permissionState.allowed] } },
+      });
+      this.channel.emit({ type: "request.completed", requestId });
+    } catch (error) {
+      this.channel.emit({ type: "request.failed", requestId, error: { message: error instanceof Error ? error.message : String(error) } });
+    }
+  }
+
   interrupt(requestId: string): void {
     this.permissions.cancelAll();
     if (this.agent.status === "running") this.agent.cancel({ kind: "user" });
@@ -409,7 +471,13 @@ export class HarnessSession {
   }
 
   canStopRuntime(requestId: string): void {
-    const canStop = this.agent.status === "idle" && this.permissions.pendingCount === 0 && this.children.running() === 0;
+    const goal = this.goal.current();
+    const canStop =
+      this.agent.status === "idle" &&
+      this.permissions.pendingCount === 0 &&
+      this.children.running() === 0 &&
+      !this.jobs.hasRunning() &&
+      !(goal?.phase === "active" && goal.activation === "armed");
     this.channel.emit({ type: "session.can_stop_runtime", requestId, sessionId: this.sessionId, canStop });
   }
 
@@ -442,6 +510,47 @@ export class HarnessSession {
     this.channel.emit({ type: "request.completed", requestId });
   }
 
+  // --- plugin UI state and queries ----------------------------------------------------------
+
+  /** Sends the goal and jobs to the host soon, coalescing bursts of changes. */
+  scheduleState(): void {
+    this.stateTimer ??= setTimeout(() => {
+      this.stateTimer = undefined;
+      this.sendState();
+    }, 100);
+  }
+
+  sendState(): void {
+    if (this.closed) return;
+    const state: HarnessState = { goal: this.goal.current(), jobs: this.jobs.list() };
+    this.channel.send({ type: "state", state });
+  }
+
+  /** Answers a request from the host on behalf of the plugin's UI. */
+  async query(call: HarnessQueryCall): Promise<unknown> {
+    switch (call.method) {
+      case "goal.action": {
+        const goal = this.goal.act(call.params);
+        this.scheduleState();
+        return { goal };
+      }
+      case "jobs.output":
+        return this.jobs.output(call.params);
+      case "jobs.kill":
+        return this.jobs.kill(call.params);
+      case "trajectory.list": {
+        const { rows, summary } = buildTrajectory(this.events());
+        return { rows, summary };
+      }
+      case "trajectory.detail":
+        return trajectoryDetail(buildTrajectory(this.events()), call.params.seq);
+    }
+  }
+
+  private events(): readonly TrajectoryEvent[] {
+    return this.agent.session.snapshotEvents() as readonly TrajectoryEvent[];
+  }
+
   // --- events -------------------------------------------------------------------------------
 
   private persistence(): ProviderPersistence {
@@ -467,6 +576,11 @@ export class HarnessSession {
     const data = event.data as Record<string, unknown> & Record<string, any>;
     switch (event.type as string) {
       case "turn/start": {
+        if (this.todoListed) {
+          // dsh's todo list lasts until the next turn starts; an empty list hides Paseo's Tasks pill.
+          this.todoListed = false;
+          this.emitItem({ type: "todo", id: `todo:clear:${event.seq}`, items: [] });
+        }
         if (replay) return;
         const id = this.turnQueue.shift() ?? randomUUID();
         this.turn = { id, dshTurn: data.turn as number, startedAt: Date.now(), usage: { input: 0, cached: 0, output: 0 } };
@@ -486,11 +600,11 @@ export class HarnessSession {
         const source = (message.source as { kind?: string } | undefined)?.kind;
         const text = contentText(message.content as Array<{ type: string; text?: string }>);
         if (source === "user") {
-          if (replay) this.emitItem({ type: "user_message", id: `user:${event.seq}`, text });
+          if (replay) this.emitItem(userItem(String(message.id), text));
           return;
         }
-        if (source === "paseo-child-settled")
-          this.emitItem({ type: "notification", id: `notice:${event.seq}`, level: "info", message: text.split("\n")[0] ?? text });
+        const notice = noticeText(source, message.source as Record<string, unknown> | undefined, text);
+        if (notice !== undefined) this.emitItem({ type: "notification", id: `notice:${event.seq}`, level: "info", message: notice });
         return;
       }
       case "assistant/message": {
@@ -527,10 +641,12 @@ export class HarnessSession {
       }
       case "todo/write": {
         const todos = (data.todos ?? []) as Array<{ content: string; status: "pending" | "in_progress" | "completed" }>;
+        this.todoListed = todos.length > 0;
         this.emitItem({
           type: "todo",
           id: `todo:${event.seq}`,
-          items: todos.map((todo) => ({ text: todo.content, completed: todo.status === "completed", status: todo.status })),
+          // dsh rejects duplicate items, so the text is a stable id for Paseo's task diff.
+          items: todos.map((todo) => ({ id: todo.content, text: todo.content, completed: todo.status === "completed", status: todo.status })),
         });
         return;
       }
@@ -658,6 +774,34 @@ export class HarnessSession {
       this.emitItem(block.kind === "text" ? { type: "assistant_message", id, text: block.text } : { type: "reasoning", id, text: block.text });
     }
     this.dirty.clear();
+  }
+}
+
+/** A user message, live or replayed, under the dsh message id, with the token Paseo's rewind sends back. */
+function userItem(messageId: string, text: string, clientMessageId?: string): ProviderTimelineItem {
+  return {
+    type: "user_message",
+    id: `user:${messageId}`,
+    messageId,
+    text,
+    ...(clientMessageId ? { clientMessageId } : {}),
+    revertToken: { messageId },
+  };
+}
+
+/** A timeline notice for a message dsh injected on its own, or undefined to keep it out of the timeline. */
+function noticeText(kind: string | undefined, source: Record<string, unknown> | undefined, text: string): string | undefined {
+  switch (kind) {
+    case "paseo-child-settled":
+      return text.split("\n")[0] ?? text;
+    case "goal": {
+      const round = typeof source?.round === "number" ? source.round : undefined;
+      return round === undefined ? "Goal round started" : `Goal round ${round} started`;
+    }
+    case "tool-jobs":
+      return typeof source?.summary === "string" ? source.summary : "A background job finished";
+    default:
+      return undefined;
   }
 }
 

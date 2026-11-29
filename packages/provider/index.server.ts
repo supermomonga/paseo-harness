@@ -1,6 +1,8 @@
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { AgentStateStore } from "./server/agent-state.js";
+import { registerAgentUi } from "./server/agent-ui.js";
 import { ChildAgents } from "./server/children.js";
 import { createModelsHandlers } from "./server/models.js";
 import { createUsageSource } from "./server/usage.js";
@@ -23,6 +25,7 @@ export default function contribute(server: PluginServerContext): () => void {
   const environment = process.env;
   const api = new PaseoApiHolder();
   const directory = new SessionDirectory();
+  const states = new AgentStateStore();
   const children = new ChildAgents(api, (parentId, notice) => {
     if (!directory.deliver(parentId, notice))
       log("warn", `Subagent ${notice.name} settled, but its parent ${parentId} has no open session.`);
@@ -52,6 +55,7 @@ export default function contribute(server: PluginServerContext): () => void {
   // Children created with `subagent` are archived together with their parent.
   server.addHook("agent.archive.after", async ({ agent }, { paseo }) => {
     api.remember(paseo);
+    states.forget(agent.id);
     await children.archiveChildrenOf(agent.id).catch((error) => log("warn", `Archiving subagents of ${agent.id} failed: ${errorMessage(error)}`));
   });
 
@@ -61,6 +65,7 @@ export default function contribute(server: PluginServerContext): () => void {
       children,
       installer,
       directory,
+      states,
       log,
       environment,
       async catalogRevision() {
@@ -71,6 +76,8 @@ export default function contribute(server: PluginServerContext): () => void {
       },
     }),
   );
+
+  registerAgentUi(server, directory, states);
 
   const setup = createRuntimeSetupHandlers(installer, environment);
   server.handle(runtimeStatusRpc, () => setup.status());

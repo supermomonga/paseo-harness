@@ -159,10 +159,115 @@ export interface ChildSettledNotice {
   error?: string;
 }
 
+/** The session's goal, as dsh reports it (dsh-goal's GoalView). */
+export interface GoalState {
+  id: string;
+  revision: number;
+  objective: string;
+  phase: "active" | "paused" | "blocked" | "complete";
+  /** Whether dsh keeps driving goal rounds on its own. It is always off after the agent reopens. */
+  activation: "armed" | "disarmed";
+  blockedReason?: { code: string; message: string };
+  roundsStarted: number;
+  maxGoalRounds: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** A dsh background job of the session (dsh-jobs' JobView). */
+export interface JobSummary {
+  id: string;
+  kind: string;
+  /** The command, for shell jobs. */
+  label: string;
+  status: "running" | "stopping" | "completed" | "killed" | "failed";
+  progress?: string;
+  /** How it ended, such as `exit code: 1`. */
+  detail?: string;
+  startedAt: number;
+  finishedAt?: number;
+  outputBytes: number;
+}
+
+/** What the harness reports about its session for the plugin's own UI. Each field replaces the last. */
+export interface HarnessState {
+  goal: GoalState | null;
+  jobs: JobSummary[];
+}
+
+export interface JobOutputChunk {
+  text: string;
+  channel?: "stdout" | "stderr" | "log";
+  /** Output was dropped before this chunk. */
+  gapBefore?: boolean;
+}
+
+/** One row of the trajectory: the session's events as dsh's web app shows them. */
+export interface TrajectoryRow {
+  /** The seq of the event that starts the row; also its key for details. */
+  seq: number;
+  kind: "system" | "user" | "context" | "message" | "tool" | "compacted";
+  turn?: number;
+  step?: number;
+  /** A one-line label, such as the tool name or the context source. */
+  label: string;
+  preview: string;
+  /** Epoch ms when the row started, and its duration when it has one. */
+  start: number;
+  durationMs?: number;
+  status?: "running" | "completed" | "failed" | "interrupted";
+  /** Model rows: tokens and time to first token. */
+  usage?: { input: number; output: number; cached: number };
+  ttftMs?: number;
+}
+
+export interface TrajectorySummary {
+  turns: number;
+  steps: number;
+  inputTokens: number;
+  outputTokens: number;
+  cachedTokens: number;
+  modelMs: number;
+  toolMs: number;
+  /** Output tokens per second over the time the model spent generating. */
+  tokensPerSecond?: number;
+}
+
+export interface TrajectoryDetail {
+  seq: number;
+  title: string;
+  /** Readable content: message text, tool arguments and result, or the system prompt. */
+  sections: Array<{ label: string; text: string }>;
+  /** The raw session events behind the row, as JSON text. */
+  raw: string;
+}
+
+/** Requests from the host to the harness, answered with `query.result`. */
+export interface HarnessQueries {
+  "goal.action": {
+    params: { action: "pause" | "resume" | "clear" | "complete" } | { action: "edit"; objective: string } | { action: "create"; objective: string };
+    result: { goal: GoalState | null };
+  };
+  "jobs.output": {
+    params: { jobId: string; from?: number };
+    result: { job: JobSummary; chunks: JobOutputChunk[]; next: number; lossy: boolean };
+  };
+  "jobs.kill": { params: { jobId: string }; result: { outcome: "requested" | "already-finished" } };
+  "trajectory.list": { params: Record<string, never>; result: { rows: TrajectoryRow[]; summary: TrajectorySummary } };
+  "trajectory.detail": { params: { seq: number }; result: TrajectoryDetail };
+}
+
+export type HarnessQueryMethod = keyof HarnessQueries;
+
+export type HarnessQueryCall = {
+  [M in HarnessQueryMethod]: { method: M; params: HarnessQueries[M]["params"] };
+}[HarnessQueryMethod];
+
 /** Messages the host writes to the harness's stdin. */
 export type HostMessage =
   | { type: "input"; input: ProviderInput; context?: HarnessSessionContext }
   | { type: "admin"; id: string; action: AdminAction }
+  | { type: "query"; id: string; query: HarnessQueryCall }
   | { type: "rpc.result"; id: string; result: HarnessRpcResult }
   | { type: "child.settled"; notice: ChildSettledNotice };
 
@@ -172,6 +277,8 @@ export type HarnessMessage =
   | { type: "event"; event: ProviderEvent }
   | { type: "rpc"; id: string; call: HarnessRpcCall }
   | { type: "admin.result"; id: string; result: HarnessRpcResult }
+  | { type: "query.result"; id: string; result: HarnessRpcResult }
+  | { type: "state"; state: Partial<HarnessState> }
   | { type: "log"; level: "debug" | "info" | "warn" | "error"; message: string };
 
 export function encodeMessage(message: HostMessage | HarnessMessage): string {

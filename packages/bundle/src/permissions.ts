@@ -38,9 +38,11 @@ function toJsonRecord(value: Args): Record<string, JsonValue> {
  * command, otherwise the reason dsh gave. dsh's generic "Run <tool>" reason adds nothing to the card.
  */
 export function permissionDescription(toolName: string, args: Args, reason: string | undefined): string | undefined {
-  if (typeof args.description === "string" && args.description.trim() !== "") return args.description.trim();
-  if (reason === undefined || reason === `Run ${toolName}`) return undefined;
-  return reason;
+  const description = typeof args.description === "string" && args.description.trim() !== "" ? args.description.trim() : undefined;
+  // dsh's own reason for asking, such as leaving the sandbox or an Auto review rejection, comes first.
+  const why = reason === undefined || reason === `Run ${toolName}` ? undefined : reason;
+  if (why !== undefined && description !== undefined) return `${why}\n${description}`;
+  return why ?? description;
 }
 
 export interface PermissionState {
@@ -88,15 +90,14 @@ export class Permissions {
         if (request.agent !== agent) return next();
         const args = (request.callId ? this.argsByCall.get(String(request.callId)) : undefined) ?? {};
         if (this.options.state.allowed.has(allowKey(request.toolName, args))) return "allowed-once";
+        const description = permissionDescription(request.toolName, args, request.displayReason?.en ?? request.reason);
         const response = await this.ask(
           {
             id: randomUUID(),
             name: request.toolName,
             kind: "tool",
             title: request.toolName,
-            ...(permissionDescription(request.toolName, args, request.displayReason?.en ?? request.reason)
-              ? { description: permissionDescription(request.toolName, args, request.displayReason?.en ?? request.reason)! }
-              : {}),
+            ...(description !== undefined ? { description } : {}),
             input: toJsonRecord(args),
             detail: toolDetail(request.toolName, args),
             actions: [

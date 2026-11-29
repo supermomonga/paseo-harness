@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startMockLlmServer, type MockLlmServer } from "@deepseek-ai/dsh-llm-mock-server";
 import type { ProviderEvent, ProviderInput } from "@getpaseo/plugin/server/provider";
-import type { HarnessSessionContext } from "@supermomonga/paseo-harness-protocol";
+import type { HarnessSessionContext, HarnessState } from "@supermomonga/paseo-harness-protocol";
 import { HarnessProcess } from "../../provider/server/harness-process.js";
 import { provisionProfile } from "../../provider/server/runtime/profile.js";
 
@@ -27,6 +27,9 @@ const CONTEXT: HarnessSessionContext = {
 
 class Session {
   readonly events: ProviderEvent[] = [];
+  readonly states: Array<Partial<HarnessState>> = [];
+  private readonly queries = new Map<string, (result: { ok: boolean; value?: any; error?: { message: string } }) => void>();
+  private queryCount = 0;
   readonly rpcs: Array<{ id: string; call: { method: string; params: unknown } }> = [];
   onRpc: (call: { method: string; params: unknown }) => unknown = () => {
     throw new Error("no rpc handler");
@@ -46,6 +49,15 @@ class Session {
         process.send({ type: "rpc.result", id: message.id, result });
         return;
       }
+      if (message.type === "state") {
+        this.states.push(message.state);
+        return;
+      }
+      if (message.type === "query.result") {
+        this.queries.get(message.id)?.(message.result as never);
+        this.queries.delete(message.id);
+        return;
+      }
       if (message.type !== "event") return;
       this.events.push(message.event);
       for (const waiter of [...this.waiters])
@@ -54,6 +66,26 @@ class Session {
           waiter.resolve(message.event);
         }
     });
+  }
+
+  /** Asks the session a plugin UI question, as the Provider Plugin's RPC handlers do. */
+  query(method: string, params: unknown): Promise<{ ok: boolean; value?: any; error?: { message: string } }> {
+    const id = `q${++this.queryCount}`;
+    return new Promise((resolve) => {
+      this.queries.set(id, resolve);
+      this.process.send({ type: "query", id, query: { method, params } as never });
+    });
+  }
+
+  /** Waits until the session reports a state that matches. */
+  async state(match: (state: Partial<HarnessState>) => boolean, timeoutMs = 30_000): Promise<Partial<HarnessState>> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const found = [...this.states].reverse().find(match);
+      if (found) return found;
+      if (Date.now() > deadline) throw new Error(`timed out waiting for a state: ${JSON.stringify(this.states).slice(-2000)}`);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
   }
 
   send(input: ProviderInput, context?: HarnessSessionContext): void {
@@ -114,12 +146,12 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       },
     );
 
-  test("answers a catalog request with the three permission modes", async () => {
+  test("answers a catalog request with the four permission modes", async () => {
     const session = new Session(spawn("catalog"));
     await session.process.ready;
     session.send({ type: "catalog", requestId: "c1" }, CONTEXT);
     const catalog = await session.next("catalog");
-    expect(catalog.catalog.modes.map((mode) => mode.id)).toEqual(["ask", "auto", "full-access"]);
+    expect(catalog.catalog.modes.map((mode) => mode.id)).toEqual(["ask", "auto", "auto-review", "full-access"]);
     expect(catalog.catalog.defaultMode).toBe("ask");
     await session.process.close();
   }, 60_000);
@@ -388,6 +420,91 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     const config = await session.next("session.config");
     expect(config.config.mode).toBe("ask");
     expect(config.config.providerOptions).toEqual({ plan_mode: true });
+    await session.process.close();
+  }, 120_000);
+
+  test("rewinds the conversation to before a user message by forking the dsh session", async () => {
+    const context: HarnessSessionContext = { ...CONTEXT, capabilities: [...CONTEXT.capabilities, "session.revert.conversation"] };
+    const session = new Session(spawn("session"));
+    await openSession(session, "full-access", context);
+    const opened = await session.next("session.opened");
+    const original = (opened.persistence?.data as { dshSessionId: string }).dshSessionId;
+    expect((await promptAndWait(session, "r1", "First question")).state).toBe("completed");
+    expect((await promptAndWait(session, "r2", "Second question")).state).toBe("completed");
+    const users = session.events.flatMap((e) => (e.type === "timeline.item" && e.item.type === "user_message" ? [e.item] : []));
+    const second = users.find((item) => item.clientMessageId === "r2");
+    expect(second?.messageId).toBeString();
+    expect(second?.revertToken).toEqual({ messageId: second?.messageId });
+
+    session.send({ type: "session.revert", requestId: "rev", sessionId: "s", token: second!.revertToken!, scope: "conversation" });
+    await session.next("request.completed", (e) => e.requestId === "rev");
+    const persisted = session.events.filter((e) => e.type === "session.persistence").at(-1) as Extract<ProviderEvent, { type: "session.persistence" }>;
+    const forked = (persisted.persistence.data as { dshSessionId: string }).dshSessionId;
+    expect(forked).not.toBe(original);
+    await session.process.close();
+
+    // Paseo reopens the agent from the new persistence and replays its history.
+    const reopened = new Session(spawn("session"));
+    await reopened.process.ready;
+    reopened.send(
+      {
+        type: "session.open",
+        requestId: "open",
+        sessionId: "s2",
+        history: "replay",
+        persistence: persisted.persistence,
+        config: { cwd: workspace, env: {}, mcpServers: {}, settings: {}, persist: true, mode: "full-access", model: "deepseek-official/deepseek-flash" },
+      },
+      context,
+    );
+    await reopened.next("session.ready");
+    const replayed = reopened.events.flatMap((e) => (e.type === "timeline.item" && e.item.type === "user_message" ? [e.item.text] : []));
+    expect(replayed).toEqual(["First question"]);
+    const firstToken = reopened.events.find((e) => e.type === "timeline.item" && e.item.type === "user_message");
+    expect((firstToken as { item: { revertToken?: unknown } }).item.revertToken).toBeDefined();
+    await reopened.process.close();
+  }, 180_000);
+
+  test("answers the plugin UI: trajectory rows and details, the goal, and jobs", async () => {
+    const session = new Session(spawn("session"));
+    await openSession(session, "full-access");
+    await session.state((state) => state.goal === null && Array.isArray(state.jobs));
+    expect((await promptAndWait(session, "t1", "List markdown files")).state).toBe("completed");
+
+    const list = await session.query("trajectory.list", {});
+    expect(list.ok).toBe(true);
+    const kinds = list.value.rows.map((row: { kind: string }) => row.kind);
+    expect(kinds).toContain("system");
+    expect(kinds).toContain("user");
+    expect(kinds).toContain("message");
+    expect(list.value.summary.turns).toBeGreaterThanOrEqual(1);
+    const model = list.value.rows.find((row: { kind: string }) => row.kind === "message");
+    const detail = await session.query("trajectory.detail", { seq: model.seq });
+    expect(detail.ok).toBe(true);
+    expect(detail.value.raw).toContain("assistant/message");
+
+    const created = await session.query("goal.action", { action: "create", objective: "Write a haiku" });
+    expect(created.ok).toBe(true);
+    expect(created.value.goal.objective).toBe("Write a haiku");
+    const paused = await session.query("goal.action", { action: "pause" });
+    expect(paused.value.goal.phase).toBe("paused");
+    await session.state((state) => state.goal?.phase === "paused");
+    const cleared = await session.query("goal.action", { action: "clear" });
+    expect(cleared.value.goal).toBeNull();
+    await session.state((state) => state.goal === null);
+
+    const missing = await session.query("jobs.output", { jobId: "nope" });
+    expect(missing.ok).toBe(false);
+    await session.process.close();
+  }, 180_000);
+
+  test("switches to Auto review, dsh's reviewed auto preset", async () => {
+    const session = new Session(spawn("session"));
+    await openSession(session, "ask");
+    session.send({ type: "session.configure", requestId: "cfg", sessionId: "s", changes: { mode: "auto-review" } });
+    await session.next("request.completed", (e) => e.requestId === "cfg");
+    const config = session.events.filter((e) => e.type === "session.config").at(-1) as Extract<ProviderEvent, { type: "session.config" }>;
+    expect(config.config.mode).toBe("auto-review");
     await session.process.close();
   }, 120_000);
 });

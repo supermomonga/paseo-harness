@@ -1,12 +1,15 @@
 import type { ProviderMode, ProviderOptionControl } from "@getpaseo/plugin/server/provider";
 
-export type ModeId = "ask" | "auto" | "full-access";
+export type ModeId = "ask" | "auto" | "auto-review" | "full-access";
 
-/** A permission mode: dsh's sandbox and approval settings, plus whether the Bundle confirms tools. */
+/** A permission mode: a dsh permission preset, plus whether the Bundle confirms tools. */
 export interface ModeDefinition {
   readonly id: ModeId;
-  readonly sandbox: "read-only" | "workspace-write" | "danger-full-access";
-  readonly approval: "ask" | "never";
+  /**
+   * The dsh permission preset, which sets the sandbox and the approval policy together. Modes
+   * switch presets through dsh's preset service, so leaving the "auto" preset is recorded too.
+   */
+  readonly preset: "workspace-write" | "danger-full-access" | "auto";
   /** Whether the Bundle asks before tools that change files, run commands, or call MCP tools. */
   readonly confirmTools: boolean;
   readonly mode: ProviderMode;
@@ -19,8 +22,7 @@ export interface ModeDefinition {
 export const MODES: readonly ModeDefinition[] = [
   {
     id: "ask",
-    sandbox: "workspace-write",
-    approval: "ask",
+    preset: "workspace-write",
     confirmTools: true,
     mode: {
       id: "ask",
@@ -31,8 +33,7 @@ export const MODES: readonly ModeDefinition[] = [
   },
   {
     id: "auto",
-    sandbox: "workspace-write",
-    approval: "ask",
+    preset: "workspace-write",
     confirmTools: false,
     mode: {
       id: "auto",
@@ -42,9 +43,21 @@ export const MODES: readonly ModeDefinition[] = [
     },
   },
   {
+    id: "auto-review",
+    // dsh's experimental Auto review: no sandbox, and an LLM review of every tool call that asks
+    // the user only about calls it rejects.
+    preset: "auto",
+    confirmTools: false,
+    mode: {
+      id: "auto-review",
+      label: "Auto review",
+      description: "No sandbox. The model reviews each tool call and asks you only about the ones it finds risky.",
+      icon: "ScanSearch",
+    },
+  },
+  {
     id: "full-access",
-    sandbox: "danger-full-access",
-    approval: "never",
+    preset: "danger-full-access",
     confirmTools: false,
     mode: {
       id: "full-access",

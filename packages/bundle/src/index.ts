@@ -4,6 +4,9 @@ import type {} from "@deepseek-ai/dsh-agent-default-model";
 import type {} from "@deepseek-ai/dsh-attachment";
 import type {} from "@deepseek-ai/dsh-commands";
 import type {} from "@deepseek-ai/dsh-credentials";
+import type {} from "@deepseek-ai/dsh-goal";
+import type {} from "@deepseek-ai/dsh-jobs";
+import type {} from "@deepseek-ai/dsh-permission-presets";
 import type {} from "@deepseek-ai/dsh-plan-mode";
 import type {} from "@deepseek-ai/dsh-skill";
 import type {} from "@deepseek-ai/dsh-subagent";
@@ -36,6 +39,9 @@ export const inject = [
   "credentials",
   "agentDefaultModel",
   "subagents",
+  "permissionPresets",
+  "goals",
+  "jobs",
 ];
 
 
@@ -99,7 +105,7 @@ export function apply(ctx: Context): void {
         await session.close(input.requestId);
         return;
       case "session.revert":
-        channel.emit({ type: "request.failed", requestId: input.requestId, error: { message: "paseo-harness does not support rewind yet" } });
+        await session.revert(input.requestId, input.token, input.scope);
         return;
       default:
         if ("requestId" in input) channel.emit({ type: "request.completed", requestId: input.requestId });
@@ -112,6 +118,20 @@ export function apply(ctx: Context): void {
       return;
     }
     if (message.type === "child.settled") void opening?.then(() => session?.childSettled(message.notice));
+    if (message.type === "query")
+      void (async () => {
+        await opening;
+        if (session === undefined) throw new Error("No session is open");
+        return session.query(message.query);
+      })().then(
+        (value) => channel.send({ type: "query.result", id: message.id, result: { ok: true, value } }),
+        (error) =>
+          channel.send({
+            type: "query.result",
+            id: message.id,
+            result: { ok: false, error: { message: errorMessage(error), ...(typeof error?.code === "string" ? { code: error.code } : {}) } },
+          }),
+      );
     if (message.type === "admin")
       void runAdmin(ctx, message.action).then(
         (value) => channel.send({ type: "admin.result", id: message.id, result: { ok: true, value } }),

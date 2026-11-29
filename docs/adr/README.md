@@ -11,3 +11,6 @@
 * [11. Install dsh with npm's global layout and pin only the dsh tarball](0011-install-dsh-with-npm-s-global-layout-and-pin-only-the-dsh-tarball.md)
 * [12. Embed the Bundle in the Provider Plugin and write the Harness Profile without pnpm](0012-embed-the-bundle-in-the-provider-plugin-and-write-the-harness-profile-without-pnpm.md)
 * [13. Make plan mode a toggle independent of the permission modes](0013-make-plan-mode-a-toggle-independent-of-the-permission-modes.md)
+* [14. Rewind the conversation by forking the dsh session](0014-rewind-the-conversation-by-forking-the-dsh-session.md)
+* [15. Serve the plugin's goal, jobs, and trajectory views from the Bundle over the harness channel](0015-serve-the-plugin-s-goal-jobs-and-trajectory-views-from-the-bundle-over-the-harness-channel.md)
+* [16. Map Paseo modes to dsh permission presets and offer Auto review](0016-map-paseo-modes-to-dsh-permission-presets-and-offer-auto-review.md)

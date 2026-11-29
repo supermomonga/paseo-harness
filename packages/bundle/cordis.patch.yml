@@ -26,6 +26,9 @@
     provider: paseo
     maxConcurrentAgents: 8
 - insert:
+    # dsh's experimental per-tool LLM review behind the "Auto review" mode.
+    - id: auto-review
+      name: '@deepseek-ai/dsh-experimental-auto-review'
     - id: tool-ask-user
       name: '@deepseek-ai/dsh-tool-ask-user'
     - id: paseo-harness-startup

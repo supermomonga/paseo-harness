@@ -19,6 +19,7 @@ The design is recorded in [`docs/adr`](docs/adr) and the vocabulary in [`CONTEXT
 - Paseo's MCP servers (including tools from other Paseo plugins, such as mail or canvas) are connected to every session (ADR 3).
 - dsh's `subagent`, `send_message`, `interrupt_agent`, `list_agents`, and `wait_agent` keep their names and parameters, but each subagent is a **Paseo child agent** on the `paseo-harness` Provider, visible in Paseo. `subagent` also takes a `mode`. Children are archived with their parent (ADR 4, ADR 6, ADR 9). Children on other Providers are created with Paseo's own agent tools.
 - dsh's `workflow` tool runs its children as Paseo child agents too, through the Bundle's `paseo` subagent provider, including children with an output schema.
+- dsh's goal, background jobs, and trajectory appear in the plugin's own composer pills and panels, and "Rewind to this message" forks the dsh session (ADR 14, ADR 15).
 - The profile refuses to start outside Paseo.
 
 ## Setup
@@ -35,15 +36,28 @@ Data lives under `$XDG_DATA_HOME/paseo-harness` (default `~/.local/share/paseo-h
 
 ### Modes and plan mode
 
-| Mode | dsh sandbox | Asks before |
+Each mode selects one of dsh's permission presets (ADR 16).
+
+| Mode | dsh permission preset | Asks before |
 | --- | --- | --- |
 | Ask (default) | workspace-write | editing files, running commands, MCP tools, and leaving the sandbox |
 | Auto | workspace-write | leaving the sandbox only |
+| Auto review | auto (experimental) | calls that the model's review rejects; there is no sandbox |
 | Full access | danger-full-access | nothing (unattended) |
+
+**Auto review** is dsh's experimental `@deepseek-ai/dsh-experimental-auto-review`: before each tool call, the agent's current model reviews it. Allowed calls run with full access; a rejected call comes to you as an approval that shows the review's reason. It can allow unsafe calls or block useful ones, and each review spends tokens.
 
 In the Ask mode, approvals offer **Allow once**, **Allow for this session** (remembered per exact command for shells, per tool otherwise, and kept across restarts), and **Deny**.
 
 **Plan** is a separate toggle in the composer, as plan mode is in dsh (ADR 13). With it on, the agent explores and writes a plan, then asks you to approve it; approving turns the toggle off and the agent carries out the plan in the same mode. Plan mode does not change the sandbox or approvals: in Ask mode the agent still asks before running commands while it plans.
+
+### Goals, background jobs, and the trajectory
+
+- **Goal**: `/goal <objective>` (dsh's command) sets a goal that dsh pursues over several rounds. A **Goal** pill above the composer shows its state and rounds; its popover pauses, resumes, edits, completes, or clears the goal.
+- **Background jobs**: while the agent runs background jobs, a **jobs** pill appears. It opens the **Background jobs** panel, which lists the session's jobs, follows their output, and stops a running job. `/jobs` or the Command Center opens the panel at any time.
+- **Trajectory**: `/trajectory` or the Command Center opens dsh's trajectory view: every system prompt, user message, injected context, model request, and tool call, grouped by turn, with durations, time to first token, tokens, and cache use. Selecting a row shows its reasoning, response, arguments, and result, or the raw events.
+- **Tasks**: dsh's `todo_write` list appears in Paseo's built-in Tasks pill. As in dsh, the list clears when the next turn starts.
+- **Rewind**: "Rewind to this message" on a user message rewinds the conversation to before it and puts the message back in the composer. The Bundle forks the dsh session at that point; the earlier session stays in the Harness Home. Files are not restored.
 
 ### Models and Routes
 
@@ -59,7 +73,8 @@ Set these in the daemon's environment and restart the daemon:
 ## Limitations in v1
 
 - dsh's agent-team tools and `subagent_fork` are disabled, because they need dsh's in-process subagents, which Paseo cannot track.
-- Rewind is not supported yet.
+- Rewind restores the conversation only, not files. A message sent as a dsh command (such as `/goal`) cannot be rewound and does not reappear when Paseo replays the history.
+- Goal actions, job output, and the trajectory need the agent's session to be running; send the agent a message to start it.
 - Cost is not shown: dsh does not compute it. Token counts, cache rate, and context usage are.
 - The DeepSeek balance on Paseo's usage screen is shown for the DeepSeek API key in the Harness Home.
 - dsh's own defaults from `@deepseek-ai/dsh-base` apply, including its telemetry and session-log settings.

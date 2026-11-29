@@ -4,7 +4,7 @@ Runs DeepSeek Harness (dsh) as a Paseo-dedicated coding agent: the `paseo-harnes
 
 ## How it works
 
-For every session, the plugin starts dsh with the paseo-harness profile, using a Node.js and a dsh release that the plugin installs and manages itself, and its own dsh home directory. The profile's Bundle speaks Paseo's provider protocol directly over stdio, so Paseo shows streamed text and reasoning, typed tool cards, todos, plan review, questions, approvals, usage, and turn metrics. dsh's subagent tools and its workflow tool keep their names but create Paseo child agents, which appear in Paseo and are archived with their parent. Paseo's MCP servers, including tools from other plugins, are available in every session.
+For every session, the plugin starts dsh with the paseo-harness profile, using a Node.js and a dsh release that the plugin installs and manages itself, and its own dsh home directory. The profile's Bundle speaks Paseo's provider protocol directly over stdio, so Paseo shows streamed text and reasoning, typed tool cards, tasks, plan review, questions, approvals, usage, and turn metrics. The plugin adds a Goal pill, a background jobs pill and panel, and dsh's trajectory view (`/trajectory`), and supports rewinding the conversation. dsh's subagent tools and its workflow tool keep their names but create Paseo child agents, which appear in Paseo and are archived with their parent. Paseo's MCP servers, including tools from other plugins, are available in every session.
 
 ## Setup
 
@@ -15,7 +15,8 @@ For every session, the plugin starts dsh with the paseo-harness profile, using a
 
 ## Capabilities and data
 
-- Modes: Ask, Auto, and Full access, mapped to dsh's sandbox and approval settings. Approvals can be allowed once or for the session. Plan is a separate composer toggle that turns on dsh's plan mode under any of them.
+- Modes: Ask, Auto, Auto review (dsh's experimental per-call model review, without a sandbox), and Full access, mapped to dsh's permission presets. Approvals can be allowed once or for the session. Plan is a separate composer toggle that turns on dsh's plan mode under any of them.
 - Data is stored under the daemon user's data directory (`paseo-harness`): the runtime, and a dsh home with the profile, credentials, and sessions. The user's own `~/.dsh` is not used.
 - Prompts and tool results go to the LLM provider of the selected Route. The usage source asks DeepSeek's `/user/balance` with the stored key. dsh's default telemetry and session-log settings apply.
-- Not supported yet: rewind, dsh agent teams, forked subagents, and cost display.
+- Rewinding restores the conversation, not files. Each rewind keeps the previous dsh session in the plugin's data directory.
+- Not supported yet: dsh agent teams, forked subagents, and cost display.

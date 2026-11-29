@@ -3,6 +3,9 @@ number: 13
 title: Make plan mode a toggle independent of the permission modes
 status: accepted
 date: 2026-11-29
+links:
+- target: 16
+  kind: amendedby
 ---
 
 # Make plan mode a toggle independent of the permission modes

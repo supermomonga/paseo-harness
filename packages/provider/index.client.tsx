@@ -1,11 +1,46 @@
-import type { PluginClientContext } from "@getpaseo/plugin/client";
+import type { PluginAgentCommandContext, PluginClientContext } from "@getpaseo/plugin/client";
+import { followAgentStates } from "./client/agent-pills";
+import { GoalPopover } from "./client/goal";
+import { JobsPanel } from "./client/jobs";
 import { ModelsTab } from "./client/models";
 import { RuntimeTab } from "./client/runtime";
+import { TrajectoryPanel } from "./client/trajectory";
+
+const PROVIDER = "paseo-harness";
+
+/** Opens one of this plugin's agent panels, for paseo-harness agents only. */
+function opener(panel: "jobs" | "trajectory") {
+  return ({ agent, openPanel }: PluginAgentCommandContext) => {
+    if (agent.provider !== PROVIDER) throw new Error("This works in paseo-harness agents only.");
+    openPanel(panel, { location: "explorer" });
+  };
+}
 
 export default function contribute(client: PluginClientContext): () => void {
   const removers = [
     client.addSettingsScreen({ id: "runtime", title: "Runtime", icon: "HardDriveDownload", Component: RuntimeTab }),
     client.addSettingsScreen({ id: "models", title: "Models", icon: "KeyRound", Component: ModelsTab }),
+    client.addAgentPanel({ id: "trajectory", title: "Trajectory", icon: "ChartGantt", locations: ["explorer", "workspace"], Component: TrajectoryPanel }),
+    client.addAgentPanel({ id: "jobs", title: "Background jobs", icon: "SquareTerminal", locations: ["explorer", "workspace"], Component: JobsPanel }),
+    client.addCommandCenterItem({
+      id: "open-trajectory",
+      title: "Show the paseo-harness trajectory",
+      icon: "ChartGantt",
+      keywords: ["trajectory", "timing", "tokens", "stats", "dsh"],
+      context: "agent",
+      onSelect: opener("trajectory"),
+    }),
+    client.addCommandCenterItem({
+      id: "open-jobs",
+      title: "Show paseo-harness background jobs",
+      icon: "SquareTerminal",
+      keywords: ["jobs", "background", "processes", "dsh"],
+      context: "agent",
+      onSelect: opener("jobs"),
+    }),
+    client.addSlashCommand({ name: "trajectory", description: "Show the paseo-harness trajectory", argumentHint: "", context: "agent", onSubmit: opener("trajectory") }),
+    client.addSlashCommand({ name: "jobs", description: "Show paseo-harness background jobs", argumentHint: "", context: "agent", onSubmit: opener("jobs") }),
+    followAgentStates(client, GoalPopover),
   ];
   return () => {
     for (const remove of removers) remove();

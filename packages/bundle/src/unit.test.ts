@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { parseRouteId, reasoningEffortOf, routeId } from "./catalog.js";
 import { promptText } from "./content.js";
+import { rewindBoundary } from "./rewind.js";
 import { modeById, MODES, PLAN_CONTROL, PLAN_OPTION, READ_ONLY_TOOLS } from "./modes.js";
 import { allowKey, permissionDescription } from "./permissions.js";
 import { ChildDirectory, childName, settledNoticeText } from "./subagent-tools.js";
@@ -21,7 +22,7 @@ describe("routes", () => {
 
 describe("modes", () => {
   test("three permission modes, with plan mode as a separate toggle", () => {
-    expect(MODES.map((mode) => mode.id)).toEqual(["ask", "auto", "full-access"]);
+    expect(MODES.map((mode) => mode.id)).toEqual(["ask", "auto", "auto-review", "full-access"]);
     expect(MODES.filter((mode) => mode.mode.isUnattended).map((mode) => mode.id)).toEqual(["full-access"]);
     expect(modeById("plan")).toBeUndefined();
     expect(PLAN_CONTROL).toMatchObject({ type: "toggle", key: PLAN_OPTION, defaultValue: false });
@@ -59,6 +60,9 @@ describe("permissions", () => {
     expect(permissionDescription("bash", { command: "ls", description: "List files" }, "Run bash")).toBe("List files");
     expect(permissionDescription("edit", { file_path: "a" }, "Run edit")).toBeUndefined();
     expect(permissionDescription("bash", { command: "rm -rf x" }, "Needs to write outside the workspace")).toBe("Needs to write outside the workspace");
+    expect(permissionDescription("bash", { command: "rm x", description: "Delete x" }, "Auto review denied this call: not authorized")).toBe(
+      "Auto review denied this call: not authorized\nDelete x",
+    );
   });
   test("shell approvals are remembered per exact command, other tools per name", () => {
     expect(allowKey("bash", { command: "npm test" })).toBe("bash\u0000npm test");
@@ -105,5 +109,37 @@ describe("prompt text", () => {
         { type: "github_pr", mimeType: "application/github-pr", number: 1, title: "Fix", url: "u" },
       ]),
     ).toBe("hi\n[image]\n[github pr: Fix]");
+  });
+});
+
+describe("rewindBoundary", () => {
+  const user = (seq: number, id: string, kind = "user") => ({ type: "user/message", seq, data: { id, source: { kind } } });
+  const event = (seq: number, type: string) => ({ type, seq, data: {} });
+  const events = [
+    event(0, "request/header"),
+    event(1, "turn/start"),
+    user(2, "first"),
+    user(3, "queued"),
+    event(4, "assistant/message"),
+    user(5, "steered"),
+    event(6, "assistant/message"),
+    event(7, "turn/end"),
+    event(8, "turn/start"),
+    user(9, "context", "time-context"),
+    user(10, "second"),
+  ];
+
+  test("drops the whole turn a message started", () => {
+    expect(rewindBoundary(events, "first")).toBe(0);
+    expect(rewindBoundary(events, "second")).toBe(7);
+  });
+
+  test("keeps what came before a steered or queued message", () => {
+    expect(rewindBoundary(events, "steered")).toBe(4);
+    expect(rewindBoundary(events, "queued")).toBe(2);
+  });
+
+  test("rejects a message the session does not have", () => {
+    expect(() => rewindBoundary(events, "missing")).toThrow();
   });
 });
