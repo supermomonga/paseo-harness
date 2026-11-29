@@ -3,8 +3,8 @@ import { HarnessError } from "./errors.js";
 
 /**
  * Paseo hands its API to hook and RPC handlers, not to provider connections (ADR 7). The plugin
- * keeps the object it receives in its `agent.open.before` hook, which runs before every session
- * of this Provider opens.
+ * keeps the object it receives in notification hooks such as `agent.turn.before`, which never make
+ * Paseo reopen agents, unlike `agent.open.before`.
  */
 export class PaseoApiHolder {
   private api: PaseoApi | undefined;
@@ -28,7 +28,19 @@ export class PaseoApiHolder {
     this.agentLabels.set(agentId, labels);
   }
 
-  labels(agentId: string): Readonly<Record<string, string>> | undefined {
-    return this.agentLabels.get(agentId);
+  /** An agent's labels: remembered ones, or Paseo's answer within `timeoutMs`. */
+  async labels(agentId: string, timeoutMs = 3_000): Promise<Readonly<Record<string, string>> | undefined> {
+    const known = this.agentLabels.get(agentId);
+    if (known !== undefined || this.api === undefined) return known;
+    const refreshed = await Promise.race([
+      this.api.agents
+        .ref(agentId)
+        .refresh()
+        .catch(() => null),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+    ]);
+    const labels = refreshed?.agent.labels;
+    if (labels) this.agentLabels.set(agentId, labels);
+    return labels;
   }
 }

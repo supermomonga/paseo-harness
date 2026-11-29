@@ -294,4 +294,38 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       await delegate.close();
     }
   }, 180_000);
+
+  test("ends a turn with structured output when Paseo sends an output schema", async () => {
+    const structured = await startMockLlmServer({
+      apiKey: "mock-key",
+      sequence: ["tool_call_success", "success"],
+      repeatLast: true,
+      toolName: "structured_output",
+      toolArguments: JSON.stringify({ value: { verdict: "ship", score: 3 } }),
+    });
+    try {
+      const session = new Session(spawn("session", structured.baseURL));
+      await openSession(session, "full-access", { ...CONTEXT, capabilities: [...CONTEXT.capabilities, "prompt.output_schema"] });
+      session.send({
+        type: "session.prompt",
+        sessionId: "s",
+        prompt: {
+          clientMessageId: "o1",
+          delivery: "auto",
+          input: { type: "message", content: [{ type: "text", text: "Judge it" }] },
+          outputSchema: { type: "object", properties: { verdict: { type: "string" }, score: { type: "number" } }, required: ["verdict"] },
+        },
+      });
+      const result = await session.next("session.prompt_result", (e) => e.clientMessageId === "o1");
+      const turnId = (result.result as { turnId: string }).turnId;
+      const done = await session.next("session.turn", (e) => e.turnId === turnId && e.state !== "started", 60_000);
+      expect(done.state).toBe("completed");
+      const answer = session.events.flatMap((e) => (e.type === "timeline.item" && e.item.id === `structured:${turnId}` ? [e.item] : []))[0];
+      expect(answer?.type).toBe("assistant_message");
+      expect(JSON.parse((answer as { text: string }).text)).toEqual({ verdict: "ship", score: 3 });
+      await session.process.close();
+    } finally {
+      await structured.close();
+    }
+  }, 120_000);
 });

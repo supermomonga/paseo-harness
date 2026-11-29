@@ -94,6 +94,7 @@ export class ChildAgents {
       interrupted: false,
     };
     this.children.set(handle.id, child);
+    this.api.rememberLabels(handle.id, { [CHILD_LABELS.parent]: parentId, [CHILD_LABELS.depth]: String(depth), [CHILD_LABELS.name]: params.name });
     this.watch(child);
     return summary(handle.id, child);
   }
@@ -150,7 +151,7 @@ export class ChildAgents {
   /** A `subagent` child sends a message to the agent that created it. */
   async sendToParent(child: ChildParent, message: string): Promise<{ delivered: true }> {
     const childId = requireAgent(child.context);
-    const parentId = this.api.labels(childId)?.[CHILD_LABELS.parent];
+    const parentId = (await this.api.labels(childId))?.[CHILD_LABELS.parent];
     if (parentId === undefined)
       throw new HarnessError("SUBAGENT_NO_PARENT", "This agent was not created by a paseo-harness subagent tool, so it has no parent to message.");
     await this.api

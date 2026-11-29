@@ -116,8 +116,8 @@ export async function connectHarness(
   const limits = dependencies.limits ?? DEFAULT_CHILD_LIMITS;
   const baseEnv = (): Record<string, string | undefined> => ({ ...process.env, ...(request.launch?.env ?? {}) });
 
-  const contextFor = (agentId: string | undefined): HarnessSessionContext => {
-    const labels = agentId === undefined ? undefined : dependencies.api.labels(agentId);
+  const contextFor = async (agentId: string | undefined): Promise<HarnessSessionContext> => {
+    const labels = agentId === undefined ? undefined : await dependencies.api.labels(agentId);
     const depth = Number(labels?.[CHILD_LABELS.depth] ?? "0");
     const childName = labels?.[CHILD_LABELS.name];
     return {
@@ -169,7 +169,7 @@ export async function connectHarness(
 
   const openSession = async (input: Extract<ProviderInput, { type: "session.open" }>) => {
     const agentId = input.config.env.PASEO_AGENT_ID || undefined;
-    const context = contextFor(agentId);
+    const context = await contextFor(agentId);
     let launch: HarnessLaunch;
     try {
       launch = await dependencies.resolveLaunch();
@@ -260,7 +260,7 @@ export async function connectHarness(
     });
     try {
       await harness.ready;
-      harness.send({ type: "input", input, context: contextFor(undefined) });
+      harness.send({ type: "input", input, context: await contextFor(undefined) });
       await done;
     } catch (error) {
       if (catalogs.has(input.requestId)) fail(input.requestId, error);

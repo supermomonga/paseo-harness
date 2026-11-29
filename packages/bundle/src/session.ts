@@ -121,24 +121,25 @@ export class HarnessSession {
     const persisted = readPersisted(this.input.persistence);
     for (const key of persisted?.allowed ?? []) this.permissionState.allowed.add(key);
     this.routes = await listRoutes(this.ctx, { resolve: false });
-    const route = parseRouteId(config.model);
-    const agentOptions = route
-      ? { provider: route.provider, model: route.model, ...(reasoningEffortOf(config.thinkingOption) ? { reasoningEffort: reasoningEffortOf(config.thinkingOption)! } : {}) }
-      : undefined;
+    // dsh does not fall back to its default Route when an agent is created without one.
+    const fallback = this.ctx.agentDefaultModel.currentSelection();
+    const route = parseRouteId(config.model) ?? { provider: fallback.provider, model: fallback.model };
+    const effort = config.model ? reasoningEffortOf(config.thinkingOption) : (reasoningEffortOf(config.thinkingOption) ?? fallback.reasoningEffort);
+    const agentOptions = { provider: route.provider, model: route.model, ...(effort ? { reasoningEffort: effort } : {}) };
     const setup = (agentCtx: Context, agent: Agent) => this.setup(agentCtx, agent);
     if (persisted) {
       if (this.ctx.sessions.get(persisted.dshSessionId as SessionId) !== undefined)
         throw new Error("This dsh session is already open in another process.");
       this.handle = await this.ctx.agents.resume({
         resumeSessionId: persisted.dshSessionId as SessionId,
-        ...(agentOptions ? { agentOptions } : {}),
+        ...(config.model ? { agentOptions } : {}),
         setup,
       });
     } else {
       this.handle = await this.ctx.agents.create({
         sessionId: randomUUID() as SessionId,
         meta: { cwd: await realpath(config.cwd).catch(() => config.cwd) },
-        ...(agentOptions ? { agentOptions } : {}),
+        agentOptions,
         setup,
       });
     }

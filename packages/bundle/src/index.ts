@@ -1,5 +1,6 @@
 import type { Context } from "@deepseek-ai/cordis";
 import type {} from "@deepseek-ai/dsh-agent";
+import type {} from "@deepseek-ai/dsh-agent-default-model";
 import type {} from "@deepseek-ai/dsh-attachment";
 import type {} from "@deepseek-ai/dsh-commands";
 import type {} from "@deepseek-ai/dsh-credentials";
@@ -31,10 +32,9 @@ export const inject = [
   "attachments",
   "tokenMeter",
   "credentials",
+  "agentDefaultModel",
 ];
 
-/** dsh's documented default Route, preferred as the catalog default when it is configured. */
-const DSH_DEFAULT_ROUTE = { provider: "deepseek-official", model: "deepseek-flash" };
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -48,7 +48,7 @@ export function apply(ctx: Context): void {
     switch (input.type) {
       case "catalog":
         try {
-          channel.emit({ type: "catalog", requestId: input.requestId, catalog: await buildCatalog(ctx, DSH_DEFAULT_ROUTE) });
+          channel.emit({ type: "catalog", requestId: input.requestId, catalog: await buildCatalog(ctx, ctx.agentDefaultModel.currentSelection()) });
         } catch (error) {
           channel.emit({ type: "request.failed", requestId: input.requestId, error: { message: errorMessage(error) } });
         }

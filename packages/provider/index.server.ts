@@ -1,7 +1,6 @@
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { PROVIDER_ID } from "@supermomonga/paseo-harness-protocol";
 import { ChildAgents } from "./server/children.js";
 import { createModelsHandlers } from "./server/models.js";
 import { createUsageSource } from "./server/usage.js";
@@ -42,12 +41,13 @@ export default function contribute(server: PluginServerContext): () => void {
     },
   });
 
-  // Paseo hands its API to hooks, not to provider connections (ADR 7). This hook also records each
-  // agent's labels, which carry the subagent depth and name of children created with `subagent`.
-  server.addHook("agent.open.before", async ({ request }, { paseo }) => {
+  // Paseo hands its API to hooks, not to provider connections (ADR 7). Notification hooks are used
+  // because an `agent.open.before` hook makes Paseo reopen every open agent when the plugin loads.
+  server.addHook("agent.create.after", async (_payload, { paseo }) => {
     api.remember(paseo);
-    if (request.provider === PROVIDER_ID) api.rememberLabels(request.agentId, request.labels);
-    return undefined;
+  });
+  server.addHook("agent.turn.before", async (_payload, { paseo }) => {
+    api.remember(paseo);
   });
   // Children created with `subagent` are archived together with their parent.
   server.addHook("agent.archive.after", async ({ agent }, { paseo }) => {

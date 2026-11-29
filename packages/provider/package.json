@@ -23,6 +23,7 @@
     "index.client.tsx",
     "index.server.ts",
     "icon.svg",
+    "icon.png",
     "client/",
     "server/",
     "shared/",
