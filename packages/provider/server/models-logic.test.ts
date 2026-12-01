@@ -312,3 +312,14 @@ describe("subscription usage", () => {
     ).toBe("5h 12%");
   });
 });
+
+describe("the goal round limit", () => {
+  test("reads an empty field as dsh's default and anything else as a whole number of 1 or more", async () => {
+    const { parseRoundLimit } = await import("../shared/agent-settings.js");
+    expect(parseRoundLimit("")).toEqual({ ok: true, value: null });
+    expect(parseRoundLimit("  ")).toEqual({ ok: true, value: null });
+    expect(parseRoundLimit("20")).toEqual({ ok: true, value: 20 });
+    expect(parseRoundLimit(" 1000 ")).toEqual({ ok: true, value: 1000 });
+    for (const bad of ["0", "-3", "2.5", "1e3", "abc", "99999999999999999999"]) expect(parseRoundLimit(bad)).toEqual({ ok: false });
+  });
+});

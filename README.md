@@ -53,7 +53,7 @@ In the Ask mode, approvals offer **Allow once**, **Allow for this session** (rem
 
 ### Goals, background jobs, and the trajectory
 
-- **Goal**: `/goal <objective>` (dsh's command) sets a goal that dsh pursues over several rounds. A **Goal** pill above the composer shows its state and rounds; its popover pauses, resumes, edits, completes, or clears the goal.
+- **Goal**: `/goal <objective>` (dsh's command) sets a goal that dsh pursues over several rounds. A **Goal** pill above the composer shows its state and rounds; its popover pauses, resumes, edits, completes, or clears the goal. A goal stops after 256 rounds unless you change the limit on the plugin's **Agents** settings tab; agents started after a change use it (ADR 21).
 - **Background jobs**: while the agent runs background jobs, a **jobs** pill appears. It opens the **Background jobs** panel, which lists the session's jobs, follows their output, and stops a running job. `/jobs` or the Command Center opens the panel at any time.
 - **Trajectory**: `/trajectory` or the Command Center opens dsh's trajectory view: every system prompt, user message, injected context, model request, and tool call, grouped by turn, with durations, time to first token, tokens, and cache use. Selecting a row shows its reasoning, response, arguments, and result, or the raw events.
 - **Tasks**: dsh's `todo_write` list appears in Paseo's built-in Tasks pill. As in dsh, the list clears when the next turn starts.

@@ -1,6 +1,7 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { PROVIDER_ID } from "@supermomonga/paseo-harness-protocol";
 import { AgentStateStore } from "./server/agent-state.js";
+import { runAdminAction } from "./server/admin.js";
 import { catalogRevision } from "./server/catalog-revision.js";
 import { registerAgentUi } from "./server/agent-ui.js";
 import { ChildAgents } from "./server/children.js";
@@ -16,6 +17,7 @@ import { createRuntimeSetupHandlers } from "./server/runtime-setup.js";
 import { ManagedRuntimeInstaller } from "./server/runtime/installer.js";
 import { harnessHome, OVERRIDE_ENV } from "./server/runtime/layout.js";
 import { provisionProfile } from "./server/runtime/profile.js";
+import { goalSettingsApplyRpc, goalSettingsRpc } from "./shared/agent-settings.js";
 import { commandCodeModelsRpc, modelsApplyRpc, modelsDiscoverRpc, modelsViewRpc } from "./shared/models.js";
 import { runtimeInstallRpc, runtimeRemoveRpc, runtimeStatusRpc } from "./shared/runtime.js";
 
@@ -94,6 +96,8 @@ export default function contribute(server: PluginServerContext): () => void {
   });
   server.handle(modelsDiscoverRpc, (input) => models.discover(input));
   server.handle(commandCodeModelsRpc, (input) => models.commandCode(input));
+  server.handle(goalSettingsRpc, () => runAdminAction({ kind: "goals.settings" }, environment));
+  server.handle(goalSettingsApplyRpc, (input) => runAdminAction({ kind: "goals.apply", maxRounds: input.maxRounds, version: input.version }, environment));
   server.registerUsageSource(createUsageSource(environment));
 
   return () => {

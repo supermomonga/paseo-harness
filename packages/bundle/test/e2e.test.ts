@@ -3,14 +3,14 @@
 // set PASEO_HARNESS_NODE and PASEO_HARNESS_DSH, or install them with mise (see mise.toml).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startMockLlmServer, type MockLlmServer } from "@deepseek-ai/dsh-llm-mock-server";
 import type { ProviderEvent, ProviderInput } from "@getpaseo/plugin/server/provider";
 import type { HarnessSessionContext, HarnessState } from "@supermomonga/paseo-harness-protocol";
 import { HarnessProcess } from "../../provider/server/harness-process.js";
-import { provisionProfile } from "../../provider/server/runtime/profile.js";
+import { profileDirectory, provisionProfile } from "../../provider/server/runtime/profile.js";
 
 const MISE = join(process.env.HOME ?? "", ".local", "share", "mise", "installs");
 const node = process.env.PASEO_HARNESS_NODE ?? join(MISE, "node", "24.14.0", "bin", "node");
@@ -279,6 +279,24 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     });
     expect(removed.value.failure).toBeUndefined();
     expect(removed.value.snapshot.rows.some((candidate: { provider: string }) => candidate.provider === "example-gw")).toBe(false);
+  }, 120_000);
+
+  test("sets the round limit of new goals in the profile, and returns it to dsh's default", async () => {
+    const patch = join(profileDirectory(home), "cordis.patch.yml");
+    const before = await admin({ kind: "goals.settings" });
+    expect(before.value).toMatchObject({ available: true, value: 256, base: 256 });
+    expect(before.value.custom).toBeUndefined();
+    const set = await admin({ kind: "goals.apply", maxRounds: 1000, version: before.value.version });
+    expect(set.value).toMatchObject({ value: 1000, base: 256, custom: 1000 });
+    expect(await readFile(patch, "utf8")).toContain("defaultMaxGoalRounds: 1000");
+    const stale = await admin({ kind: "goals.apply", maxRounds: 5, version: before.value.version });
+    expect(stale.ok).toBe(false);
+    const invalid = await admin({ kind: "goals.apply", maxRounds: 0, version: set.value.version });
+    expect(invalid.ok).toBe(false);
+    const reset = await admin({ kind: "goals.apply", maxRounds: null, version: set.value.version });
+    expect(reset.value).toMatchObject({ value: 256 });
+    expect(reset.value.custom).toBeUndefined();
+    expect(await readFile(patch, "utf8")).not.toContain("defaultMaxGoalRounds");
   }, 120_000);
 
   const openSession = async (session: Session, mode: string, context: HarnessSessionContext = CONTEXT) => {

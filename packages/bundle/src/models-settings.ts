@@ -146,7 +146,7 @@ function hasPath(value: unknown, path: readonly string[]): boolean {
 }
 
 /** A fingerprint of a namespace's stored user section, for refusing writes from a stale screen. */
-function versionOf(descriptor: SettingsDescriptor | undefined): string {
+export function versionOf(descriptor: SettingsDescriptor | undefined): string {
   return createHash("sha256")
     .update(JSON.stringify(descriptor?.user ?? null))
     .digest("hex")

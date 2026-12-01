@@ -8,6 +8,8 @@ links:
   kind: amends
 - target: 18
   kind: amendedby
+- target: 21
+  kind: amendedby
 ---
 
 # Edit model providers through dsh's settings service from the Models tab

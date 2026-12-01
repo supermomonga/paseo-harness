@@ -40,7 +40,9 @@ export type AdminAction =
   | { kind: "models.apply"; steps: ModelsStep[]; versions: Record<string, string> }
   | { kind: "models.discover"; settingsNs: string; request: ModelDiscoveryRequest }
   | { kind: "quota.fetch"; provider: string }
-  | { kind: "commandcode.models"; apiKey?: string };
+  | { kind: "commandcode.models"; apiKey?: string }
+  | { kind: "goals.settings" }
+  | { kind: "goals.apply"; maxRounds: number | null; version: string };
 
 /** A JSON value, as dsh's settings carry them. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -222,7 +224,23 @@ export interface CommandCodeModels {
   models: CommandCodeModelState[];
 }
 
+/** dsh's default round limit for new goals, from the `goal` plugin's settings. */
+export interface GoalSettingsState {
+  /** Whether dsh describes the goal plugin's settings. */
+  available: boolean;
+  /** The limit new goals get. */
+  value: number;
+  /** The limit without the user's setting. */
+  base: number;
+  /** The user's setting, when there is one. */
+  custom?: number;
+  /** A fingerprint of the stored settings, for refusing writes from a stale screen. */
+  version: string;
+}
+
 export interface AdminResults {
+  "goals.settings": GoalSettingsState;
+  "goals.apply": GoalSettingsState;
   "quota.fetch": QuotaReading;
   "commandcode.models": CommandCodeModels;
   "models.snapshot": ModelsSnapshot;
