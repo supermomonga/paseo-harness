@@ -175,7 +175,7 @@ export function registerSubagentTools(agentCtx: Context, options: SubagentToolsO
               ...(args.cwd ? { cwd: args.cwd } : {}),
               ...(args.provider && args.model ? { model: routeId({ provider: args.provider, model: args.model }) } : {}),
               ...(args.reasoning_effort ? { thinkingOption: args.reasoning_effort } : {}),
-              ...(args.mode ? { mode: args.mode } : {}),
+              ...(args.mode ? { mode: modeById(args.mode)!.id } : {}),
             }).finally(() => children.release(name));
             children.remember(child);
             return { kind: "activation", name: child.name };

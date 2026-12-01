@@ -1,6 +1,6 @@
 import type { ProviderMode, ProviderOptionControl } from "@getpaseo/plugin/server/provider";
 
-export type ModeId = "ask" | "auto" | "auto-review" | "full-access";
+export type ModeId = "read-only" | "workspace-write" | "ask" | "full-access" | "auto-review";
 
 /** A permission mode: a dsh permission preset, plus whether the Bundle confirms tools. */
 export interface ModeDefinition {
@@ -9,17 +9,49 @@ export interface ModeDefinition {
    * The dsh permission preset, which sets the sandbox and the approval policy together. Modes
    * switch presets through dsh's preset service, so leaving the "auto" preset is recorded too.
    */
-  readonly preset: "workspace-write" | "danger-full-access" | "auto";
+  readonly preset: "read-only" | "workspace-write" | "danger-full-access" | "auto";
   /** Whether the Bundle asks before tools that change files, run commands, or call MCP tools. */
   readonly confirmTools: boolean;
   readonly mode: ProviderMode;
 }
 
 /**
- * The paseo-harness permission modes (ADR 13). Plan mode is not one of them: as in dsh, it is an
- * independent toggle that neither reads nor changes the sandbox or the approval policy.
+ * The paseo-harness permission modes (ADR 13, ADR 16, ADR 22): dsh Web's permission presets under
+ * its names and in its order, with this harness's Ask after Workspace Write. Plan mode is not one
+ * of them: as in dsh, it is an independent toggle that neither reads nor changes the sandbox or
+ * the approval policy.
  */
+/**
+ * The icons Paseo draws for a mode; it ignores any other name. Tiers color them as Paseo's own
+ * providers do: safe, moderate, or dangerous.
+ */
+export const MODE_ICONS = new Set(["Bot", "Shield", "ShieldAlert", "ShieldCheck", "ShieldEllipsis", "ShieldOff", "ShieldPlus", "ShieldQuestionMark"]);
+
 export const MODES: readonly ModeDefinition[] = [
+  {
+    id: "read-only",
+    preset: "read-only",
+    confirmTools: false,
+    mode: {
+      id: "read-only",
+      label: "Read Only",
+      description: "Reads inside a read-only sandbox. Asks before anything more, such as editing files.",
+      icon: "ShieldCheck",
+      colorTier: "safe",
+    },
+  },
+  {
+    id: "workspace-write",
+    preset: "workspace-write",
+    confirmTools: false,
+    mode: {
+      id: "workspace-write",
+      label: "Workspace Write",
+      description: "Works inside the workspace without asking. Asks only to leave the sandbox.",
+      icon: "Shield",
+      colorTier: "moderate",
+    },
+  },
   {
     id: "ask",
     preset: "workspace-write",
@@ -27,32 +59,9 @@ export const MODES: readonly ModeDefinition[] = [
     mode: {
       id: "ask",
       label: "Ask",
-      description: "Asks before editing files, running commands, or calling MCP tools.",
-      icon: "ShieldQuestion",
-    },
-  },
-  {
-    id: "auto",
-    preset: "workspace-write",
-    confirmTools: false,
-    mode: {
-      id: "auto",
-      label: "Auto",
-      description: "Works inside the workspace without asking. Asks only to leave the sandbox.",
-      icon: "ShieldCheck",
-    },
-  },
-  {
-    id: "auto-review",
-    // dsh's experimental Auto review: no sandbox, and an LLM review of every tool call that asks
-    // the user only about calls it rejects.
-    preset: "auto",
-    confirmTools: false,
-    mode: {
-      id: "auto-review",
-      label: "Auto review",
-      description: "No sandbox. The model reviews each tool call and asks you only about the ones it finds risky.",
-      icon: "ScanSearch",
+      description: "Workspace Write's sandbox, and asks before editing files, running commands, or calling MCP tools.",
+      icon: "ShieldQuestionMark",
+      colorTier: "safe",
     },
   },
   {
@@ -64,18 +73,41 @@ export const MODES: readonly ModeDefinition[] = [
       label: "Full access",
       description: "No sandbox and no questions. Use only in a workspace you trust.",
       icon: "ShieldOff",
+      colorTier: "dangerous",
       isUnattended: true,
+    },
+  },
+  {
+    id: "auto-review",
+    // dsh's experimental Auto review: no sandbox, and an LLM review of every tool call that asks
+    // the user only about calls it rejects.
+    preset: "auto",
+    confirmTools: false,
+    mode: {
+      id: "auto-review",
+      label: "Auto review",
+      description: "Experimental. No sandbox. The agent's model reviews each tool call, spending tokens, and asks you only about the ones it rejects.",
+      icon: "ShieldEllipsis",
+      colorTier: "moderate",
     },
   },
 ];
 
-export const DEFAULT_MODE: ModeId = "ask";
+export const DEFAULT_MODE: ModeId = "workspace-write";
+
+/**
+ * Mode IDs that earlier releases saved with agents: "auto" became Workspace Write, and the former
+ * "plan" mode opens in Ask with plan mode on.
+ */
+const LEGACY_MODES: Readonly<Record<string, ModeId>> = { auto: "workspace-write", plan: "ask" };
 
 /** The mode ID that earlier releases used for plan mode; such agents open in Ask with plan mode on. */
 export const LEGACY_PLAN_MODE = "plan";
 
+/** A mode by its ID, including the IDs earlier releases saved. */
 export function modeById(id: string | undefined | null): ModeDefinition | undefined {
-  return MODES.find((mode) => mode.id === id);
+  const current = id ? (LEGACY_MODES[id] ?? id) : id;
+  return MODES.find((mode) => mode.id === current);
 }
 
 /** The provider option that holds dsh's plan mode, drawn as a composer toggle. */

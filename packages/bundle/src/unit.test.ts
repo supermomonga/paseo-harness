@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { parseRouteId, reasoningEffortOf, routeId } from "./catalog.js";
 import { promptText } from "./content.js";
 import { rewindBoundary } from "./rewind.js";
-import { modeById, MODES, PLAN_CONTROL, PLAN_OPTION, READ_ONLY_TOOLS } from "./modes.js";
+import { MODE_ICONS, modeById, MODES, PLAN_CONTROL, PLAN_OPTION, READ_ONLY_TOOLS } from "./modes.js";
 import { allowKey, permissionDescription } from "./permissions.js";
 import { ChildDirectory, childName, settledNoticeText } from "./subagent-tools.js";
 import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
@@ -21,10 +21,17 @@ describe("routes", () => {
 });
 
 describe("modes", () => {
-  test("three permission modes, with plan mode as a separate toggle", () => {
-    expect(MODES.map((mode) => mode.id)).toEqual(["ask", "auto", "auto-review", "full-access"]);
+  test("dsh Web's permission modes in its order, with Ask, and plan mode as a separate toggle", () => {
+    expect(MODES.map((mode) => mode.id)).toEqual(["read-only", "workspace-write", "ask", "full-access", "auto-review"]);
+    expect(MODES.map((mode) => mode.mode.label)).toEqual(["Read Only", "Workspace Write", "Ask", "Full access", "Auto review"]);
+    expect(MODES.map((mode) => mode.preset)).toEqual(["read-only", "workspace-write", "workspace-write", "danger-full-access", "auto"]);
+    expect(MODES.every((mode) => MODE_ICONS.has(mode.mode.icon ?? ""))).toBe(true);
+    expect(MODES.map((mode) => mode.mode.colorTier)).toEqual(["safe", "moderate", "safe", "dangerous", "moderate"]);
+    // Agents saved by earlier releases keep working.
+    expect(modeById("auto")?.id).toBe("workspace-write");
+    expect(modeById("plan")?.id).toBe("ask");
+    expect(modeById("nope")).toBeUndefined();
     expect(MODES.filter((mode) => mode.mode.isUnattended).map((mode) => mode.id)).toEqual(["full-access"]);
-    expect(modeById("plan")).toBeUndefined();
     expect(PLAN_CONTROL).toMatchObject({ type: "toggle", key: PLAN_OPTION, defaultValue: false });
     expect(READ_ONLY_TOOLS.has("bash")).toBe(false);
   });

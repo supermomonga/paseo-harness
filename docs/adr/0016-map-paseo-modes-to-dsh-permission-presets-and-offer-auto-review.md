@@ -6,6 +6,8 @@ date: 2026-11-29
 links:
 - target: 13
   kind: amends
+- target: 22
+  kind: amendedby
 ---
 
 # Map Paseo modes to dsh permission presets and offer Auto review

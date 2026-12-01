@@ -151,8 +151,8 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     await session.process.ready;
     session.send({ type: "catalog", requestId: "c1" }, CONTEXT);
     const catalog = await session.next("catalog");
-    expect(catalog.catalog.modes.map((mode) => mode.id)).toEqual(["ask", "auto", "auto-review", "full-access"]);
-    expect(catalog.catalog.defaultMode).toBe("ask");
+    expect(catalog.catalog.modes.map((mode) => mode.id)).toEqual(["read-only", "workspace-write", "ask", "full-access", "auto-review"]);
+    expect(catalog.catalog.defaultMode).toBe("workspace-write");
     await session.process.close();
   }, 60_000);
 
@@ -350,6 +350,35 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     } finally {
       await shell.close();
     }
+  }, 180_000);
+
+  test("asks before a write leaves the Read Only sandbox, and opens an agent saved as Auto in Workspace Write", async () => {
+    const writer = await startMockLlmServer({
+      apiKey: "mock-key",
+      sequence: ["tool_call_success", "success"],
+      repeatLast: true,
+      toolName: "write",
+      // dsh refuses a write under the read-only sandbox; the agent may retry it with a wider mode,
+      // which asks the user.
+      toolArguments: JSON.stringify({ file_path: "read-only.txt", content: "no", sandbox_permissions: "workspace-write", justification: "Write a test file." }),
+    });
+    try {
+      const session = new Session(spawn("session", writer.baseURL));
+      await openSession(session, "read-only");
+      const done = promptAndWait(session, "r1", "Write a file");
+      const permission = await session.next("session.permission", () => true, 60_000);
+      session.send({ type: "session.permission", sessionId: "s", permissionId: permission.request.id, response: { behavior: "deny" } });
+      expect((await done).state).toBe("completed");
+      expect(existsSync(join(workspace, "read-only.txt"))).toBe(false);
+      await session.process.close();
+    } finally {
+      await writer.close();
+    }
+    const legacy = new Session(spawn("session"));
+    await openSession(legacy, "auto");
+    const config = await legacy.next("session.config", () => true);
+    expect(config.config.mode).toBe("workspace-write");
+    await legacy.process.close();
   }, 180_000);
 
   test("shows a todo list once, as Paseo's task list rather than also as a tool call", async () => {

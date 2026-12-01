@@ -36,14 +36,17 @@ Data lives under `$XDG_DATA_HOME/paseo-harness` (default `~/.local/share/paseo-h
 
 ### Modes and plan mode
 
-Each mode selects one of dsh's permission presets (ADR 16).
+Each mode selects one of dsh's permission presets (ADR 16). The modes carry dsh Web's names and order, with this harness's Ask added after Workspace Write (ADR 22).
 
 | Mode | dsh permission preset | Asks before |
 | --- | --- | --- |
-| Ask (default) | workspace-write | editing files, running commands, MCP tools, and leaving the sandbox |
-| Auto | workspace-write | leaving the sandbox only |
-| Auto review | auto (experimental) | calls that the model's review rejects; there is no sandbox |
+| Read Only | read-only | anything beyond reading, such as editing files |
+| Workspace Write (default) | workspace-write | leaving the sandbox only |
+| Ask | workspace-write | editing files, running commands, MCP tools, and leaving the sandbox |
 | Full access | danger-full-access | nothing (unattended) |
+| Auto review | auto (experimental) | calls that the model's review rejects; there is no sandbox |
+
+In Read Only and Workspace Write, dsh refuses what the sandbox does not allow; the agent may then ask to retry it with wider access, and that request comes to you as an approval. Agents saved with the former Auto mode open in Workspace Write.
 
 **Auto review** is dsh's experimental `@deepseek-ai/dsh-experimental-auto-review`: before each tool call, the agent's current model reviews it. Allowed calls run with full access; a rejected call comes to you as an approval that shows the review's reason. It can allow unsafe calls or block useful ones, and each review spends tokens.
 
