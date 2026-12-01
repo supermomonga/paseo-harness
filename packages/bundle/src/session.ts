@@ -74,6 +74,9 @@ interface StreamBlock {
 
 const STREAM_FLUSH_MS = 60;
 
+/** dsh's todo tool; its list arrives as a todo/write event. */
+const TODO_TOOL = "todo_write";
+
 /** One Paseo session, served by one dsh agent in this process. */
 export class HarnessSession {
   private agent!: Agent;
@@ -657,6 +660,9 @@ export class HarnessSession {
         const name = String(data.name);
         const args = parseArguments(data.arguments as string);
         this.toolCalls.set(callId, { name, args });
+        // Paseo draws a todo_write call as task updates, and the todo/write event below draws the
+        // list again; like Paseo's own OpenCode provider, only the list is shown.
+        if (name === TODO_TOOL) return;
         this.emitItem({ type: "tool_call", id: `tool:${callId}`, callId, name, detail: toolDetail(name, args), status: "running", error: null });
         return;
       }
@@ -665,6 +671,13 @@ export class HarnessSession {
         const callId = String(message.toolCallId);
         const call = this.toolCalls.get(callId) ?? { name: "tool", args: {} };
         const output = contentText(message.content);
+        if (call.name === TODO_TOOL) {
+          // A refused list never reaches todo/write; its failure shows as a plain tool call, without
+          // the todos Paseo would draw as tasks.
+          if (message.isError)
+            this.emitItem({ type: "tool_call", id: `tool:${callId}`, callId, name: call.name, detail: toolDetail(call.name, {}, output), status: "failed", error: output || "failed" });
+          return;
+        }
         const detail = toolDetail(call.name, call.args, output);
         if (message.isError)
           this.emitItem({ type: "tool_call", id: `tool:${callId}`, callId, name: call.name, detail, status: "failed", error: output || "failed" });

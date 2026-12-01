@@ -334,6 +334,32 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     }
   }, 180_000);
 
+  test("shows a todo list once, as Paseo's task list rather than also as a tool call", async () => {
+    const todos = await startMockLlmServer({
+      apiKey: "mock-key",
+      sequence: ["tool_call_success", "success"],
+      repeatLast: true,
+      toolName: "todo_write",
+      toolArguments: JSON.stringify({ todos: [{ content: "Task 1", status: "pending" }, { content: "Task 2", status: "in_progress" }] }),
+    });
+    try {
+      const session = new Session(spawn("session", todos.baseURL));
+      await openSession(session, "full-access");
+      expect((await promptAndWait(session, "t1", "Make a todo list")).state).toBe("completed");
+      const items = session.events.flatMap((e) => (e.type === "timeline.item" ? [e.item] : []));
+      expect(items.filter((item) => item.type === "tool_call" && item.name === "todo_write")).toEqual([]);
+      const lists = items.flatMap((item) => (item.type === "todo" ? [item] : []));
+      expect(lists).toHaveLength(1);
+      expect(lists[0]?.items.map((item) => [item.text, item.status])).toEqual([
+        ["Task 1", "pending"],
+        ["Task 2", "in_progress"],
+      ]);
+      await session.process.close();
+    } finally {
+      await todos.close();
+    }
+  }, 180_000);
+
   test("creates a Paseo child through the host and turns its completion into a new turn", async () => {
     const delegate = await startMockLlmServer({
       apiKey: "mock-key",
