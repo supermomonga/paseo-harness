@@ -6,6 +6,8 @@ date: 2026-11-29
 links:
 - target: 9
   kind: amendedby
+- target: 23
+  kind: amendedby
 ---
 
 # Reimplement the subagent tools on Paseo child agents

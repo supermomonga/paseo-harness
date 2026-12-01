@@ -42,7 +42,9 @@ export type AdminAction =
   | { kind: "quota.fetch"; provider: string }
   | { kind: "commandcode.models"; apiKey?: string }
   | { kind: "goals.settings" }
-  | { kind: "goals.apply"; maxRounds: number | null; version: string };
+  | { kind: "goals.apply"; maxRounds: number | null; version: string }
+  | { kind: "plugins.settings" }
+  | { kind: "plugins.apply"; ns: string; ops: SettingsOp[]; version: string };
 
 /** A JSON value, as dsh's settings carry them. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -238,7 +240,37 @@ export interface GoalSettingsState {
   version: string;
 }
 
+/** One dsh plugin namespace as the Plugins tab shows it: only the fields it edits. */
+export interface PluginNamespaceState {
+  /** A fingerprint of the stored settings, for refusing writes from a stale screen. */
+  version: string;
+  /** The values in force. */
+  value: Record<string, Json>;
+  /** The values without the user's settings. */
+  base: Record<string, Json>;
+  /** The user's settings. */
+  user: Record<string, Json>;
+}
+
+/** A web search or fetch provider dsh has registered. */
+export interface WebProviderState {
+  id: string;
+  title?: string;
+  /** What the provider suits and costs, in English. */
+  description?: string;
+}
+
+/** The dsh plugin settings the Plugins tab edits (ADR 23). */
+export interface PluginSettingsState {
+  /** By namespace; a namespace dsh does not load is absent. */
+  namespaces: Record<string, PluginNamespaceState>;
+  webProviders?: { search: WebProviderState[]; fetch: WebProviderState[] };
+  goal: GoalSettingsState;
+}
+
 export interface AdminResults {
+  "plugins.settings": PluginSettingsState;
+  "plugins.apply": PluginSettingsState;
   "goals.settings": GoalSettingsState;
   "goals.apply": GoalSettingsState;
   "quota.fetch": QuotaReading;
@@ -315,6 +347,8 @@ export interface ChildCreateParams {
   thinkingOption?: string;
   /** The paseo-harness mode for the child. The parent's when absent. */
   mode?: string;
+  /** dsh's subagent limits in the parent's session; the host's defaults when absent (ADR 23). */
+  limits?: ChildLimits;
   /** A JSON schema the child's final answer must match, for workflow children. */
   outputSchema?: Record<string, unknown>;
 }

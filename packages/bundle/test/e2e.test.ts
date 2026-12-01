@@ -299,6 +299,26 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     expect(await readFile(patch, "utf8")).not.toContain("defaultMaxGoalRounds");
   }, 120_000);
 
+  test("edits dsh's built-in plugin settings, and refuses fields and screens it should not", async () => {
+    const patch = join(profileDirectory(home), "cordis.patch.yml");
+    const before = await admin({ kind: "plugins.settings" });
+    expect(before.ok).toBe(true);
+    const shell = before.value.namespaces["bash-sandbox"];
+    expect(shell.value).toMatchObject({ timeoutMs: 60000, maxOutputBytes: 64000 });
+    expect(before.value.namespaces.subagent.value).toEqual({ maxDepth: 1, maxActiveSubagents: 8 });
+    expect(before.value.namespaces["session-log-deepseek"].value).toEqual({ enabled: true });
+    expect(before.value.webProviders.fetch.map((provider: { id: string }) => provider.id)).toContain("http");
+    const set = await admin({ kind: "plugins.apply", ns: "bash-sandbox", ops: [{ op: "set", path: ["timeoutMs"], value: 90000 }], version: shell.version });
+    expect(set.value.namespaces["bash-sandbox"]).toMatchObject({ value: { timeoutMs: 90000 }, user: { timeoutMs: 90000 } });
+    expect(await readFile(patch, "utf8")).toContain("timeoutMs: 90000");
+    expect((await admin({ kind: "plugins.apply", ns: "bash-sandbox", ops: [{ op: "unset", path: ["timeoutMs"] }], version: shell.version })).ok).toBe(false);
+    expect((await admin({ kind: "plugins.apply", ns: "bash-sandbox", ops: [{ op: "set", path: ["cwd"], value: "/" }], version: set.value.namespaces["bash-sandbox"].version })).ok).toBe(false);
+    expect((await admin({ kind: "plugins.apply", ns: "llm-deepseek", ops: [], version: "" })).ok).toBe(false);
+    const reset = await admin({ kind: "plugins.apply", ns: "bash-sandbox", ops: [{ op: "unset", path: ["timeoutMs"] }], version: set.value.namespaces["bash-sandbox"].version });
+    expect(reset.value.namespaces["bash-sandbox"].value.timeoutMs).toBe(60000);
+    expect(await readFile(patch, "utf8")).not.toContain("timeoutMs: 90000");
+  }, 120_000);
+
   const openSession = async (session: Session, mode: string, context: HarnessSessionContext = CONTEXT) => {
     await session.process.ready;
     session.send(
@@ -428,7 +448,8 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       await openSession(session, "full-access", { ...CONTEXT, agentId: "agent-parent" });
       expect((await promptAndWait(session, "d1", "Delegate")).state).toBe("completed");
       const create = session.rpcs.find((rpc) => rpc.call.method === "child.create");
-      expect(create?.call.params).toMatchObject({ name: "check-the-readme", description: "Check the readme" });
+      // dsh's subagent settings travel with the request, so the host enforces them (ADR 23).
+      expect(create?.call.params).toMatchObject({ name: "check-the-readme", description: "Check the readme", limits: { maxDepth: 1, maxActiveChildren: 8 } });
       const tool = session.events.flatMap((e) => (e.type === "timeline.item" && e.item.type === "tool_call" ? [e.item] : [])).at(-1);
       expect(tool?.name).toBe("subagent");
       expect(tool?.detail.type).toBe("sub_agent");

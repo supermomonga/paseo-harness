@@ -49,21 +49,36 @@ export class ChildAgents {
     private readonly notify: (parentAgentId: string, notice: ChildSettledNotice) => void,
   ) {}
 
+  /** The agent at the top of a tree of `subagent` children: an agent that is not one of them. */
+  private mainAgentOf(agentId: string): string {
+    let current = agentId;
+    for (let hops = 0; hops < 64; hops++) {
+      const parent = this.children.get(current)?.parentId;
+      if (parent === undefined) return current;
+      current = parent;
+    }
+    return current;
+  }
+
   async create(parent: ChildParent, params: ChildCreateParams): Promise<ChildSummary> {
     const parentId = requireAgent(parent.context);
+    // dsh's subagent settings in the parent's session, as the Bundle reports them (ADR 23).
+    const limits = params.limits ?? parent.context.limits;
     const depth = parent.context.depth + 1;
-    if (depth > parent.context.limits.maxDepth)
+    if (depth > limits.maxDepth)
       throw new HarnessError(
         "SUBAGENT_DEPTH",
-        `This agent is already at the subagent depth limit (${parent.context.limits.maxDepth}); it cannot create subagents.`,
+        limits.maxDepth === 0
+          ? "Subagents are turned off in dsh's Subagent settings."
+          : `This agent is already at the subagent depth limit (${limits.maxDepth}); it cannot create subagents.`,
       );
-    const active = [...this.children.values()].filter(
-      (child) => child.parentId === parentId && child.status === "running",
-    ).length;
-    if (active >= parent.context.limits.maxActiveChildren)
+    // As in dsh, the limit counts every running subagent under the same main agent, at any depth.
+    const root = this.mainAgentOf(parentId);
+    const active = [...this.children.values()].filter((child) => child.status === "running" && this.mainAgentOf(child.parentId) === root).length;
+    if (active >= limits.maxActiveChildren)
       throw new HarnessError(
         "SUBAGENT_LIMIT",
-        `${active} subagents are already running; wait for one to finish (limit ${parent.context.limits.maxActiveChildren}).`,
+        `${active} subagents are already running under this main agent; wait for one to finish (limit ${limits.maxActiveChildren}).`,
       );
     const model = params.model ?? parent.defaults.model;
     if (model === undefined)

@@ -1,8 +1,8 @@
 import type { PluginAgentCommandContext, PluginClientContext } from "@getpaseo/plugin/client";
 import { followAgentStates } from "./client/agent-pills";
-import { AgentsTab } from "./client/agents-tab";
 import { GoalPopover } from "./client/goal";
 import { JobsPanel } from "./client/jobs";
+import { PluginsTab } from "./client/plugins-tab";
 import { ModelsTab } from "./client/models/ModelsTab";
 import { RuntimeTab } from "./client/runtime";
 import { TrajectoryPanel } from "./client/trajectory";
@@ -21,7 +21,7 @@ export default function contribute(client: PluginClientContext): () => void {
   const removers = [
     client.addSettingsScreen({ id: "runtime", title: "Runtime", icon: "HardDriveDownload", Component: RuntimeTab }),
     client.addSettingsScreen({ id: "models", title: "Models", icon: "KeyRound", Component: ModelsTab }),
-    client.addSettingsScreen({ id: "agents", title: "Agents", icon: "Bot", Component: AgentsTab }),
+    client.addSettingsScreen({ id: "plugins", title: "Plugins", icon: "Puzzle", Component: PluginsTab }),
     client.addAgentPanel({ id: "trajectory", title: "Trajectory", icon: "ChartGantt", locations: ["explorer", "workspace"], Component: TrajectoryPanel }),
     client.addAgentPanel({ id: "jobs", title: "Background jobs", icon: "SquareTerminal", locations: ["explorer", "workspace"], Component: JobsPanel }),
     client.addCommandCenterItem({

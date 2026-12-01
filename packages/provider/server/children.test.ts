@@ -84,6 +84,21 @@ describe("ChildAgents", () => {
     await expect(children.create(parent(), { name: "c", description: "c", prompt: "c" })).rejects.toThrow(/already running/);
   });
 
+  test("follows the limits dsh's settings give, counting every running subagent under the main agent", async () => {
+    const fake = fakeApi();
+    const holder = new PaseoApiHolder();
+    holder.remember(fake.api);
+    const children = new ChildAgents(holder, () => {});
+    const off = { maxDepth: 0, maxActiveChildren: 8 };
+    await expect(children.create(parent(), { name: "a", description: "a", prompt: "a", limits: off })).rejects.toThrow(/turned off/);
+    const deep = { maxDepth: 2, maxActiveChildren: 2 };
+    const first = await children.create(parent(), { name: "a", description: "a", prompt: "a", limits: deep });
+    // A grandchild counts against the main agent's limit too.
+    await children.create(parent({ agentId: first.id, depth: 1 }), { name: "g", description: "g", prompt: "g", limits: deep });
+    await expect(children.create(parent(), { name: "b", description: "b", prompt: "b", limits: deep })).rejects.toThrow(/already running under this main agent/);
+    await expect(children.create(parent({ agentId: first.id, depth: 2 }), { name: "x", description: "x", prompt: "x", limits: deep })).rejects.toThrow(/depth limit \(2\)/);
+  });
+
   test("sends follow-ups only to its own children, and lists them by label", async () => {
     const fake = fakeApi();
     const holder = new PaseoApiHolder();

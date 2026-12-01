@@ -20,3 +20,4 @@
 * [20. List the Command Code models the plan includes, or the ones the user chose](0020-list-the-command-code-models-the-plan-includes-or-the-ones-the-user-chose.md)
 * [21. Set the goal round limit on an Agents tab through dsh's config editor](0021-set-the-goal-round-limit-on-an-agents-tab-through-dsh-s-config-editor.md)
 * [22. Name and order the modes as dsh Web does, and default to Workspace Write](0022-name-and-order-the-modes-as-dsh-web-does-and-default-to-workspace-write.md)
+* [23. Edit dsh's built-in plugin settings on a Plugins tab, and follow dsh's subagent limits](0023-edit-dsh-s-built-in-plugin-settings-on-a-plugins-tab-and-follow-dsh-s-subagent-limits.md)

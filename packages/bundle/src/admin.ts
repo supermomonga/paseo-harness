@@ -4,6 +4,7 @@ import type {} from "@deepseek-ai/dsh-settings";
 import { DEEPSEEK_API_KEY_REF, type AdminAction, type AdminResults, type CredentialSummary } from "@supermomonga/paseo-harness-protocol";
 import { commandCodeModels } from "./commandcode-models.js";
 import { applyGoalSettings, goalSettings } from "./goal-settings.js";
+import { applyPluginSettings, pluginSettings } from "./plugin-settings.js";
 import { applyModels, discoverModels, modelsSnapshot } from "./models-settings.js";
 import { fetchQuota } from "./quota.js";
 
@@ -50,6 +51,10 @@ export async function runAdmin(ctx: Context, action: AdminAction): Promise<Admin
       return goalSettings(ctx);
     case "goals.apply":
       return applyGoalSettings(ctx, action.maxRounds, action.version);
+    case "plugins.settings":
+      return pluginSettings(ctx);
+    case "plugins.apply":
+      return applyPluginSettings(ctx, action.ns, action.ops, action.version);
     case "models.snapshot":
       return modelsSnapshot(ctx);
     case "models.apply":

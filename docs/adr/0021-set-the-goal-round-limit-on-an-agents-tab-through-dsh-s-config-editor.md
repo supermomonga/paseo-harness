@@ -6,6 +6,8 @@ date: 2026-12-01
 links:
 - target: 17
   kind: amends
+- target: 23
+  kind: amendedby
 ---
 
 # Set the goal round limit on an Agents tab through dsh's config editor

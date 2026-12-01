@@ -32,6 +32,7 @@ import { buildTrajectory, trajectoryDetail, type TrajectoryEvent } from "./traje
 import { listRoutes, parseRouteId, reasoningEffortOf, routeId, thinkingOptionsOf, type Route, type RouteDetails } from "./catalog.js";
 import type { HostChannel } from "./channel.js";
 import { promptText, toDshContent } from "./content.js";
+import { withSubagentLimits } from "./plugin-settings.js";
 import { DEFAULT_MODE, LEGACY_PLAN_MODE, MODES, modeById, PLAN_CONTROL, PLAN_OPTION, type ModeDefinition } from "./modes.js";
 import { Permissions, type PermissionState } from "./permissions.js";
 import { paseoSystemPrompt, PASEO_SECTION_ORDER, subagentGuidance } from "./prompts.js";
@@ -97,6 +98,7 @@ export class HarnessSession {
   readonly children = new ChildDirectory();
   private readonly goal: GoalController;
   private readonly jobs: JobsController;
+  private readonly context: HarnessSessionContext;
   /** Whether Paseo shows a todo list; dsh's list lasts until the next turn starts. */
   private todoListed = false;
   private stateTimer: NodeJS.Timeout | undefined;
@@ -111,8 +113,10 @@ export class HarnessSession {
     private readonly ctx: Context,
     private readonly channel: HostChannel,
     private readonly input: OpenInput,
-    private readonly context: HarnessSessionContext,
+    hostContext: HarnessSessionContext,
   ) {
+    // dsh's subagent settings decide how deep and how many `subagent` children run (ADR 23).
+    this.context = withSubagentLimits(ctx, hostContext);
     this.mode = modeById(input.config.mode) ?? modeById(DEFAULT_MODE)!;
     this.permissions = new Permissions({
       sessionId: input.sessionId,

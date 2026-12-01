@@ -315,11 +315,26 @@ describe("subscription usage", () => {
 
 describe("the goal round limit", () => {
   test("reads an empty field as dsh's default and anything else as a whole number of 1 or more", async () => {
-    const { parseRoundLimit } = await import("../shared/agent-settings.js");
+    const { parseRoundLimit } = await import("../shared/plugin-settings.js");
     expect(parseRoundLimit("")).toEqual({ ok: true, value: null });
     expect(parseRoundLimit("  ")).toEqual({ ok: true, value: null });
     expect(parseRoundLimit("20")).toEqual({ ok: true, value: 20 });
     expect(parseRoundLimit(" 1000 ")).toEqual({ ok: true, value: 1000 });
     for (const bad of ["0", "-3", "2.5", "1e3", "abc", "99999999999999999999"]) expect(parseRoundLimit(bad)).toEqual({ ok: false });
+  });
+});
+
+describe("dsh plugin settings", () => {
+  test("turns drafts into settings operations, leaving unchanged fields alone", async () => {
+    const { fieldOps, parseWhole } = await import("../shared/plugin-settings.js");
+    expect(fieldOps({ timeoutMs: 90000 }, { timeoutMs: null, maxOutputBytes: 128000 })).toEqual([
+      { op: "unset", path: ["timeoutMs"] },
+      { op: "set", path: ["maxOutputBytes"], value: 128000 },
+    ]);
+    expect(fieldOps({ timeoutMs: 90000 }, { timeoutMs: 90000, maxOutputBytes: null })).toEqual([]);
+    expect(parseWhole("0", 0)).toEqual({ ok: true, value: 0 });
+    expect(parseWhole("0", 1)).toEqual({ ok: false });
+    expect(parseWhole("51", 1, 50)).toEqual({ ok: false });
+    expect(parseWhole("", 1, 50)).toEqual({ ok: true, value: null });
   });
 });

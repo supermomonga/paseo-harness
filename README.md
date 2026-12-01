@@ -56,7 +56,7 @@ In the Ask mode, approvals offer **Allow once**, **Allow for this session** (rem
 
 ### Goals, background jobs, and the trajectory
 
-- **Goal**: `/goal <objective>` (dsh's command) sets a goal that dsh pursues over several rounds. A **Goal** pill above the composer shows its state and rounds; its popover pauses, resumes, edits, completes, or clears the goal. A goal stops after 256 rounds unless you change the limit on the plugin's **Agents** settings tab; agents started after a change use it (ADR 21).
+- **Goal**: `/goal <objective>` (dsh's command) sets a goal that dsh pursues over several rounds. A **Goal** pill above the composer shows its state and rounds; its popover pauses, resumes, edits, completes, or clears the goal. A goal stops after 256 rounds unless you change the limit under **Goal** on the plugin's **Plugins** settings tab; agents started after a change use it (ADR 21, ADR 23).
 - **Background jobs**: while the agent runs background jobs, a **jobs** pill appears. It opens the **Background jobs** panel, which lists the session's jobs, follows their output, and stops a running job. `/jobs` or the Command Center opens the panel at any time.
 - **Trajectory**: `/trajectory` or the Command Center opens dsh's trajectory view: every system prompt, user message, injected context, model request, and tool call, grouped by turn, with durations, time to first token, tokens, and cache use. Selecting a row shows its reasoning, response, arguments, and result, or the raw events.
 - **Tasks**: dsh's `todo_write` list appears in Paseo's built-in Tasks pill. As in dsh, the list clears when the next turn starts.
@@ -77,6 +77,17 @@ The **Models** tab works like the Models page of dsh's Web app (ADR 17):
 - **Subscription usage**: for OpenCode Go and Command Code, the tab shows how much of the 5-hour, weekly, and monthly limits is used, and Paseo's usage display lists it. paseo-harness reads the provider's usage API with the key dsh stores: a few seconds after each response while a session uses it, and otherwise every 10 minutes (changeable in the provider's dialog) (ADR 18). Command Code also reports its plan and remaining credits.
 
 dsh validates each change and writes it into `<Harness Home>/profiles/paseo-harness/cordis.patch.yml`, keeping comments; values it rewrites may change formatting. A save is refused when the file changed after the tab loaded it. Sessions started after a change use it. Request headers and other fields the tab does not show are still edited in that file; the tab shows its full path with a **Copy path** button.
+
+### Built-in dsh plugins
+
+The **Plugins** tab configures dsh's own plugins as dsh Web's Plugins page does (ADR 23). Each row opens a dialog; a field left empty uses the default, and agents started after a save use the new values.
+
+- **Shell**: how long one command may run, and how much output each stream keeps before the rest goes to a temporary file.
+- **Agent loop**: how many parallel-safe tool calls run at once within one step.
+- **Web search and fetch**: the search provider (Automatic follows the conversation's model), the fetch provider, and how many results DeepSeek Search API returns.
+- **Subagent**: how deep `subagent` children may nest (0 turns them off) and how many may run at once under one main agent, across all levels. paseo-harness's Paseo children follow these settings.
+- **Goal**: the round limit of new goals (ADR 21).
+- **Upload Session Log when using the official model API**: dsh sends the session log with requests to the official DeepSeek API, to help improve DeepSeek's models. It is on by default, as in dsh.
 
 ### Environment overrides
 
