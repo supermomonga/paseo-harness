@@ -338,3 +338,37 @@ describe("dsh plugin settings", () => {
     expect(parseWhole("", 1, 50)).toEqual({ ok: true, value: null });
   });
 });
+
+describe("web search and fetch readiness", () => {
+  const providers = [
+    { id: "deepseek-official", ready: { deepseekModels: false, otherModels: false } },
+    { id: "deepseek-search-api", ready: { deepseekModels: false, otherModels: false } },
+  ];
+  const fetchers = [
+    { id: "deepseek-fetch-api", ready: { deepseekModels: false, otherModels: false } },
+    { id: "http", ready: { deepseekModels: true, otherModels: true } },
+  ];
+
+  test("says what agents lose without a DeepSeek key", async () => {
+    const { webWarning } = await import("../shared/plugin-settings.js");
+    expect(webWarning("search", { deepseekModels: false, otherModels: false })).toMatch(/^Agents get no web_search tool: no DeepSeek API key is set/);
+    expect(webWarning("search", { deepseekModels: true, otherModels: false })).toMatch(/^Agents on models outside DeepSeek get no web_search tool/);
+    expect(webWarning("fetch", { deepseekModels: false, otherModels: false })).toMatch(/Choose Direct fetch, which needs no key/);
+    expect(webWarning("search", { deepseekModels: true, otherModels: true })).toBeUndefined();
+    expect(webWarning("search", undefined)).toBeUndefined();
+  });
+
+  test("judges a choice from each provider's answer, and Automatic search by dsh's rule", async () => {
+    const { choiceReadiness, needsCredential } = await import("../shared/plugin-settings.js");
+    expect(choiceReadiness("search", "", providers)).toEqual({ deepseekModels: false, otherModels: false });
+    const keyed = [
+      { id: "deepseek-official", ready: { deepseekModels: true, otherModels: true } },
+      { id: "deepseek-search-api", ready: { deepseekModels: true, otherModels: true } },
+    ];
+    expect(choiceReadiness("search", "", keyed)).toEqual({ deepseekModels: true, otherModels: true });
+    expect(choiceReadiness("fetch", "http", fetchers)).toEqual({ deepseekModels: true, otherModels: true });
+    expect(choiceReadiness("fetch", "deepseek-fetch-api", fetchers)).toEqual({ deepseekModels: false, otherModels: false });
+    expect(choiceReadiness("search", "unknown", providers)).toBeUndefined();
+    expect(fetchers.map(needsCredential)).toEqual([true, false]);
+  });
+});

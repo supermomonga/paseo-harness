@@ -308,6 +308,11 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     expect(before.value.namespaces.subagent.value).toEqual({ maxDepth: 1, maxActiveSubagents: 8 });
     expect(before.value.namespaces["session-log-deepseek"].value).toEqual({ enabled: true });
     expect(before.value.webProviders.fetch.map((provider: { id: string }) => provider.id)).toContain("http");
+    // dsh's own answer to whether each provider could serve; Direct fetch needs no key (ADR 24).
+    expect(before.value.webProviders.fetch.find((provider: { id: string }) => provider.id === "http").ready).toEqual({ deepseekModels: true, otherModels: true });
+    expect(before.value.webReady.fetch).toEqual({ deepseekModels: true, otherModels: true });
+    // The test's DeepSeek key lets every DeepSeek provider serve.
+    expect(before.value.webReady.search).toEqual({ deepseekModels: true, otherModels: true });
     const set = await admin({ kind: "plugins.apply", ns: "bash-sandbox", ops: [{ op: "set", path: ["timeoutMs"], value: 90000 }], version: shell.version });
     expect(set.value.namespaces["bash-sandbox"]).toMatchObject({ value: { timeoutMs: 90000 }, user: { timeoutMs: 90000 } });
     expect(await readFile(patch, "utf8")).toContain("timeoutMs: 90000");

@@ -8,6 +8,8 @@ links:
   kind: amends
 - target: 6
   kind: amends
+- target: 24
+  kind: amendedby
 ---
 
 # Edit dsh's built-in plugin settings on a Plugins tab, and follow dsh's subagent limits

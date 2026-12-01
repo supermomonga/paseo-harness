@@ -30,11 +30,13 @@ export const parseRoundLimit = (text: string) => parseWhole(text, 1);
 const JsonRecord = z.record(z.string(), z.any());
 
 const NamespaceSchema = z.object({ version: z.string(), value: JsonRecord, base: JsonRecord, user: JsonRecord });
-const WebProviderSchema = z.object({ id: z.string(), title: z.string().optional(), description: z.string().optional() });
+const ReadinessSchema = z.object({ deepseekModels: z.boolean().optional(), otherModels: z.boolean().optional() });
+const WebProviderSchema = z.object({ id: z.string(), title: z.string().optional(), description: z.string().optional(), ready: ReadinessSchema.optional() });
 
 const PluginSettingsSchema = z.object({
   namespaces: z.record(z.string(), NamespaceSchema),
   webProviders: z.object({ search: z.array(WebProviderSchema), fetch: z.array(WebProviderSchema) }).optional(),
+  webReady: z.object({ search: ReadinessSchema, fetch: ReadinessSchema }).optional(),
   goal: GoalSettingsSchema,
 });
 
@@ -80,3 +82,48 @@ export function fieldOps(user: Readonly<Record<string, unknown>>, draft: Readonl
   }
   return ops;
 }
+
+// --- web search and fetch readiness (ADR 24) ---------------------------------------------------
+
+export type WebKind = "search" | "fetch";
+export type WebReadinessView = z.infer<typeof ReadinessSchema>;
+type WebProviderView = z.infer<typeof WebProviderSchema>;
+
+const TOOL: Record<WebKind, string> = { search: "web_search", fetch: "web_fetch" };
+const ADD_KEY = "add the official DeepSeek provider with its API key on the Models tab";
+
+/**
+ * What agents lose with these choices: dsh leaves a web tool out of a model step whose provider
+ * cannot authenticate, so the agent sees no tool rather than an error. Undefined when both kinds
+ * of model keep it, or when dsh could not say.
+ */
+export function webWarning(kind: WebKind, ready: WebReadinessView | undefined): string | undefined {
+  if (ready === undefined) return undefined;
+  const { deepseekModels, otherModels } = ready;
+  const tool = TOOL[kind];
+  const remedy = kind === "fetch" ? `Choose Direct fetch, which needs no key, or ${ADD_KEY}.` : `To use it, ${ADD_KEY}.`;
+  if (deepseekModels === false && otherModels === false) return `Agents get no ${tool} tool: no DeepSeek API key is set and no DeepSeek account is signed in. ${remedy}`;
+  if (otherModels === false) return `Agents on models outside DeepSeek get no ${tool} tool. ${remedy}`;
+  if (deepseekModels === false) return `Agents on DeepSeek models get no ${tool} tool. ${remedy}`;
+  return undefined;
+}
+
+/**
+ * Whether a choice in the dialog could serve, from each provider's own answer. Automatic search
+ * follows dsh's rule: server-side search on DeepSeek models, DeepSeek Search API elsewhere.
+ */
+export function choiceReadiness(kind: WebKind, choice: string, providers: readonly WebProviderView[]): WebReadinessView | undefined {
+  const of = (id: string) => providers.find((provider) => provider.id === id)?.ready;
+  if (choice !== "") return of(choice);
+  if (kind === "search") {
+    const deepseekModels = of("deepseek-official")?.deepseekModels ?? of("deepseek-search-api")?.deepseekModels;
+    const otherModels = of("deepseek-search-api")?.otherModels;
+    return deepseekModels === undefined && otherModels === undefined ? undefined : { ...(deepseekModels !== undefined ? { deepseekModels } : {}), ...(otherModels !== undefined ? { otherModels } : {}) };
+  }
+  const usable = providers.filter((provider) => provider.ready !== undefined);
+  if (usable.length === 0) return undefined;
+  return { deepseekModels: usable.some((provider) => provider.ready?.deepseekModels), otherModels: usable.some((provider) => provider.ready?.otherModels) };
+}
+
+/** Whether a provider can serve no conversation now, so its option says that it needs a key. */
+export const needsCredential = (provider: WebProviderView): boolean => provider.ready?.deepseekModels === false && provider.ready?.otherModels === false;

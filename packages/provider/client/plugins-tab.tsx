@@ -5,6 +5,7 @@ import { Modal, SettingsAction, SettingsCard, SettingsRow, SettingsSection, Sett
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import {
+  choiceReadiness,
   fieldOps,
   goalSettingsApplyRpc,
   parseRoundLimit,
@@ -14,6 +15,8 @@ import {
   type PluginNamespaceView,
   type PluginOp,
   type PluginSettingsView,
+  needsCredential,
+  webWarning,
 } from "../shared/plugin-settings";
 import { Button } from "./controls";
 import { Field, Line, Segmented, TextBox } from "./models/kit";
@@ -92,7 +95,8 @@ export function PluginsTab({ theme, layout }: PluginSurfaceProps) {
   const ns = (id: string): PluginNamespaceView | undefined => settings.namespaces[id];
   const shell = shellNs(settings);
   const web = ns("web");
-  const rows: Array<{ id: PluginId; label: string; description: string; summary?: string; available: boolean }> = [
+  const webWarnings = [webWarning("search", settings.webReady?.search), webWarning("fetch", settings.webReady?.fetch)].filter(Boolean).join(" ");
+  const rows: Array<{ id: PluginId; label: string; description: string; summary?: string; warning?: string; available: boolean }> = [
     {
       id: "shell",
       label: "Shell",
@@ -115,6 +119,7 @@ export function PluginsTab({ theme, layout }: PluginSurfaceProps) {
       description: "Choose the providers web search and web fetch use.",
       available: web !== undefined,
       summary: `Search: ${providerName(settings, "search", text(web?.value.searchProvider))} · Fetch: ${providerName(settings, "fetch", text(web?.value.fetchProvider))}`,
+      ...(webWarnings ? { warning: webWarnings } : {}),
     },
     {
       id: "subagent",
@@ -156,6 +161,7 @@ export function PluginsTab({ theme, layout }: PluginSurfaceProps) {
             <SettingsRow
               key={row.id}
               label={row.label}
+              error={row.available ? (row.warning ?? null) : null}
               hint={row.available ? `${row.description}${row.summary ? ` Now: ${row.summary}.` : ""}` : `${row.description} dsh does not load this plugin in the profile.`}
             >
               <Button label="Edit" theme={theme} disabled={!row.available} onPress={() => setOpen(row.id)} />
@@ -277,21 +283,30 @@ function PluginEditor({
     const current = choices[field] ?? text(web?.value[field]) ?? "";
     const chosen = listed.find((provider) => provider.id === current);
     const hint = current === "" ? (kind === "search" ? SEARCH_AUTO_HINT : "dsh picks the one usable fetch provider.") : chosen?.description;
+    // dsh offers the tool only while the chosen provider can authenticate (ADR 24).
+    const warning = webWarning(kind, choiceReadiness(kind, current, listed));
+    const label = kind === "search" ? "Web search provider" : "Web fetch provider";
     return (
-      <Field key={field} label={kind === "search" ? "Web search provider" : "Web fetch provider"} hint={hint} theme={theme}>
-        <Segmented
-          label={kind === "search" ? "Web search provider" : "Web fetch provider"}
-          value={current}
-          disabled={saving}
-          options={[
-            ...(kind === "search" || current === "" ? [{ value: "", label: "Automatic" }] : []),
-            ...listed.map((provider) => ({ value: provider.id, label: provider.title ?? PROVIDER_NAMES[provider.id] ?? provider.id })),
-            ...(current !== "" && !chosen ? [{ value: current, label: `${current} (not loaded)` }] : []),
-          ]}
-          onChange={(value) => setChoices({ ...choices, [field]: value })}
-          theme={theme}
-        />
-      </Field>
+      <View key={field} style={{ gap: 4 }}>
+        <Field label={label} hint={hint} theme={theme}>
+          <Segmented
+            label={label}
+            value={current}
+            disabled={saving}
+            options={[
+              ...(kind === "search" || current === "" ? [{ value: "", label: "Automatic" }] : []),
+              ...listed.map((provider) => ({
+                value: provider.id,
+                label: `${provider.title ?? PROVIDER_NAMES[provider.id] ?? provider.id}${needsCredential(provider) ? " (needs a key)" : ""}`,
+              })),
+              ...(current !== "" && !chosen ? [{ value: current, label: `${current} (not loaded)` }] : []),
+            ]}
+            onChange={(value) => setChoices({ ...choices, [field]: value })}
+            theme={theme}
+          />
+        </Field>
+        {warning ? <Line text={warning} tone="notice" theme={theme} /> : null}
+      </View>
     );
   };
 

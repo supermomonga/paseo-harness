@@ -252,12 +252,22 @@ export interface PluginNamespaceState {
   user: Record<string, Json>;
 }
 
+/** Whether a web provider can authenticate, so dsh offers its tool, in conversations on each kind of model. */
+export interface WebReadiness {
+  /** On the official DeepSeek and DeepSeek account routes. */
+  deepseekModels?: boolean;
+  /** On any other route. */
+  otherModels?: boolean;
+}
+
 /** A web search or fetch provider dsh has registered. */
 export interface WebProviderState {
   id: string;
   title?: string;
   /** What the provider suits and costs, in English. */
   description?: string;
+  /** Whether it could serve now; absent when dsh's registry cannot be asked. */
+  ready?: WebReadiness;
 }
 
 /** The dsh plugin settings the Plugins tab edits (ADR 23). */
@@ -265,6 +275,8 @@ export interface PluginSettingsState {
   /** By namespace; a namespace dsh does not load is absent. */
   namespaces: Record<string, PluginNamespaceState>;
   webProviders?: { search: WebProviderState[]; fetch: WebProviderState[] };
+  /** Whether dsh offers `web_search` and `web_fetch` with the saved choices (ADR 24). */
+  webReady?: { search: WebReadiness; fetch: WebReadiness };
   goal: GoalSettingsState;
 }
 
