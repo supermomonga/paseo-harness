@@ -8,6 +8,9 @@ import {
   choiceReadiness,
   fieldOps,
   goalSettingsApplyRpc,
+  systemPromptApplyRpc,
+  systemPromptChanges,
+  templateIssue,
   parseRoundLimit,
   parseWhole,
   pluginSettingsApplyRpc,
@@ -19,7 +22,7 @@ import {
   webWarning,
 } from "../shared/plugin-settings";
 import { Button } from "./controls";
-import { Field, Line, Segmented, TextBox } from "./models/kit";
+import { Check, Field, Line, Segmented, TextBox } from "./models/kit";
 import { describeError } from "./value";
 
 const SECTION_INFO =
@@ -36,7 +39,7 @@ const PROVIDER_NAMES: Record<string, string> = {
 const SEARCH_AUTO_HINT =
   "Follows the conversation's model: DeepSeek models use DeepSeek server-side search, which has no per-search charge; other models use DeepSeek Search API.";
 
-type PluginId = "shell" | "agent-loop" | "web" | "subagent" | "goal";
+type PluginId = "shell" | "agent-loop" | "web" | "subagent" | "goal" | "system-prompt";
 
 const number = (value: unknown): number | undefined => (typeof value === "number" ? value : undefined);
 const text = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
@@ -135,6 +138,13 @@ export function PluginsTab({ theme, layout }: PluginSurfaceProps) {
       available: settings.goal.available,
       summary: `${grouped(settings.goal.value)} rounds per goal`,
     },
+    {
+      id: "system-prompt",
+      label: "System prompt",
+      description: "Change the persona text around dsh's own guidance.",
+      available: settings.systemPrompt.available,
+      summary: systemPromptSummary(settings),
+    },
   ];
 
   const sessionLog = ns("session-log-deepseek");
@@ -182,6 +192,18 @@ export function PluginsTab({ theme, layout }: PluginSurfaceProps) {
       {open !== null ? (
         <Modal title={title} open onOpenChange={(next) => !next && setOpen(null)}>
           <Modal.Content>
+            {open === "system-prompt" ? (
+              <SystemPromptEditor
+                settings={settings}
+                onSaved={(next) => {
+                  setSettings(next);
+                  setOpen(null);
+                  toast.show("System prompt saved. Agents started from now on use it.", { variant: "success" });
+                }}
+                onCancel={() => setOpen(null)}
+                theme={theme}
+              />
+            ) : (
             <PluginEditor
               id={open}
               settings={settings}
@@ -193,6 +215,7 @@ export function PluginsTab({ theme, layout }: PluginSurfaceProps) {
               onCancel={() => setOpen(null)}
               theme={theme}
             />
+            )}
           </Modal.Content>
         </Modal>
       ) : null}
@@ -375,6 +398,120 @@ function PluginEditor({
         </Field>
       ))}
       <Line text="Leave a field empty for its default, shown greyed out. Agents started after you save use the new values." theme={theme} />
+      {error ? <Line text={error} tone="error" theme={theme} /> : null}
+      <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
+        <Button label="Cancel" theme={theme} disabled={saving} onPress={onCancel} />
+        <Button label={saving ? "Saving…" : "Save"} tone="accent" theme={theme} disabled={saving || invalid} onPress={() => void save()} />
+      </View>
+    </View>
+  );
+}
+
+/** The System prompt row's summary: what differs from the defaults. */
+function systemPromptSummary(settings: PluginSettingsView): string {
+  const { value, custom } = settings.systemPrompt;
+  const parts = [
+    custom.includes("personaPrefix") ? "custom prefix" : "default prefix",
+    value.personaSuffix.trim() === "" ? "no suffix" : "custom suffix",
+    value.includeHarnessIdentity ? undefined : "no identity line",
+    value.includeRuntimeContext ? undefined : "no runtime context",
+  ].filter(Boolean);
+  return parts.join(" · ");
+}
+
+/**
+ * The persona text before and after dsh's own guidance, and the identity line and runtime context
+ * switches of dsh's system prompt (ADR 25). dsh's guidance itself and the tool descriptions are
+ * fixed; Paseo's System prompt and agent profiles add their instructions separately.
+ */
+function SystemPromptEditor({
+  settings,
+  onSaved,
+  onCancel,
+  theme,
+}: {
+  settings: PluginSettingsView;
+  onSaved: (settings: PluginSettingsView) => void;
+  onCancel: () => void;
+  theme: PluginTheme;
+}) {
+  const apply = useRpc(systemPromptApplyRpc);
+  const { value, base, variables, version } = settings.systemPrompt;
+  const [draft, setDraft] = useState({ ...value });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const references = variables.map((variable) => `{{${variable}}}`).join(" and ");
+  const issues = { personaPrefix: templateIssue(draft.personaPrefix, variables), personaSuffix: templateIssue(draft.personaSuffix, variables) };
+  const invalid = issues.personaPrefix !== undefined || issues.personaSuffix !== undefined;
+
+  const save = async () => {
+    if (invalid) return;
+    const changes = systemPromptChanges(value, base, draft);
+    if (Object.keys(changes).length === 0) return onCancel();
+    setSaving(true);
+    setError(null);
+    try {
+      onSaved(await apply({ changes, version }));
+    } catch (cause) {
+      setError(describeError(cause, "dsh did not accept the system prompt settings."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const textField = (field: "personaPrefix" | "personaSuffix", label: string, hint: string) => (
+    <Field
+      label={label}
+      hint={hint}
+      error={issues[field]}
+      trailing={
+        draft[field] !== base[field] ? <Button label="Reset to default" theme={theme} disabled={saving} onPress={() => setDraft({ ...draft, [field]: base[field] })} /> : null
+      }
+      theme={theme}
+    >
+      <TextBox
+        label={label}
+        value={draft[field]}
+        multiline
+        placeholder={field === "personaSuffix" ? "Nothing is added after dsh's guidance." : "No persona text."}
+        invalid={issues[field] !== undefined}
+        disabled={saving}
+        onChangeText={(text) => setDraft({ ...draft, [field]: text })}
+        theme={theme}
+      />
+    </Field>
+  );
+
+  return (
+    <View style={{ gap: 14 }}>
+      {textField(
+        "personaPrefix",
+        "Persona prefix",
+        `Opens the prompt, before dsh's own guidance. ${references} stand for the conversation's model and provider.`,
+      )}
+      {textField("personaSuffix", "Persona suffix", `Follows dsh's own guidance. ${references} work here too.`)}
+      <Field label="Also include" theme={theme}>
+        <View style={{ gap: 6 }}>
+          <Check
+            label={'The identity line "You are an AI agent powered by DeepSeek Harness."'}
+            checked={draft.includeHarnessIdentity}
+            disabled={saving}
+            onToggle={() => setDraft({ ...draft, includeHarnessIdentity: !draft.includeHarnessIdentity })}
+            theme={theme}
+          />
+          <Check
+            label="Runtime context, such as the working directory and date, in the conversation history"
+            checked={draft.includeRuntimeContext}
+            disabled={saving}
+            onToggle={() => setDraft({ ...draft, includeRuntimeContext: !draft.includeRuntimeContext })}
+            theme={theme}
+          />
+        </View>
+      </Field>
+      <Line
+        text="dsh's own guidance and the tool descriptions stay as they are. To add instructions for every agent, Paseo's Settings → Tools & prompts → System prompt also reaches paseo-harness agents. The Trajectory view shows the whole prompt an agent received."
+        theme={theme}
+      />
       {error ? <Line text={error} tone="error" theme={theme} /> : null}
       <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
         <Button label="Cancel" theme={theme} disabled={saving} onPress={onCancel} />

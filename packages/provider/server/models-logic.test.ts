@@ -372,3 +372,24 @@ describe("web search and fetch readiness", () => {
     expect(fetchers.map(needsCredential)).toEqual([true, false]);
   });
 });
+
+describe("the system prompt dialog", () => {
+  test("checks templates as dsh renders them", async () => {
+    const { templateIssue } = await import("../shared/plugin-settings.js");
+    const variables = ["model", "provider"];
+    expect(templateIssue("You run {{model}} from {{provider}}.", variables)).toBeUndefined();
+    expect(templateIssue("A lone {{ brace stays text.", variables)).toBeUndefined();
+    expect(templateIssue("Hi {{user}}", variables)).toMatch(/not a variable dsh knows/);
+    expect(templateIssue("Hi {{ model }}", variables)).toMatch(/not a valid reference/);
+    expect(templateIssue("Hi {{mo{del}} there }}", variables)).toMatch(/not a complete/);
+  });
+
+  test("sends only what changed, and a field back at its base as a reset", async () => {
+    const { systemPromptChanges } = await import("../shared/plugin-settings.js");
+    const base = { personaPrefix: "Paseo", personaSuffix: "", includeHarnessIdentity: true, includeRuntimeContext: true };
+    const value = { ...base, personaSuffix: "Be brief." };
+    expect(systemPromptChanges(value, base, { ...value, includeHarnessIdentity: false })).toEqual({ includeHarnessIdentity: false });
+    expect(systemPromptChanges(value, base, { ...value, personaSuffix: "" })).toEqual({ personaSuffix: null });
+    expect(systemPromptChanges(value, base, value)).toEqual({});
+  });
+});

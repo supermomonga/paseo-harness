@@ -277,3 +277,13 @@ describe("Command Code", () => {
     expect(usage.windows).toEqual([{ id: "rolling", label: "5-hour limit", shortLabel: "5h", durationSeconds: 18000, usedPct: 25, limited: false, resetsAt: new Date(1795999999000).toISOString() }]);
   });
 });
+
+describe("system prompt templates", () => {
+  test("accepts dsh's variables and refuses what dsh would refuse", async () => {
+    const { templateProblem } = await import("./system-prompt-settings.js");
+    expect(templateProblem("persona prefix", "You run {{model}} from {{provider}} inside Paseo.")).toBeUndefined();
+    expect(templateProblem("persona prefix", "Plain text, and a lone {{ brace.")).toBeUndefined();
+    expect(templateProblem("persona prefix", "Hello {{user}}")).toMatch(/unknown prompt variable "\{\{user\}\}".*model, provider/);
+    expect(templateProblem("persona suffix", "Bad {{ model }} reference")).toMatch(/malformed prompt variable reference/);
+  });
+});

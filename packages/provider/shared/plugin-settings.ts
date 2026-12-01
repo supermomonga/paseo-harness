@@ -33,11 +33,30 @@ const NamespaceSchema = z.object({ version: z.string(), value: JsonRecord, base:
 const ReadinessSchema = z.object({ deepseekModels: z.boolean().optional(), otherModels: z.boolean().optional() });
 const WebProviderSchema = z.object({ id: z.string(), title: z.string().optional(), description: z.string().optional(), ready: ReadinessSchema.optional() });
 
+const SystemPromptValuesSchema = z.object({
+  personaPrefix: z.string(),
+  personaSuffix: z.string(),
+  includeHarnessIdentity: z.boolean(),
+  includeRuntimeContext: z.boolean(),
+});
+
+const SystemPromptFieldSchema = z.enum(["personaPrefix", "personaSuffix", "includeHarnessIdentity", "includeRuntimeContext"]);
+
+const SystemPromptSchema = z.object({
+  available: z.boolean(),
+  value: SystemPromptValuesSchema,
+  base: SystemPromptValuesSchema,
+  custom: z.array(SystemPromptFieldSchema),
+  version: z.string(),
+  variables: z.array(z.string()),
+});
+
 const PluginSettingsSchema = z.object({
   namespaces: z.record(z.string(), NamespaceSchema),
   webProviders: z.object({ search: z.array(WebProviderSchema), fetch: z.array(WebProviderSchema) }).optional(),
   webReady: z.object({ search: ReadinessSchema, fetch: ReadinessSchema }).optional(),
   goal: GoalSettingsSchema,
+  systemPrompt: SystemPromptSchema,
 });
 
 /** The dsh plugin settings the Plugins tab edits, as dsh Web's Plugins page does (ADR 23). */
@@ -127,3 +146,59 @@ export function choiceReadiness(kind: WebKind, choice: string, providers: readon
 
 /** Whether a provider can serve no conversation now, so its option says that it needs a key. */
 export const needsCredential = (provider: WebProviderView): boolean => provider.ready?.deepseekModels === false && provider.ready?.otherModels === false;
+
+// --- system prompt (ADR 25) --------------------------------------------------------------------
+
+export type SystemPromptField = z.infer<typeof SystemPromptFieldSchema>;
+export type SystemPromptValuesView = z.infer<typeof SystemPromptValuesSchema>;
+
+/** Changes the persona text and switches of dsh's system prompt; null returns a field to its default. */
+export const systemPromptApplyRpc = defineRpc({
+  name: "system-prompt.apply",
+  input: z.object({
+    changes: z
+      .object({
+        personaPrefix: z.string().max(20_000).nullable(),
+        personaSuffix: z.string().max(20_000).nullable(),
+        includeHarnessIdentity: z.boolean().nullable(),
+        includeRuntimeContext: z.boolean().nullable(),
+      })
+      .partial(),
+    version: z.string(),
+  }),
+  output: PluginSettingsSchema,
+});
+
+/**
+ * Why dsh would refuse a persona template, checked as dsh renders it: every `{{...}}` group that a
+ * later `}}` closes must be a lower-case name dsh registers; a lone `{{` is plain text.
+ */
+export function templateIssue(text: string, variables: readonly string[]): string | undefined {
+  let at = text.indexOf("{{");
+  while (at >= 0) {
+    const group = /^\{\{([^{}]*)\}\}/u.exec(text.slice(at));
+    if (group === null) {
+      if (text.indexOf("}}", at + 2) >= 0) return `"${text.slice(at, at + 16)}…" is not a complete {{name}} reference.`;
+      at = text.indexOf("{{", at + 2);
+      continue;
+    }
+    const name = group[1]!;
+    if (!/^[a-z][a-z0-9_]*$/u.test(name)) return `"{{${name}}}" is not a valid reference; names are lower-case, such as {{model}}.`;
+    if (!variables.includes(name)) return `"{{${name}}}" is not a variable dsh knows. Use ${variables.map((variable) => `{{${variable}}}`).join(" or ")}.`;
+    at = text.indexOf("{{", at + group[0].length);
+  }
+  return undefined;
+}
+
+/** The changes that turn the values in force into the drafted ones; a field back at its base returns to the default. */
+export type SystemPromptChanges = { [K in SystemPromptField]?: SystemPromptValuesView[K] | null };
+
+export function systemPromptChanges(value: SystemPromptValuesView, base: SystemPromptValuesView, draft: Partial<SystemPromptValuesView>): SystemPromptChanges {
+  const changes: Record<string, string | boolean | null> = {};
+  for (const field of Object.keys(draft) as SystemPromptField[]) {
+    const next = draft[field];
+    if (next === undefined || next === value[field]) continue;
+    changes[field] = next === base[field] ? null : next;
+  }
+  return changes as SystemPromptChanges;
+}

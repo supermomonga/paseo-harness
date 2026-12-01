@@ -87,6 +87,7 @@ The **Plugins** tab configures dsh's own plugins as dsh Web's Plugins page does 
 - **Web search and fetch**: the search provider (Automatic follows the conversation's model), the fetch provider, and how many results DeepSeek Search API returns. Every provider except Direct fetch needs a DeepSeek API key (or a signed-in DeepSeek account); without one, dsh gives agents no `web_search` (and, with DeepSeek Fetch API, no `web_fetch`) rather than an error. The row and the dialog warn when that happens (ADR 24).
 - **Subagent**: how deep `subagent` children may nest (0 turns them off) and how many may run at once under one main agent, across all levels. paseo-harness's Paseo children follow these settings.
 - **Goal**: the round limit of new goals (ADR 21).
+- **System prompt**: the persona text before and after dsh's own guidance (templates that may use `{{model}}` and `{{provider}}`; the default prefix says the agent runs inside Paseo), and whether the prompt opens with "You are an AI agent powered by DeepSeek Harness." and includes runtime context. A template dsh would refuse cannot be saved. dsh's guidance and the tool descriptions are fixed. Paseo's own Settings → Tools & prompts → System prompt and agent profiles also reach paseo-harness agents, as "Instructions from Paseo" (ADR 25).
 - **Upload Session Log when using the official model API**: dsh sends the session log with requests to the official DeepSeek API, to help improve DeepSeek's models. It is on by default, as in dsh.
 
 ### Environment overrides

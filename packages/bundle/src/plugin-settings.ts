@@ -2,6 +2,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import type {} from "@deepseek-ai/dsh-settings";
 import type { ChildLimits, HarnessSessionContext, Json, PluginNamespaceState, PluginSettingsState, SettingsOp, WebProviderState, WebReadiness } from "@supermomonga/paseo-harness-protocol";
 import { goalSettings } from "./goal-settings.js";
+import { systemPromptSettings } from "./system-prompt-settings.js";
 import { versionOf } from "./models-settings.js";
 
 /**
@@ -97,6 +98,7 @@ export async function pluginSettings(ctx: Context): Promise<PluginSettingsState>
       : {}),
     ...(webReady ? { webReady } : {}),
     goal: goalSettings(ctx),
+    systemPrompt: systemPromptSettings(ctx),
   };
 }
 

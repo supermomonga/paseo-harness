@@ -44,7 +44,8 @@ export type AdminAction =
   | { kind: "goals.settings" }
   | { kind: "goals.apply"; maxRounds: number | null; version: string }
   | { kind: "plugins.settings" }
-  | { kind: "plugins.apply"; ns: string; ops: SettingsOp[]; version: string };
+  | { kind: "plugins.apply"; ns: string; ops: SettingsOp[]; version: string }
+  | { kind: "systemPrompt.apply"; changes: Partial<Record<SystemPromptField, string | boolean | null>>; version: string };
 
 /** A JSON value, as dsh's settings carry them. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -270,6 +271,34 @@ export interface WebProviderState {
   ready?: WebReadiness;
 }
 
+/** The fields of dsh's `system-prompt` plugin the Plugins tab edits (ADR 25). */
+export type SystemPromptField = "personaPrefix" | "personaSuffix" | "includeHarnessIdentity" | "includeRuntimeContext";
+
+export interface SystemPromptValues {
+  /** Text before dsh's own guidance, a template with `{{model}}` and `{{provider}}`. */
+  personaPrefix: string;
+  /** Text after dsh's own guidance, a template like the prefix. */
+  personaSuffix: string;
+  /** Whether the prompt opens with "You are an AI agent powered by DeepSeek Harness." */
+  includeHarnessIdentity: boolean;
+  /** Whether optional runtime-context snapshots join the model's history. */
+  includeRuntimeContext: boolean;
+}
+
+export interface SystemPromptSettingsState {
+  /** Whether dsh loads its system prompt plugin. */
+  available: boolean;
+  /** The values in force. */
+  value: SystemPromptValues;
+  /** The values without the user's settings: dsh's defaults with the Bundle's persona prefix. */
+  base: SystemPromptValues;
+  /** The fields whose value differs from the base. */
+  custom: SystemPromptField[];
+  version: string;
+  /** The variables a template may reference. */
+  variables: string[];
+}
+
 /** The dsh plugin settings the Plugins tab edits (ADR 23). */
 export interface PluginSettingsState {
   /** By namespace; a namespace dsh does not load is absent. */
@@ -278,11 +307,13 @@ export interface PluginSettingsState {
   /** Whether dsh offers `web_search` and `web_fetch` with the saved choices (ADR 24). */
   webReady?: { search: WebReadiness; fetch: WebReadiness };
   goal: GoalSettingsState;
+  systemPrompt: SystemPromptSettingsState;
 }
 
 export interface AdminResults {
   "plugins.settings": PluginSettingsState;
   "plugins.apply": PluginSettingsState;
+  "systemPrompt.apply": PluginSettingsState;
   "goals.settings": GoalSettingsState;
   "goals.apply": GoalSettingsState;
   "quota.fetch": QuotaReading;

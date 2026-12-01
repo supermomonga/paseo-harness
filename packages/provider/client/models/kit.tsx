@@ -85,11 +85,14 @@ export function TextBox({
   mono,
   onBlur,
   onSubmit,
+  multiline,
   label,
   theme,
 }: {
   value: string;
   onChangeText: (text: string) => void;
+  /** Several lines of prose, such as a prompt; Enter starts a new line. */
+  multiline?: boolean;
   placeholder?: string | undefined;
   secure?: boolean;
   disabled?: boolean;
@@ -114,8 +117,10 @@ export function TextBox({
       autoCorrect={false}
       keyboardType={numeric === "integer" ? "number-pad" : numeric === "decimal" ? "decimal-pad" : "default"}
       onBlur={onBlur}
-      onSubmitEditing={onSubmit}
+      onSubmitEditing={multiline ? undefined : onSubmit}
+      multiline={multiline}
       style={{
+        ...(multiline ? { minHeight: 96, textAlignVertical: "top" as const } : {}),
         color: theme.colors.foreground,
         backgroundColor: theme.colors.surface2,
         borderColor: invalid ? theme.colors.statusDanger : theme.colors.border,

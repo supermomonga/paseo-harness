@@ -5,6 +5,7 @@ import { DEEPSEEK_API_KEY_REF, type AdminAction, type AdminResults, type Credent
 import { commandCodeModels } from "./commandcode-models.js";
 import { applyGoalSettings, goalSettings } from "./goal-settings.js";
 import { applyPluginSettings, pluginSettings } from "./plugin-settings.js";
+import { applySystemPromptSettings } from "./system-prompt-settings.js";
 import { applyModels, discoverModels, modelsSnapshot } from "./models-settings.js";
 import { fetchQuota } from "./quota.js";
 
@@ -55,6 +56,9 @@ export async function runAdmin(ctx: Context, action: AdminAction): Promise<Admin
       return pluginSettings(ctx);
     case "plugins.apply":
       return applyPluginSettings(ctx, action.ns, action.ops, action.version);
+    case "systemPrompt.apply":
+      await applySystemPromptSettings(ctx, action.changes, action.version);
+      return pluginSettings(ctx);
     case "models.snapshot":
       return modelsSnapshot(ctx);
     case "models.apply":

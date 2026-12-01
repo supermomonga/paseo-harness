@@ -324,6 +324,26 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     expect(await readFile(patch, "utf8")).not.toContain("timeoutMs: 90000");
   }, 120_000);
 
+  test("changes the persona text and switches of dsh's system prompt, and returns them to the defaults", async () => {
+    const patch = join(profileDirectory(home), "cordis.patch.yml");
+    const before = await admin({ kind: "plugins.settings" });
+    const prompt = before.value.systemPrompt;
+    expect(prompt).toMatchObject({ available: true, custom: [], variables: ["model", "provider"] });
+    // The Bundle's own persona prefix is the base the user changes.
+    expect(prompt.base.personaPrefix).toContain("running inside Paseo");
+    const set = await admin({ kind: "systemPrompt.apply", changes: { personaSuffix: "Answer as {{model}}.", includeHarnessIdentity: false }, version: prompt.version });
+    expect(set.value.systemPrompt.value).toMatchObject({ personaSuffix: "Answer as {{model}}.", includeHarnessIdentity: false, personaPrefix: prompt.base.personaPrefix });
+    expect(set.value.systemPrompt.custom.sort()).toEqual(["includeHarnessIdentity", "personaSuffix"]);
+    expect(await readFile(patch, "utf8")).toContain("personaSuffix: Answer as {{model}}.");
+    const unknown = await admin({ kind: "systemPrompt.apply", changes: { personaPrefix: "Hi {{user}}" }, version: set.value.systemPrompt.version });
+    expect(unknown.ok).toBe(false);
+    expect(unknown.error?.message).toContain('unknown prompt variable "{{user}}"');
+    expect((await admin({ kind: "systemPrompt.apply", changes: { personaSuffix: null }, version: prompt.version })).ok).toBe(false);
+    const reset = await admin({ kind: "systemPrompt.apply", changes: { personaSuffix: null, includeHarnessIdentity: null }, version: set.value.systemPrompt.version });
+    expect(reset.value.systemPrompt).toMatchObject({ custom: [], value: prompt.base });
+    expect(await readFile(patch, "utf8")).not.toContain("personaSuffix");
+  }, 120_000);
+
   const openSession = async (session: Session, mode: string, context: HarnessSessionContext = CONTEXT) => {
     await session.process.ready;
     session.send(
