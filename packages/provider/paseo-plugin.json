@@ -1,6 +1,6 @@
 {
   "id": "paseo-harness",
-  "name": "paseo-harness",
+  "name": "Paseo Harness",
   "description": "Run DeepSeek Harness (dsh) as a Paseo-dedicated agent, with Paseo child agents, approvals, plans, and tools.",
   "icon": "icon.png",
   "requirements": {
