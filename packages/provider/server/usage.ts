@@ -21,7 +21,7 @@ export function createUsageSource(environment: NodeJS.ProcessEnv = process.env):
     async discover() {
       try {
         const { deepseek } = await runAdminAction({ kind: "credentials.describe" }, environment);
-        return deepseek.configured ? [{ key: "deepseek-api-key", label: "DeepSeek API key", harness: "paseo-harness", provider: PROVIDER_ID, input: {} }] : [];
+        return deepseek.configured ? [{ key: "deepseek-api-key", label: "DeepSeek API key", harness: "Paseo Harness", provider: PROVIDER_ID, input: {} }] : [];
       } catch {
         return [];
       }

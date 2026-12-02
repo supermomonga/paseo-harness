@@ -155,7 +155,7 @@ function usageSource(provider: string, label: string, store: QuotaStore, read: (
       const reading = store.get(provider) ?? (await read(provider));
       return reading.result.status === "not-configured"
         ? []
-        : [{ key: provider, label: `${label} subscription`, harness: "paseo-harness", provider: PROVIDER_ID, input: {} }];
+        : [{ key: provider, label: `${label} subscription`, harness: "Paseo Harness", provider: PROVIDER_ID, input: {} }];
     },
     async fetch() {
       return usageReport(store.get(provider) ?? (await read(provider)));

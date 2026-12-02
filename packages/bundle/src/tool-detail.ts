@@ -69,7 +69,7 @@ export function toolDetail(name: string, args: Args, output?: string): ProviderT
     case "subagent":
       return {
         type: "sub_agent",
-        subAgentType: "paseo-harness",
+        subAgentType: "Paseo Harness",
         ...(text(args.description) ? { description: text(args.description)! } : {}),
         log: output ?? "",
       };

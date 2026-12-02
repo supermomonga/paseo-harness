@@ -27,7 +27,7 @@ export function createProvider(dependencies: ProviderDependencies): ProviderRegi
   const environment = dependencies.environment ?? process.env;
   return {
     id: PROVIDER_ID,
-    label: "paseo-harness",
+    label: "Paseo Harness",
     description: "DeepSeek Harness (dsh) as a Paseo-dedicated agent",
     icon: "icon.svg",
     docsUrl: DOCS_URL,
