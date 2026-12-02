@@ -312,3 +312,77 @@ describe("provider proxies", () => {
     expect(parseProxies("not json")).toEqual({});
   });
 });
+
+describe("Experiential Labs", () => {
+  const publicCatalog = {
+    models: [
+      { model: { slug: "claude-opus-5.5", display_name: "Claude Opus 5.5", input_modalities: ["text", "image", "pdf"], output_modalities: ["text"] }, providers: [] },
+      { model: { slug: "gpt-6-luna", display_name: "GPT-6 Luna", input_modalities: ["text"], output_modalities: ["text"] }, providers: [{ capabilities: { supported_reasoning_efforts: ["none", "low", "high"] } }] },
+      { model: { slug: "whisper-x", input_modalities: ["audio"], output_modalities: ["text"] }, providers: [] },
+      { model: { slug: "image-gen", input_modalities: ["text"], output_modalities: ["image"] }, providers: [] },
+    ],
+  };
+  const keyList = {
+    object: "list",
+    data: [
+      { id: "claude-opus-5.5", context_window_tokens: 1000000, maximum_output_tokens: 128000, supports_reasoning: true, supported_reasoning_efforts: ["low", "medium", "high", "max"], input_cost_per_million_tokens_usd: 4, output_cost_per_million_tokens_usd: 20, data_policy: { zdr: true } },
+      { id: "gpt-6-luna", context_window_tokens: 1050000, maximum_output_tokens: 128000, pricing: { input_nano_usd_per_million_tokens: 1250000000, output_nano_usd_per_million_tokens: 10000000000 } },
+      { id: "gpt-6-luna:free", context_window_tokens: 1050000, maximum_output_tokens: 128000 },
+      { id: "whisper-x", context_window_tokens: 1000 },
+      { id: "image-gen", context_window_tokens: 1000 },
+      { id: "claude-fable-5-batch", context_window_tokens: 200000 },
+      { id: "jev-latest", context_window_tokens: 1000 },
+      { id: "no-context" },
+    ],
+  };
+
+  test("lists the chat models the key may call, named and typed from the public catalog", async () => {
+    const { parseKeyCatalog, parsePublicCatalog } = await import("./explabs.js");
+    const catalog = parseKeyCatalog(keyList, parsePublicCatalog(publicCatalog), "xpl_key", 1);
+    expect(catalog.models.map((model) => [model.id, model.name, model.input, model.zdr])).toEqual([
+      ["claude-opus-5.5", "Claude Opus 5.5", ["text", "image"], true],
+      ["gpt-6-luna", "GPT-6 Luna", ["text"], false],
+      ["gpt-6-luna:free", "GPT-6 Luna (free)", ["text"], false],
+    ]);
+    // A model without its own levels takes the public catalog's.
+    expect(catalog.models[1]).toMatchObject({ efforts: ["none", "low", "high"], reasoning: true, pricing: { input: 1.25, output: 10 } });
+    expect(catalog.models[0]).toMatchObject({ contextWindow: 1000000, maxOutputTokens: 128000, pricing: { input: 4, output: 20 } });
+    expect(catalog.key).not.toContain("xpl_key");
+  });
+
+  test("speaks Anthropic Messages to Claude and Chat Completions to the rest, with each model's levels", async () => {
+    const { explabsPiModel, explabsThinkingLevelMap, parseKeyCatalog, parsePublicCatalog } = await import("./explabs.js");
+    const [claude, gpt] = parseKeyCatalog(keyList, parsePublicCatalog(publicCatalog), "k", 1).models.map(explabsPiModel);
+    expect([claude?.api, claude?.baseUrl, gpt?.api, gpt?.baseUrl]).toEqual(["anthropic-messages", "https://api.experientiallabs.ai", "openai-completions", "https://api.experientiallabs.ai/v1"]);
+    expect(explabsThinkingLevelMap(["none", "low", "high"])).toEqual({ off: "none", minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: null });
+    expect(gpt?.thinkingLevelMap).toMatchObject({ off: "none", low: "low", high: "high" });
+  });
+
+  test("reads the plan, credits, allowances, and each included model's token windows", async () => {
+    const { explabsUsage } = await import("./quota.js");
+    const usage = explabsUsage({
+      data: {
+        total_credits: 120,
+        total_usage: 37.5,
+        plan: {
+          tier: "pro",
+          allowance: {
+            today: { used_credits: 350, limit_credits: 700, remaining_credits: 350, resets_at: "2026-12-03T00:00:00Z" },
+            billing_cycle: { used_credits: 2100, limit_credits: 21000, remaining_credits: 18900, resets_at: "2026-12-31T00:00:00Z" },
+          },
+          included_models: [{ slug: "claude-opus-5.5", name: "Claude Opus 5.5", windows: [{ window: "5h", used_tokens: 1000, limit_tokens: 1000, remaining_tokens: 0, resets_at: "2026-12-02T15:00:00Z" }] }],
+        },
+      },
+    });
+    expect(usage.planLabel).toBe("Pro");
+    expect(usage.balances).toEqual([{ id: "credits", label: "Credits", remaining: 82.5, unit: "usd" }]);
+    expect(usage.windows.map((window) => [window.id, window.shortLabel, Math.round(window.usedPct), window.limited, window.summary])).toEqual([
+      ["today", "day", 50, false, undefined],
+      ["cycle", "cycle", 10, false, undefined],
+      ["model:claude-opus-5.5:5h", "5h", 100, true, false],
+    ]);
+    expect(usage.windows[2]?.label).toBe("Claude Opus 5.5: 5-hour tokens");
+    // The Free plan has no allowance and a null plan reads as credits only.
+    expect(explabsUsage({ data: { total_credits: 5, total_usage: 1, plan: null } })).toEqual({ windows: [], balances: [{ id: "credits", label: "Credits", remaining: 4, unit: "usd" }] });
+  });
+});

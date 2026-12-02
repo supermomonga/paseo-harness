@@ -16,12 +16,17 @@ const readJson = (file: string): Promise<Record<string, unknown> | undefined> =>
  */
 async function commandCodeFacts(home: string): Promise<string> {
   const cache = join(home, "cache", "paseo-harness");
-  const [plan, catalog] = await Promise.all([readJson(join(cache, "commandcode-plan.json")), readJson(join(cache, "commandcode-catalog.json"))]);
+  const [plan, catalog, explabs] = await Promise.all([
+    readJson(join(cache, "commandcode-plan.json")),
+    readJson(join(cache, "commandcode-catalog.json")),
+    readJson(join(cache, "explabs-catalog.json")),
+  ]);
   const models = Array.isArray(catalog?.models)
     ? (catalog.models as Array<Record<string, unknown>>).map((model) => [model.id, model.name, model.hidden, model.zdr, model.minimumPlan, model.category])
     : [];
   return createHash("sha256")
-    .update(JSON.stringify([plan?.planId ?? null, models]))
+    // Experiential Labs' models follow the key's catalog (ADR 27).
+    .update(JSON.stringify([plan?.planId ?? null, models, explabs?.key ?? null, Array.isArray(explabs?.models) ? (explabs.models as Array<{ id?: unknown }>).map((model) => model.id) : []]))
     .digest("hex")
     .slice(0, 16);
 }

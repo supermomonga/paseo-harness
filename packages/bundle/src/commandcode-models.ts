@@ -1,13 +1,14 @@
 import type { Context } from "@deepseek-ai/cordis";
-import type { CommandCodeModels } from "@supermomonga/paseo-harness-protocol";
+import type { RouteModels } from "@supermomonga/paseo-harness-protocol";
 import { fetchPlan, loadCatalog, loadPlan, planIncludes, planName, type PlanReading } from "./commandcode-catalog.js";
+import { loadExplabsCatalog } from "./explabs-catalog.js";
 import { providerKey } from "./quota.js";
 
 /**
  * Command Code's visible models with the key's plan, for the Models tab's model picker (ADR 20).
  * A key typed into the form is used for this request only; otherwise the stored key is.
  */
-export async function commandCodeModels(ctx: Context, typedKey: string | undefined): Promise<CommandCodeModels> {
+export async function commandCodeModels(ctx: Context, typedKey: string | undefined): Promise<RouteModels> {
   const log = (message: string) => ctx.logger.warn(`commandcode.models: ${message}`);
   const typed = typedKey?.trim() || undefined;
   const key = typed ?? (await providerKey(ctx, "commandcode"));
@@ -35,5 +36,17 @@ export async function commandCodeModels(ctx: Context, typedKey: string | undefin
           ...(!included && typeof model.minimumPlan === "string" ? { needsPlan: planName(model.minimumPlan) } : {}),
         };
       }),
+  };
+}
+
+/** Experiential Labs' models for the picker: every model the key may call (ADR 27). */
+export async function explabsModels(ctx: Context, typedKey: string | undefined): Promise<RouteModels> {
+  const log = (message: string) => ctx.logger.warn(`route.models: ${message}`);
+  const typed = typedKey?.trim() || undefined;
+  const key = typed ?? (await providerKey(ctx, "explabs"));
+  const catalog = key === undefined ? undefined : await loadExplabsCatalog(key, log, { fresh: typed !== undefined });
+  return {
+    catalog: catalog !== undefined,
+    models: (catalog?.models ?? []).map((model) => ({ id: model.id, name: model.name, zdr: model.zdr, included: true })),
   };
 }

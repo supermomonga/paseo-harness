@@ -40,7 +40,7 @@ export type AdminAction =
   | { kind: "models.apply"; steps: ModelsStep[]; versions: Record<string, string> }
   | { kind: "models.discover"; settingsNs: string; request: ModelDiscoveryRequest }
   | { kind: "quota.fetch"; provider: string }
-  | { kind: "commandcode.models"; apiKey?: string }
+  | { kind: "route.models"; provider: string; apiKey?: string }
   | { kind: "goals.settings" }
   | { kind: "goals.apply"; maxRounds: number | null; version: string }
   | { kind: "plugins.settings" }
@@ -171,6 +171,8 @@ export interface QuotaWindowState {
   limited: boolean;
   resetsAt?: string;
   durationSeconds?: number;
+  /** Whether short summaries show it; false for detail such as one model's limit. Default: yes, except a monthly window. */
+  summary?: boolean;
 }
 
 /** A reading of a provider's subscription usage, taken by dsh with the key it stores. */
@@ -210,8 +212,8 @@ export interface CredentialSummary {
   masked?: string;
 }
 
-/** One model of Command Code's catalog, as the Models tab's model picker offers it (ADR 20). */
-export interface CommandCodeModelState {
+/** One model of a bundled route's catalog, as the Models tab's model picker offers it (ADR 20, ADR 27). */
+export interface RouteModelState {
   id: string;
   name: string;
   /** Whether the model supports zero data retention. */
@@ -223,12 +225,13 @@ export interface CommandCodeModelState {
 }
 
 /** Command Code's visible models with the key's plan. */
-export interface CommandCodeModels {
-  /** The plan in force; null when the organization has none; absent when it could not be read. */
+/** A bundled route's visible models, with the key's plan where the provider has plans that gate models. */
+export interface RouteModels {
+  /** The plan in force; null when the organization has none; absent when it could not be read or does not gate models. */
   plan?: { id: string; label: string } | null;
   /** Whether the model catalog could be read. */
   catalog: boolean;
-  models: CommandCodeModelState[];
+  models: RouteModelState[];
 }
 
 /** dsh's default round limit for new goals, from the `goal` plugin's settings. */
@@ -321,7 +324,7 @@ export interface AdminResults {
   "goals.settings": GoalSettingsState;
   "goals.apply": GoalSettingsState;
   "quota.fetch": QuotaReading;
-  "commandcode.models": CommandCodeModels;
+  "route.models": RouteModels;
   "models.snapshot": ModelsSnapshot;
   "models.apply": ModelsApplyResult;
   "models.discover": { models: DiscoveredModel[] };

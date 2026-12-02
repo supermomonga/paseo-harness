@@ -18,7 +18,7 @@ import { ManagedRuntimeInstaller } from "./server/runtime/installer.js";
 import { harnessHome, OVERRIDE_ENV } from "./server/runtime/layout.js";
 import { provisionProfile } from "./server/runtime/profile.js";
 import { goalSettingsApplyRpc, goalSettingsRpc, pluginSettingsApplyRpc, pluginSettingsRpc, systemPromptApplyRpc } from "./shared/plugin-settings.js";
-import { commandCodeModelsRpc, modelsApplyRpc, modelsDiscoverRpc, modelsViewRpc } from "./shared/models.js";
+import { modelsApplyRpc, modelsDiscoverRpc, modelsViewRpc, routeModelsRpc } from "./shared/models.js";
 import { runtimeInstallRpc, runtimeRemoveRpc, runtimeStatusRpc } from "./shared/runtime.js";
 
 const log = (level: "info" | "warn" | "error", message: string) =>
@@ -95,7 +95,7 @@ export default function contribute(server: PluginServerContext): () => void {
     return result;
   });
   server.handle(modelsDiscoverRpc, (input) => models.discover(input));
-  server.handle(commandCodeModelsRpc, (input) => models.commandCode(input));
+  server.handle(routeModelsRpc, (input) => models.routeModels(input));
   server.handle(goalSettingsRpc, () => runAdminAction({ kind: "goals.settings" }, environment));
   server.handle(goalSettingsApplyRpc, (input) => runAdminAction({ kind: "goals.apply", maxRounds: input.maxRounds, version: input.version }, environment));
   server.handle(pluginSettingsRpc, () => runAdminAction({ kind: "plugins.settings" }, environment));

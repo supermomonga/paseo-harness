@@ -52,7 +52,7 @@ export function usageReport(reading: QuotaReading): UsageReport {
           id: window.id,
           label: window.label,
           shortLabel: window.shortLabel,
-          summary: window.id !== "monthly",
+          summary: window.summary ?? window.id !== "monthly",
           usedPct: window.usedPct,
           remainingPct: 100 - window.usedPct,
           resetsAt: window.resetsAt ?? null,

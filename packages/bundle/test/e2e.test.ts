@@ -144,7 +144,7 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       {
         role,
         cwd: workspace,
-        env: { ...process.env, DSH_TELEMETRY_MODE: "DISABLED", DEEPSEEK_API_KEY: "mock-key", DEEPSEEK_BASE_URL: `${baseURL}/v1`, PASEO_HARNESS_COMMANDCODE_CATALOG: "off" },
+        env: { ...process.env, DSH_TELEMETRY_MODE: "DISABLED", DEEPSEEK_API_KEY: "mock-key", DEEPSEEK_BASE_URL: `${baseURL}/v1`, PASEO_HARNESS_COMMANDCODE_CATALOG: "off", PASEO_HARNESS_EXPLABS_CATALOG: "off" },
       },
     );
 

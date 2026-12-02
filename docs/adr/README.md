@@ -24,3 +24,4 @@
 * [24. Warn on the Plugins tab when a web provider cannot authenticate](0024-warn-on-the-plugins-tab-when-a-web-provider-cannot-authenticate.md)
 * [25. Edit the persona text and switches of dsh's system prompt on the Plugins tab](0025-edit-the-persona-text-and-switches-of-dsh-s-system-prompt-on-the-plugins-tab.md)
 * [26. Route each model provider through its own proxy](0026-route-each-model-provider-through-its-own-proxy.md)
+* [27. Bundle an Experiential Labs provider with its usage](0027-bundle-an-experiential-labs-provider-with-its-usage.md)

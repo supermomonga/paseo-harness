@@ -8,6 +8,7 @@ import { z } from "zod";
 export const QUOTA_PROVIDERS: Readonly<Record<string, { label: string; defaultIntervalMinutes: number }>> = {
   "opencode-go": { label: "OpenCode Go", defaultIntervalMinutes: 10 },
   commandcode: { label: "Command Code", defaultIntervalMinutes: 10 },
+  explabs: { label: "Experiential Labs", defaultIntervalMinutes: 10 },
 };
 
 export const quotaSupported = (provider: string): boolean => Object.hasOwn(QUOTA_PROVIDERS, provider);
@@ -34,6 +35,8 @@ const QuotaWindowSchema = z.object({
   limited: z.boolean(),
   resetsAt: z.string().optional(),
   durationSeconds: z.number().optional(),
+  /** Whether short summaries show it; false for detail such as one model's limit. */
+  summary: z.boolean().optional(),
 });
 
 export const QuotaReadingSchema = z.object({
@@ -84,7 +87,9 @@ export function quotaSummary(reading: QuotaReadingView | undefined): string | un
   if (reading === undefined) return undefined;
   switch (reading.result.status) {
     case "available": {
-      const parts = reading.result.windows.map((window) => `${window.shortLabel} ${Math.round(window.usedPct)}%${window.limited ? " (limited)" : ""}`);
+      const parts = reading.result.windows
+        .filter((window) => window.summary !== false)
+        .map((window) => `${window.shortLabel} ${Math.round(window.usedPct)}%${window.limited ? " (limited)" : ""}`);
       for (const balance of reading.result.balances ?? []) parts.push(balance.unit === "usd" ? `$${balance.remaining.toFixed(2)} left` : `${balance.remaining} ${balance.label.toLowerCase()} left`);
       return parts.join(" · ") || "No limits reported";
     }

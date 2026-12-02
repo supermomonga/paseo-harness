@@ -10,6 +10,7 @@ import {
   inputFallback,
   isPlainObject,
   keyView,
+  catalogLayout,
   layoutOf,
   modelFailure,
   planApply,
@@ -25,7 +26,7 @@ import { protocolLabel, protocolReasoningLevels } from "../../shared/provider-ru
 import { Button } from "../controls";
 import { describeError } from "../value";
 import { ApiKeyField } from "./ApiKeyField";
-import { CommandCodeModelList } from "./CommandCodeModelList";
+import { RouteModelList } from "./RouteModelList";
 import { Check, Field, Fold, Line, Segmented, TextBox } from "./kit";
 import { ModelListEditor } from "./ModelListEditor";
 import { ProxyField, proxyDraftFailure, proxyStep, type ProxyDraft } from "./ProxyField";
@@ -134,7 +135,7 @@ export function ProviderEditor({
   const levels = protocolReasoningLevels(protocol, namespace?.reasoningLevels ?? []);
   const modelProblem = useMemo(() => {
     // Command Code's chosen models are IDs from its catalog, not model rows.
-    if (layout === "commandcode") return undefined;
+    if (catalogLayout(layout)) return undefined;
     if (overridden) return modelFailure(shownModels) ?? (declared ? reasoningFailure(shownModels, levels.levels, levels.levelsOnly) : undefined);
     if (declared && levels.levelsOnly) return reasoningFailure(arrayAt(effective, "models") ?? [], levels.levels, levels.levelsOnly);
     return undefined;
@@ -263,7 +264,7 @@ export function ProviderEditor({
               );
             })}
           </Field>
-        ) : (
+        ) : layout === "explabs" ? null : (
           <Field label="Base URL" hint={baseUrlHint} theme={theme}>
             <TextBox
               label="Base URL"
@@ -303,10 +304,11 @@ export function ProviderEditor({
             theme={theme}
           />
         ) : null}
-        {layout === "commandcode" ? (
-          <CommandCodeModelList
+        {catalogLayout(layout) ? (
+          <RouteModelList
+            provider={row.provider}
             chosen={chosenModels}
-            zdrOnly={flag("zdrOnly")}
+            zdrOnly={layout === "commandcode" && flag("zdrOnly")}
             typedKey={key.kind === "typed" ? key.text.trim() : ""}
             onChange={(chosen) => setField("models", chosen)}
             disabled={disabled}

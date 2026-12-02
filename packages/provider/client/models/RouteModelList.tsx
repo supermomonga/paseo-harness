@@ -2,7 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
-import { commandCodeModelsRpc, type CommandCodeModelsView } from "../../shared/models";
+import { routeModelsRpc, type RouteModelsView } from "../../shared/models";
 import { adoptChosen, chosenPicked, chosenProblem, commandCodeCandidates } from "../../shared/models-logic";
 import { Button } from "../controls";
 import { describeError } from "../value";
@@ -10,10 +10,12 @@ import { Field, IconButton, Line, MONO } from "./kit";
 import { ModelPicker, type PickerState } from "./ModelListEditor";
 
 /**
- * Which Command Code models Paseo lists (ADR 20): every model the plan includes, or the ones the
- * user chose, in order. Models the plan does not include are offered nowhere.
+ * Which of a bundled route's models Paseo lists (ADR 20, ADR 27): every model the key may use, or
+ * the ones the user chose, in order. Command Code's models outside the plan are offered nowhere;
+ * Experiential Labs lists only what the key may call.
  */
-export function CommandCodeModelList({
+export function RouteModelList({
+  provider,
   chosen,
   zdrOnly,
   typedKey,
@@ -21,6 +23,8 @@ export function CommandCodeModelList({
   disabled,
   theme,
 }: {
+  /** The route: commandcode or explabs. */
+  provider: string;
   /** The chosen model IDs; empty lists every model the plan includes. */
   chosen: readonly string[];
   zdrOnly: boolean;
@@ -31,21 +35,21 @@ export function CommandCodeModelList({
   disabled: boolean;
   theme: PluginTheme;
 }) {
-  const read = useRpc(commandCodeModelsRpc);
-  const [data, setData] = useState<{ view: CommandCodeModelsView; key: string } | undefined>();
+  const read = useRpc(routeModelsRpc);
+  const [data, setData] = useState<{ view: RouteModelsView; key: string } | undefined>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picker, setPicker] = useState<PickerState | null>(null);
 
-  const load = async (key: string): Promise<CommandCodeModelsView | undefined> => {
+  const load = async (key: string): Promise<RouteModelsView | undefined> => {
     setLoading(true);
     setError(null);
     try {
-      const view = await read(key ? { apiKey: key } : {});
+      const view = await read({ provider, ...(key ? { apiKey: key } : {}) });
       setData({ view, key });
       return view;
     } catch (cause) {
-      setError(describeError(cause, "Command Code's models could not be read."));
+      setError(describeError(cause, `${provider === "commandcode" ? "Command Code" : "Experiential Labs"}'s models could not be read.`));
       return undefined;
     } finally {
       setLoading(false);
@@ -67,7 +71,7 @@ export function CommandCodeModelList({
     const current = data && data.key === typedKey ? data.view : await load(typedKey);
     if (!current) return;
     const offered = commandCodeCandidates(current.models, zdrOnly);
-    if (offered.length === 0) setError("Command Code listed no models for this plan.");
+    if (offered.length === 0) setError(provider === "commandcode" ? "Command Code listed no models for this plan." : "Experiential Labs listed no models for this key.");
     else setPicker({ candidates: offered, picked: chosenPicked(chosen, offered), search: "" });
   };
 
@@ -79,9 +83,16 @@ export function CommandCodeModelList({
     onChange(next);
   };
 
+  // Command Code's plans gate its models; Experiential Labs lists only what the key may call.
+  const gated = provider === "commandcode";
+  const label = gated ? "Command Code" : "Experiential Labs";
   const planLine = (() => {
-    if (!view) return loading ? "Reading your plan…" : undefined;
-    if (!view.catalog) return "Command Code's model catalog could not be read; the list follows it once it can.";
+    if (!view) return loading ? (gated ? "Reading your plan…" : "Reading the models your key may call…") : undefined;
+    if (!view.catalog)
+      return gated
+        ? "Command Code's model catalog could not be read; the list follows it once it can."
+        : "Experiential Labs' model list could not be read. Enter or check the API key; the list follows it once it can.";
+    if (!gated) return `Your key may call ${view.models.length} models.`;
     if (view.plan === undefined) return "The plan could not be read, so every model is listed. Enter or check the API key.";
     if (view.plan === null) return "No plan is active, so every model is listed.";
     const left = view.models.length - included;
@@ -91,7 +102,11 @@ export function CommandCodeModelList({
   return (
     <Field
       label="Models"
-      info="Paseo's model list shows the models your Command Code plan includes. Choose models to list only those, in the order shown here. Models your plan does not include are left out of both."
+      info={
+        gated
+          ? "Paseo's model list shows the models your Command Code plan includes. Choose models to list only those, in the order shown here. Models your plan does not include are left out of both."
+          : `Paseo's model list shows every model your ${label} key may call. Choose models to list only those, in the order shown here.`
+      }
       theme={theme}
     >
       <View style={{ gap: 8 }}>
@@ -105,7 +120,7 @@ export function CommandCodeModelList({
           <ModelPicker
             picker={picker}
             wouldEmpty={picker.candidates.every((candidate) => !picker.picked.has(candidate.id))}
-            note="These are the models your plan includes. Checked models make up Paseo's list."
+            note={gated ? "These are the models your plan includes. Checked models make up Paseo's list." : "These are the models your key may call. Checked models make up Paseo's list."}
             onChange={setPicker}
             onAdopt={() => {
               onChange(adoptChosen(chosen, picker.candidates, picker.picked));
@@ -116,7 +131,7 @@ export function CommandCodeModelList({
         ) : null}
         {chosen.length === 0 ? (
           <Line
-            text={`Paseo lists every model your plan includes${zdrOnly ? " that supports zero data retention" : ""}${view?.catalog ? ` (${candidates.length})` : ""}.`}
+            text={`Paseo lists every model your ${gated ? "plan includes" : "key may call"}${zdrOnly ? " that supports zero data retention" : ""}${view?.catalog ? ` (${candidates.length})` : ""}.`}
             theme={theme}
           />
         ) : (

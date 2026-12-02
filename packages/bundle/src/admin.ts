@@ -2,7 +2,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import type {} from "@deepseek-ai/dsh-settings";
 import { DEEPSEEK_API_KEY_REF, type AdminAction, type AdminResults, type CredentialSummary } from "@supermomonga/paseo-harness-protocol";
-import { commandCodeModels } from "./commandcode-models.js";
+import { commandCodeModels, explabsModels } from "./commandcode-models.js";
 import { applyGoalSettings, goalSettings } from "./goal-settings.js";
 import { applyPluginSettings, pluginSettings } from "./plugin-settings.js";
 import { applySystemPromptSettings } from "./system-prompt-settings.js";
@@ -46,8 +46,10 @@ export async function runAdmin(ctx: Context, action: AdminAction): Promise<Admin
       return { deepseek: await describeKey(ctx) };
     case "quota.fetch":
       return fetchQuota(ctx, action.provider);
-    case "commandcode.models":
-      return commandCodeModels(ctx, action.apiKey);
+    case "route.models":
+      if (action.provider === "explabs") return explabsModels(ctx, action.apiKey);
+      if (action.provider === "commandcode") return commandCodeModels(ctx, action.apiKey);
+      throw new Error(`paseo-harness has no model list for ${action.provider}`);
     case "goals.settings":
       return goalSettings(ctx);
     case "goals.apply":

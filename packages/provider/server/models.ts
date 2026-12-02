@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { RpcInput } from "@getpaseo/plugin";
-import type { commandCodeModelsRpc, modelsApplyRpc, modelsDiscoverRpc, ModelsView } from "../shared/models.js";
+import type { modelsApplyRpc, modelsDiscoverRpc, ModelsView, routeModelsRpc } from "../shared/models.js";
 import { runAdminAction } from "./admin.js";
 import { errorMessage } from "./errors.js";
 import { harnessHome } from "./runtime/layout.js";
@@ -26,8 +26,8 @@ export function createModelsHandlers(environment: NodeJS.ProcessEnv = process.en
     discover(input: RpcInput<typeof modelsDiscoverRpc>) {
       return runAdminAction({ kind: "models.discover", settingsNs: input.settingsNs, request: input.request }, environment);
     },
-    commandCode(input: RpcInput<typeof commandCodeModelsRpc>) {
-      return runAdminAction({ kind: "commandcode.models", ...(input.apiKey ? { apiKey: input.apiKey } : {}) }, environment);
+    routeModels(input: RpcInput<typeof routeModelsRpc>) {
+      return runAdminAction({ kind: "route.models", provider: input.provider, ...(input.apiKey ? { apiKey: input.apiKey } : {}) }, environment);
     },
   };
 }

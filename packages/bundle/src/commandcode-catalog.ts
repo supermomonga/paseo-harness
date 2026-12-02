@@ -1,7 +1,4 @@
-import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { keyId, readCache, writeCache } from "./harness-cache.js";
 import { proxyRouteHeaders } from "./provider-proxy.js";
 
 /**
@@ -87,24 +84,6 @@ export function parseCatalog(client: unknown, plain: unknown, now = Date.now()):
   return { format: CATALOG_FORMAT, fetchedAt: now, refreshAfterSeconds: refresh && refresh > 0 ? refresh : DEFAULT_REFRESH_SECONDS, models };
 }
 
-const cacheDir = () => join(process.env.DSH_HOME || join(homedir(), ".dsh"), "cache", "paseo-harness");
-
-async function readJson(file: string): Promise<unknown> {
-  try {
-    return JSON.parse(await readFile(join(cacheDir(), file), "utf8"));
-  } catch {
-    return undefined;
-  }
-}
-
-async function writeJson(file: string, value: unknown): Promise<void> {
-  const path = join(cacheDir(), file);
-  await mkdir(dirname(path), { recursive: true });
-  const temporary = `${path}.${process.pid}.tmp`;
-  await writeFile(temporary, JSON.stringify(value), { mode: 0o600 });
-  await rename(temporary, path);
-}
-
 async function fetchJson(url: string, headers: Record<string, string> = {}): Promise<unknown> {
   // Command Code's proxy, if the user set one, carries these requests too (ADR 26).
   const response = await fetch(url, {
@@ -118,13 +97,13 @@ async function fetchJson(url: string, headers: Record<string, string> = {}): Pro
 /** Command Code's catalog: fetched when the cached copy is due, else the cache. Never throws. */
 export async function loadCatalog(log: (message: string) => void): Promise<Catalog | undefined> {
   if (process.env.PASEO_HARNESS_COMMANDCODE_CATALOG === "off") return undefined;
-  const stored = (await readJson("commandcode-catalog.json")) as Catalog | undefined;
+  const stored = (await readCache("commandcode-catalog.json")) as Catalog | undefined;
   const cached = stored && stored.format === CATALOG_FORMAT && Array.isArray(stored.models) && typeof stored.fetchedAt === "number" ? stored : undefined;
   if (cached && Date.now() - cached.fetchedAt < cached.refreshAfterSeconds * 1000) return cached;
   try {
     const [client, plain] = await Promise.all([fetchJson(`${OPENAI_BASE}/models?view=client`), fetchJson(`${OPENAI_BASE}/models`).catch(() => undefined)]);
     const catalog = parseCatalog(client, plain);
-    await writeJson("commandcode-catalog.json", catalog).catch(() => undefined);
+    await writeCache("commandcode-catalog.json", catalog).catch(() => undefined);
     return catalog;
   } catch (error) {
     log(`Command Code's model catalog could not be fetched${cached ? "; using the cached copy" : ""}: ${error instanceof Error ? error.message : String(error)}`);
@@ -231,16 +210,15 @@ interface PlanCache extends PlanReading {
 }
 
 /** Identifies a key in the cache without storing it. */
-const keyId = (key: string) => createHash("sha256").update(key).digest("hex").slice(0, 32);
 
 /** Remembers the plan a key was last read on. */
 export async function rememberPlan(key: string, planId: string | null, observedAt = Date.now()): Promise<void> {
-  await writeJson("commandcode-plan.json", { key: keyId(key), planId, observedAt } satisfies PlanCache).catch(() => undefined);
+  await writeCache("commandcode-plan.json", { key: keyId(key), planId, observedAt } satisfies PlanCache).catch(() => undefined);
 }
 
 /** The plan last read with this key, however old. */
 export async function cachedPlan(key: string): Promise<PlanReading | undefined> {
-  const cache = (await readJson("commandcode-plan.json")) as PlanCache | undefined;
+  const cache = (await readCache("commandcode-plan.json")) as PlanCache | undefined;
   if (!cache || cache.key !== keyId(key) || typeof cache.observedAt !== "number" || !(typeof cache.planId === "string" || cache.planId === null)) return undefined;
   return { planId: cache.planId, observedAt: cache.observedAt };
 }

@@ -1,15 +1,12 @@
 import type { Context, Volatile } from "@deepseek-ai/cordis";
 import type {} from "@deepseek-ai/cordis-plugin-loader";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
-import { assertUsableApiKey, LlmError, resolveRetryPolicy, RetryPolicySchema, type LlmConfigurableProvider, type LlmModelInfo, type RetryPolicyConfig } from "@deepseek-ai/dsh-llm";
-import { PiAiAdapter, type ResolvedPiAiProviderProfile } from "@deepseek-ai/dsh-llm-pi-ai";
+import { RetryPolicySchema, type RetryPolicyConfig } from "@deepseek-ai/dsh-llm";
 import z from "@deepseek-ai/schemastery";
-import type { Api, Model, Provider } from "@earendil-works/pi-ai";
-import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
-import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
-import { createProvider } from "@earendil-works/pi-ai/models";
-import { installProviderProxies, markProxyRoute } from "./provider-proxy.js";
+import type { Api, Model } from "@earendil-works/pi-ai";
 import { API_ROOT, KEY_REFS, listedModels, loadCatalog, loadPlan, OPENAI_BASE, type Catalog, type CatalogModel, type PlanReading } from "./commandcode-catalog.js";
+import { registerPiRoute, scheduleRefreshes, THINKING_LEVELS } from "./pi-route.js";
+import { installProviderProxies } from "./provider-proxy.js";
 
 export { parseCatalog, type Catalog, type CatalogModel } from "./commandcode-catalog.js";
 
@@ -30,7 +27,6 @@ const ANTHROPIC_BASE = `${API_ROOT}/provider`;
 const DEFAULT_REFRESH_SECONDS = 900;
 const PLAN_CHECK_MS = 5 * 60_000;
 const DEFAULT_MAX_OUTPUT = 65_536;
-const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
 export interface Config {
   apiKeyEnv: Volatile<string>;
@@ -106,57 +102,12 @@ export function routeModels(catalog: Catalog | undefined, options: { zdr: boolea
   return servedModels(catalog, options).map((entry) => piModel(entry, options));
 }
 
-function piProvider(models: Model<Api>[]): Provider {
-  return createProvider({
-    id: ROUTE,
-    name: DISPLAY_NAME,
-    baseUrl: OPENAI_BASE,
-    // The adapter resolves the key through dsh's credentials and hands it to each request.
-    auth: { apiKey: { name: DISPLAY_NAME, resolve: ({ credential }) => Promise.resolve({ auth: credential?.key === undefined ? {} : { apiKey: credential.key }, source: DISPLAY_NAME }) } },
-    models,
-    api: { "anthropic-messages": anthropicMessagesApi(), "openai-completions": openAICompletionsApi() },
-  } as Parameters<typeof createProvider>[0]) as Provider;
-}
-
-type AdapterOptions = ConstructorParameters<typeof PiAiAdapter>[0];
-
-/**
- * dsh's pi-ai adapter, listing only the models the plan includes or the user chose, in order. A
- * model left out of the list still serves a request that names it, such as an agent's earlier
- * choice, so narrowing the list never breaks a running agent. Listing and resolving wait until
- * the catalog and the plan are read, so the route can register before they are.
- */
-class CommandCodeAdapter extends PiAiAdapter {
-  readonly #ready: Promise<unknown>;
-  readonly #listed: () => readonly string[];
-
-  constructor(options: AdapterOptions, ready: Promise<unknown>, listed: () => readonly string[]) {
-    super(options);
-    this.#ready = ready;
-    this.#listed = listed;
-  }
-
-  override async listModels(provider: string): Promise<readonly LlmModelInfo[]> {
-    await this.#ready;
-    const models = await super.listModels(provider);
-    const rank = new Map(this.#listed().map((id, index) => [id, index]));
-    return models.filter((model) => rank.has(model.id)).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
-  }
-
-  override async resolveModel(...args: Parameters<PiAiAdapter["resolveModel"]>): ReturnType<PiAiAdapter["resolveModel"]> {
-    await this.#ready;
-    return super.resolveModel(...args);
-  }
-}
-
 // --- plugin -----------------------------------------------------------------------------------
 
 export async function apply(ctx: Context, config: Config): Promise<void> {
-  const settingsNs = ctx.fiber.entry?.options.id ?? name;
   const log = (message: string) => ctx.logger.warn(`llm-commandcode: ${message}`);
   let catalog: Catalog | undefined;
   let plan: PlanReading | undefined;
-  let memo: { key: string; profiles: ReadonlyMap<string, ResolvedPiAiProviderProfile> } | undefined;
 
   const storedKey = async (): Promise<string | undefined> => {
     const credentials = ctx.get("credentials");
@@ -180,115 +131,37 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     await refreshPlan();
   })().catch((error: unknown) => log(`reading the catalog or the plan failed: ${error instanceof Error ? error.message : String(error)}`));
 
-  const profiles = (): ReadonlyMap<string, ResolvedPiAiProviderProfile> => {
-    const options = { zdr: config.zdr.get(), zdrOnly: config.zdrOnly.get() };
-    const apiKeyEnv = config.apiKeyEnv.get();
-    const retryPolicy = config.retryPolicy.get();
-    const key = JSON.stringify([catalog?.fetchedAt ?? 0, options, apiKeyEnv, retryPolicy ?? null]);
-    if (memo?.key === key) return memo.profiles;
-    const models = routeModels(catalog, options);
-    const profile = {
-      provider: ROUTE,
-      displayName: DISPLAY_NAME,
-      apiKeyEnv: credentialRef(apiKeyEnv),
-      streamIdleTimeoutMs: 300_000,
-      maxRequestImageBytes: 20_971_520,
-      maxRequestImages: 50,
-      imageOffloadCountQuantum: 20,
-      requestImagePixelBudget: 4_194_304,
-      requestImageMaxBytes: 1_048_576,
-      retryPolicy: resolveRetryPolicy(retryPolicy as RetryPolicyConfig | undefined, "llm-commandcode: retryPolicy"),
-      configuredMaxTokens: new Map(),
-      modelErrors: new Map(),
-      piProvider: piProvider(models),
-      ...(catalog === undefined ? { catalogError: "Command Code's model catalog is not available yet" } : {}),
-    } as unknown as ResolvedPiAiProviderProfile;
-    memo = { key, profiles: new Map([[ROUTE, profile]]) };
-    return memo.profiles;
-  };
-
-  const listed = (): string[] =>
-    listedModels(servedModels(catalog, { zdrOnly: config.zdrOnly.get() }), plan?.planId, config.models.get() ?? []).map((model) => model.id);
-
-  const resolveApiKey = async (_provider: string, profile: ResolvedPiAiProviderProfile): Promise<string | undefined> => {
-    const credentials = ctx.get("credentials");
-    const refs = [String(profile.apiKeyEnv), ...KEY_REFS.filter((ref) => ref !== String(profile.apiKeyEnv))];
-    for (const ref of refs) {
-      const hit = (await credentials?.resolve(credentialRef(ref)))?.value;
-      if (hit) return assertUsableApiKey(hit, "llm-commandcode", credentialRef(ref));
-    }
-    throw new LlmError(
-      `llm-commandcode: no Command Code API key; store ${refs[0]} on the plugin's Models tab or export it`,
-      "MISSING_CREDENTIAL",
-    );
-  };
-
-  const adapter = new CommandCodeAdapter(
-    {
-      profiles,
-      resolveApiKey,
-      prepareHeaders: (request, headers) => markProxyRoute(request.provider, headers),
-      auth: {
-        credentials: { read: () => Promise.resolve(undefined), write: () => Promise.resolve(), delete: () => Promise.resolve() },
-        authContext: { env: () => Promise.resolve(undefined), fileExists: () => Promise.resolve(false) },
-      } as unknown as AdapterOptions["auth"],
-    },
-    ready,
-    listed,
-  );
-
-  const directory: LlmConfigurableProvider = {
-    provider: ROUTE,
+  const registered = registerPiRoute(ctx, {
+    plugin: name,
+    route: ROUTE,
     displayName: DISPLAY_NAME,
-    settingsNs,
-    settingsPath: [],
-    declared: false,
     defaultBaseURL: OPENAI_BASE,
-    nativeAuth: { env: [...KEY_REFS], oauth: false },
-  };
-  try {
-    const registration = ctx.llm.registerAdapter([ROUTE], adapter);
-    ctx.llm.registerConfigurableProviders([directory]);
-    let retryFacts = JSON.stringify(config.retryPolicy.get() ?? null);
-    let keyFacts = config.apiKeyEnv.get();
-    ctx.on("loader/volatile-update", () => {
-      const next = JSON.stringify(config.retryPolicy.get() ?? null);
-      // The registry captures each route's retry policy at registration.
-      if (next !== retryFacts) {
-        registration.replace([ROUTE]);
-        retryFacts = next;
-      }
-      if (config.apiKeyEnv.get() !== keyFacts) {
-        keyFacts = config.apiKeyEnv.get();
-        void refreshPlan();
-      }
-    });
-  } catch (error) {
-    ctx.logger.error(
-      `llm-commandcode: the "${ROUTE}" route is already registered, for example by a hand-written llm-pi-ai provider; remove that provider to use the bundled one (${error instanceof Error ? error.message : String(error)})`,
-    );
-    return;
-  }
+    keyRefs: KEY_REFS,
+    apiKeyEnv: () => config.apiKeyEnv.get(),
+    retryPolicy: () => config.retryPolicy.get() as RetryPolicyConfig | undefined,
+    models: () => {
+      const options = { zdr: config.zdr.get(), zdrOnly: config.zdrOnly.get() };
+      return {
+        key: JSON.stringify([catalog?.fetchedAt ?? 0, options]),
+        models: routeModels(catalog, options),
+        ...(catalog === undefined ? { catalogError: "Command Code's model catalog is not available yet" } : {}),
+      };
+    },
+    listed: () => listedModels(servedModels(catalog, { zdrOnly: config.zdrOnly.get() }), plan?.planId, config.models.get() ?? []).map((model) => model.id),
+    ready,
+    onKeyChange: () => void refreshPlan(),
+  });
+  if (!registered) return;
 
   // A long-running session follows the catalog as Command Code updates it, and the plan.
-  const timers: ReturnType<typeof setInterval>[] = [];
-  let stopped = false;
-  void ready.then(() => {
-    if (stopped) return;
-    timers.push(
-      setInterval(
-        () =>
-          void loadCatalog(log).then((next) => {
-            if (next && next.fetchedAt !== catalog?.fetchedAt) catalog = next;
-          }),
-        (catalog?.refreshAfterSeconds ?? DEFAULT_REFRESH_SECONDS) * 1000,
-      ),
-      setInterval(() => void refreshPlan(), PLAN_CHECK_MS),
-    );
-    for (const timer of timers) timer.unref?.();
-  });
-  ctx.effect(() => () => {
-    stopped = true;
-    for (const timer of timers) clearInterval(timer);
-  });
+  scheduleRefreshes(ctx, ready, [
+    {
+      everyMs: () => (catalog?.refreshAfterSeconds ?? DEFAULT_REFRESH_SECONDS) * 1000,
+      run: () =>
+        void loadCatalog(log).then((next) => {
+          if (next && next.fetchedAt !== catalog?.fetchedAt) catalog = next;
+        }),
+    },
+    { everyMs: () => PLAN_CHECK_MS, run: () => void refreshPlan() },
+  ]);
 }

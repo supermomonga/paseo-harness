@@ -45,6 +45,27 @@ export function openCodeGoWindows(body: unknown): QuotaWindowState[] {
 }
 
 const SOURCES: Record<string, QuotaSource> = {
+  explabs: {
+    profile: { ns: "llm-explabs", path: [] },
+    fallbackRefs: ["EXPLABS_API_KEY"],
+    async read(key, signal) {
+      const response = await fetch("https://api.experientiallabs.ai/api/v1/credits", {
+        headers: { authorization: `Bearer ${key}`, accept: "application/json", "user-agent": USER_AGENT, ...proxyRouteHeaders("explabs") },
+        signal,
+      });
+      const text = await response.text();
+      let body: unknown;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        body = undefined;
+      }
+      if (response.status === 401 || response.status === 403)
+        return { status: "rejected", httpStatus: response.status, message: errorMessageOf(body) ?? `Experiential Labs answered ${response.status}` };
+      if (!response.ok) return { status: "error", message: errorMessageOf(body) ?? `Experiential Labs answered ${response.status}` };
+      return { status: "available", ...explabsUsage(body) };
+    },
+  },
   "opencode-go": {
     profile: { ns: "llm-pi-ai", path: ["providers", "opencode-go"] },
     fallbackRefs: ["OPENCODE_API_KEY"],
@@ -101,6 +122,79 @@ const SOURCES: Record<string, QuotaSource> = {
     },
   },
 };
+
+/** How long each of Experiential Labs' token windows lasts, and its names. */
+const EXPLABS_WINDOWS: Record<string, { label: string; short: string; seconds?: number }> = {
+  "5h": { label: "5-hour", short: "5h", seconds: 5 * 3600 },
+  day: { label: "daily", short: "day", seconds: 86400 },
+  week: { label: "weekly", short: "wk", seconds: 7 * 86400 },
+  month: { label: "monthly", short: "mo" },
+};
+
+const TIER_LABELS: Record<string, string> = { free: "Free", pro: "Pro", max: "Max", ultra: "Ultra" };
+
+/** One counter of Experiential Labs' usage as a window: used against a limit, in credits or tokens. */
+function explabsWindow(
+  id: string,
+  label: string,
+  shortLabel: string,
+  counter: unknown,
+  extra: { durationSeconds?: number; summary?: boolean },
+): QuotaWindowState[] {
+  const value = (counter ?? {}) as Record<string, unknown>;
+  const used = Number(value.used_credits ?? value.used_tokens ?? value.used ?? Number.NaN);
+  const limit = Number(value.limit_credits ?? value.limit_tokens ?? value.limit ?? Number.NaN);
+  const remaining = Number(value.remaining_credits ?? value.remaining_tokens ?? value.remaining ?? Number.NaN);
+  if (!Number.isFinite(limit) || limit <= 0) return [];
+  const spent = Number.isFinite(used) ? used : Number.isFinite(remaining) ? limit - remaining : 0;
+  const resetsAt = resetIso(value.resets_at);
+  return [
+    {
+      id,
+      label,
+      shortLabel,
+      usedPct: Math.max(0, Math.min(100, (spent / limit) * 100)),
+      limited: Number.isFinite(remaining) ? remaining <= 0 : spent >= limit,
+      ...(resetsAt ? { resetsAt } : {}),
+      ...(extra.durationSeconds !== undefined ? { durationSeconds: extra.durationSeconds } : {}),
+      ...(extra.summary !== undefined ? { summary: extra.summary } : {}),
+    },
+  ];
+}
+
+/**
+ * Experiential Labs' `/api/v1/credits` as usage (ADR 27): the plan, the credit balance, the daily
+ * and billing-cycle allowances, the free models' daily window, and each included model's token
+ * windows, which only the detailed view shows.
+ */
+export function explabsUsage(body: unknown): { windows: QuotaWindowState[]; planLabel?: string; balances?: Array<{ id: string; label: string; remaining: number; unit: "usd" }> } {
+  const data = (unwrap(body) ?? {}) as Record<string, unknown>;
+  const credits = Number(data.total_credits ?? Number.NaN);
+  const usage = Number(data.total_usage ?? Number.NaN);
+  const plan = (data.plan ?? undefined) as Record<string, unknown> | undefined;
+  const tier = typeof plan?.tier === "string" ? plan.tier : undefined;
+  const allowance = (plan?.allowance ?? {}) as Record<string, unknown>;
+  const windows = [
+    ...explabsWindow("today", "Today's allowance", "day", allowance.today, { durationSeconds: 86400 }),
+    ...explabsWindow("cycle", "Billing cycle allowance", "cycle", allowance.billing_cycle, {}),
+    ...explabsWindow("free-today", "Free models today", "free", (plan?.free_core as Record<string, unknown> | undefined)?.today, { durationSeconds: 86400 }),
+  ];
+  for (const model of ((plan?.included_models as Array<Record<string, unknown>> | undefined) ?? [])) {
+    const slug = typeof model.slug === "string" ? model.slug : undefined;
+    if (slug === undefined) continue;
+    const name = typeof model.name === "string" && model.name !== "" ? model.name : slug;
+    for (const window of ((model.windows as Array<Record<string, unknown>> | undefined) ?? [])) {
+      const kind = typeof window.window === "string" ? window.window : "";
+      const known = EXPLABS_WINDOWS[kind] ?? { label: kind, short: kind };
+      windows.push(...explabsWindow(`model:${slug}:${kind}`, `${name}: ${known.label} tokens`, `${known.short}`, window, { ...(known.seconds !== undefined ? { durationSeconds: known.seconds } : {}), summary: false }));
+    }
+  }
+  return {
+    windows,
+    ...(tier ? { planLabel: TIER_LABELS[tier] ?? tier.charAt(0).toUpperCase() + tier.slice(1) } : {}),
+    ...(Number.isFinite(credits) ? { balances: [{ id: "credits", label: "Credits", remaining: Math.max(0, credits - (Number.isFinite(usage) ? usage : 0)), unit: "usd" as const }] } : {}),
+  };
+}
 
 const unwrap = (body: unknown): unknown => (body && typeof body === "object" && "data" in body && (body as { data?: unknown }).data && typeof (body as { data?: unknown }).data === "object" ? (body as { data: unknown }).data : body);
 

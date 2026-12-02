@@ -8,6 +8,8 @@ links:
   kind: amends
 - target: 20
   kind: amendedby
+- target: 27
+  kind: amendedby
 ---
 
 # Bundle a Command Code provider on dsh's pi-ai adapter

@@ -146,10 +146,10 @@ export const modelsDiscoverRpc = defineRpc({
   output: z.object({ models: z.array(DiscoveredModelSchema) }),
 });
 
-/** Command Code's visible models with the key's plan, for its model picker (ADR 20). */
-export const commandCodeModelsRpc = defineRpc({
-  name: "models.commandcode",
-  input: z.object({ apiKey: z.string().max(4096).optional() }),
+/** A bundled route's visible models, with the key's plan where it gates models, for its model picker (ADR 20, ADR 27). */
+export const routeModelsRpc = defineRpc({
+  name: "models.route",
+  input: z.object({ provider: z.string().min(1), apiKey: z.string().max(4096).optional() }),
   output: z.object({
     plan: z.object({ id: z.string(), label: z.string() }).nullable().optional(),
     catalog: z.boolean(),
@@ -157,4 +157,4 @@ export const commandCodeModelsRpc = defineRpc({
   }),
 });
 
-export type CommandCodeModelsView = RpcOutput<typeof commandCodeModelsRpc>;
+export type RouteModelsView = RpcOutput<typeof routeModelsRpc>;

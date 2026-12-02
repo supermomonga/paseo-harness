@@ -12,10 +12,11 @@
   "main": "dist/index.js",
   "exports": {
     ".": "./dist/index.js",
-    "./startup": "./dist/startup.js",
     "./commandcode": "./dist/commandcode.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
-    "./package.json": "./package.json"
+    "./explabs": "./dist/explabs.js",
+    "./package.json": "./package.json",
+    "./startup": "./dist/startup.js"
   },
   "files": [
     "dist",
@@ -31,7 +32,7 @@
     }
   },
   "scripts": {
-    "build": "rm -rf dist && bun build src/index.ts src/startup.ts src/commandcode.ts --outdir dist --target node --format esm --external '@deepseek-ai/*' --external '@earendil-works/*' --external commander",
+    "build": "rm -rf dist && bun build src/index.ts src/startup.ts src/commandcode.ts src/explabs.ts --outdir dist --target node --format esm --external '@deepseek-ai/*' --external '@earendil-works/*' --external commander --external undici",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "peerDependencies": {

@@ -8,7 +8,7 @@ import type { CredentialState, ProviderRow, RetryFieldSpec, SettingsOp } from ".
 import { apiKeyFailure, deriveKeyRef, GEMINI, protocolNeedsKey } from "./provider-rules.js";
 
 export type JsonObject = Record<string, unknown>;
-export type Layout = "deepseek" | "pi-ai" | "commandcode" | "unknown";
+export type Layout = "deepseek" | "pi-ai" | "commandcode" | "explabs" | "unknown";
 
 export const isPlainObject = (value: unknown): value is JsonObject =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -21,7 +21,10 @@ export function stringAt(value: unknown, key: string): string | undefined {
 }
 
 export const layoutOf = (ns: string): Layout =>
-  ns === "llm-deepseek" ? "deepseek" : ns === "llm-pi-ai" ? "pi-ai" : ns === "llm-commandcode" ? "commandcode" : "unknown";
+  ns === "llm-deepseek" ? "deepseek" : ns === "llm-pi-ai" ? "pi-ai" : ns === "llm-commandcode" ? "commandcode" : ns === "llm-explabs" ? "explabs" : "unknown";
+
+/** Bundled routes whose models come from the provider's own catalog, chosen with the model picker (ADR 20, ADR 27). */
+export const catalogLayout = (layout: Layout): layout is "commandcode" | "explabs" => layout === "commandcode" || layout === "explabs";
 
 export const clone = <T>(value: T): T => (value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T));
 

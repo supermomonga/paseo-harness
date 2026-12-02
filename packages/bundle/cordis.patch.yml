@@ -30,6 +30,9 @@
     # Command Code's subscription plans as the "commandcode" route, through dsh's pi-ai adapter (ADR 19).
     - id: llm-commandcode
       name: '@supermomonga/paseo-harness-bundle/commandcode'
+    # Experiential Labs' gateway as the "explabs" route, through dsh's pi-ai adapter (ADR 27).
+    - id: llm-explabs
+      name: '@supermomonga/paseo-harness-bundle/explabs'
     - id: auto-review
       name: '@deepseek-ai/dsh-experimental-auto-review'
     - id: tool-ask-user

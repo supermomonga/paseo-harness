@@ -405,3 +405,23 @@ describe("provider proxies", () => {
     expect(proxyUrlFailure("")).toMatch(/Enter a proxy URL/);
   });
 });
+
+describe("usage summaries", () => {
+  test("leave detail windows, such as one model's limit, out of the short summary", async () => {
+    const { quotaSummary } = await import("../shared/quota.js");
+    const summary = quotaSummary({
+      provider: "explabs",
+      observedAt: "2026-12-02T00:00:00Z",
+      result: {
+        status: "available",
+        planLabel: "Pro",
+        windows: [
+          { id: "today", label: "Today's allowance", shortLabel: "day", usedPct: 50, limited: false },
+          { id: "model:x:5h", label: "X: 5-hour tokens", shortLabel: "5h", usedPct: 100, limited: true, summary: false },
+        ],
+        balances: [{ id: "credits", label: "Credits", remaining: 82.5, unit: "usd" }],
+      },
+    });
+    expect(summary).toBe("day 50% · $82.50 left");
+  });
+});
