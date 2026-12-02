@@ -8,6 +8,7 @@ import type { Api, Model, Provider } from "@earendil-works/pi-ai";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { createProvider } from "@earendil-works/pi-ai/models";
+import { installProviderProxies, markProxyRoute } from "./provider-proxy.js";
 import { API_ROOT, KEY_REFS, listedModels, loadCatalog, loadPlan, OPENAI_BASE, type Catalog, type CatalogModel, type PlanReading } from "./commandcode-catalog.js";
 
 export { parseCatalog, type Catalog, type CatalogModel } from "./commandcode-catalog.js";
@@ -173,6 +174,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   };
   // Registering waits for neither, so the route is there as soon as dsh is ready.
   const ready = (async () => {
+    // Command Code's proxy, if set, carries the catalog and plan reads as well (ADR 26).
+    await installProviderProxies(ctx, log);
     catalog = await loadCatalog(log);
     await refreshPlan();
   })().catch((error: unknown) => log(`reading the catalog or the plan failed: ${error instanceof Error ? error.message : String(error)}`));
@@ -224,6 +227,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     {
       profiles,
       resolveApiKey,
+      prepareHeaders: (request, headers) => markProxyRoute(request.provider, headers),
       auth: {
         credentials: { read: () => Promise.resolve(undefined), write: () => Promise.resolve(), delete: () => Promise.resolve() },
         authContext: { env: () => Promise.resolve(undefined), fileExists: () => Promise.resolve(false) },

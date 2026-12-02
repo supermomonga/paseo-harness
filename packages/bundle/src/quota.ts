@@ -2,6 +2,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import type { QuotaReading, QuotaWindowState } from "@supermomonga/paseo-harness-protocol";
 import { activePlan, KEY_REFS, planName, rememberPlan } from "./commandcode-catalog.js";
+import { proxyRouteHeaders } from "./provider-proxy.js";
 
 /**
  * Subscription usage of model providers that publish it, read inside dsh so the key stays in dsh's
@@ -49,7 +50,7 @@ const SOURCES: Record<string, QuotaSource> = {
     fallbackRefs: ["OPENCODE_API_KEY"],
     async read(key, signal) {
       const response = await fetch("https://opencode.ai/inference/go/v1/usage", {
-        headers: { authorization: `Bearer ${key}`, accept: "application/json", "user-agent": USER_AGENT },
+        headers: { authorization: `Bearer ${key}`, accept: "application/json", "user-agent": USER_AGENT, ...proxyRouteHeaders("opencode-go") },
         signal,
       });
       const text = await response.text();
@@ -72,7 +73,7 @@ const SOURCES: Record<string, QuotaSource> = {
     async read(key, signal) {
       const get = async (path: string): Promise<{ status: number; body: unknown }> => {
         const response = await fetch(`https://api.commandcode.ai${path}`, {
-          headers: { authorization: `Bearer ${key}`, accept: "application/json", "user-agent": USER_AGENT },
+          headers: { authorization: `Bearer ${key}`, accept: "application/json", "user-agent": USER_AGENT, ...proxyRouteHeaders("commandcode") },
           signal,
         });
         const text = await response.text();

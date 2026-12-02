@@ -128,6 +128,8 @@ export interface ModelsSnapshot {
   credentialError?: string;
   rows: ProviderRowState[];
   namespaces: Record<string, NamespaceState>;
+  /** Each provider's proxy, with any password hidden (ADR 26). */
+  proxies?: Record<string, string>;
 }
 
 export type SettingsOp = { op: "set"; path: string[]; value: Json } | { op: "unset"; path: string[] };
@@ -136,7 +138,9 @@ export type SettingsOp = { op: "set"; path: string[]; value: Json } | { op: "uns
 export type ModelsStep =
   | { kind: "settings"; ns: string; ops: SettingsOp[] }
   | { kind: "credential.set"; ref: string; value: string }
-  | { kind: "credential.unset"; ref: string };
+  | { kind: "credential.unset"; ref: string }
+  /** Routes a provider's requests through an HTTP or HTTPS proxy, or directly again when `url` is null (ADR 26). */
+  | { kind: "proxy"; provider: string; url: string | null };
 
 export interface ModelsApplyResult {
   /** How many steps completed. */

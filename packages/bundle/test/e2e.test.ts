@@ -4,7 +4,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { createServer as createHttpServer, request as httpRequest } from "node:http";
+import { connect as connectTcp } from "node:net";
+import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { startMockLlmServer, type MockLlmServer } from "@deepseek-ai/dsh-llm-mock-server";
 import type { ProviderEvent, ProviderInput } from "@getpaseo/plugin/server/provider";
@@ -343,6 +345,107 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     expect(reset.value.systemPrompt).toMatchObject({ custom: [], value: prompt.base });
     expect(await readFile(patch, "utf8")).not.toContain("personaSuffix");
   }, 120_000);
+
+  test("routes a provider's requests through its own proxy and removes the route header", async () => {
+    // dsh never proxies loopback, so the model server listens on a LAN address.
+    const lan = Object.values(networkInterfaces())
+      .flat()
+      .find((address) => address?.family === "IPv4" && !address.internal)?.address;
+    if (lan === undefined) return;
+    const upstream = await startMockLlmServer({ apiKey: "mock-key", sequence: ["success"], repeatLast: true, host: "0.0.0.0", successText: "Through the proxy." });
+    const tunnels: string[] = [];
+    let leaked = false;
+    // A forward proxy: plain HTTP arrives with an absolute URL, HTTPS as a CONNECT tunnel.
+    const proxy = createHttpServer((request, response) => {
+      const target = new URL(String(request.url));
+      tunnels.push(target.host);
+      if (Object.keys(request.headers).some((name) => name.toLowerCase() === "x-paseo-harness-proxy-route")) leaked = true;
+      const forward = httpRequest({ host: target.hostname, port: target.port, path: `${target.pathname}${target.search}`, method: request.method, headers: request.headers }, (reply) => {
+        response.writeHead(reply.statusCode ?? 502, reply.headers);
+        reply.pipe(response);
+      });
+      forward.on("error", () => response.destroy());
+      request.pipe(forward);
+    });
+    proxy.on("connect", (request, socket, head) => {
+      tunnels.push(String(request.url));
+      const [host, port] = String(request.url).split(":");
+      const target = connectTcp(Number(port), host!, () => {
+        socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+        target.write(head);
+        socket.pipe(target);
+        target.pipe(socket);
+      });
+      socket.on("data", (chunk: Buffer) => {
+        if (chunk.toString("latin1").toLowerCase().includes("x-paseo-harness-proxy-route")) leaked = true;
+      });
+      target.on("error", () => socket.destroy());
+      socket.on("error", () => target.destroy());
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    const proxyUrl = `http://127.0.0.1:${(proxy.address() as { port: number }).port}`;
+    const port = new URL(upstream.baseURL).port;
+    try {
+      const snapshot = await admin({ kind: "models.snapshot" });
+      const configured = await admin({
+        kind: "models.apply",
+        steps: [
+          {
+            kind: "settings",
+            ns: "llm-pi-ai",
+            ops: [
+              {
+                op: "set",
+                path: ["providers", "proxied-gw"],
+                value: { displayName: "Proxied", api: "anthropic-messages", baseURL: `http://${lan}:${port}`, apiKeyEnv: "PROXIED_GW_API_KEY", models: [{ id: "mock-model", contextWindow: 128000, input: ["text"] }] },
+              },
+            ],
+          },
+          { kind: "credential.set", ref: "PROXIED_GW_API_KEY", value: "mock-key" },
+          { kind: "proxy", provider: "proxied-gw", url: proxyUrl },
+        ],
+        versions: { "llm-pi-ai": snapshot.value.namespaces["llm-pi-ai"].version },
+      });
+      expect(configured.value.failure).toBeUndefined();
+      expect(configured.value.snapshot.proxies).toEqual({ "proxied-gw": proxyUrl });
+      const refused = await admin({ kind: "models.apply", steps: [{ kind: "proxy", provider: "proxied-gw", url: "socks5://127.0.0.1:1080" }], versions: {} });
+      expect(refused.value.failure?.message).toMatch(/SOCKS/);
+
+      const session = new Session(spawn("session"));
+      await session.process.ready;
+      session.send(
+        {
+          type: "session.open",
+          requestId: "open",
+          sessionId: "s",
+          history: "skip",
+          config: { cwd: workspace, env: {}, mcpServers: {}, settings: {}, persist: true, mode: "full-access", model: "proxied-gw/mock-model" },
+        },
+        CONTEXT,
+      );
+      await session.next("session.ready");
+      expect((await promptAndWait(session, "p1", "Hello")).state).toBe("completed");
+      expect(session.events.some((e) => e.type === "timeline.item" && e.item.type === "assistant_message" && e.item.text.includes("Through the proxy."))).toBe(true);
+      await session.process.close();
+      expect(tunnels).toContain(`${lan}:${port}`);
+      expect(leaked).toBe(false);
+
+      const removed = await admin({
+        kind: "models.apply",
+        steps: [
+          { kind: "proxy", provider: "proxied-gw", url: null },
+          { kind: "credential.unset", ref: "PROXIED_GW_API_KEY" },
+          { kind: "settings", ns: "llm-pi-ai", ops: [{ op: "unset", path: ["providers", "proxied-gw"] }] },
+        ],
+        versions: {},
+      });
+      expect(removed.value.failure).toBeUndefined();
+      expect(removed.value.snapshot.proxies).toBeUndefined();
+    } finally {
+      proxy.close();
+      await upstream.close();
+    }
+  }, 180_000);
 
   const openSession = async (session: Session, mode: string, context: HarnessSessionContext = CONTEXT) => {
     await session.process.ready;

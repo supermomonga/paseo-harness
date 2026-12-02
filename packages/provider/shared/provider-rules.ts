@@ -74,3 +74,17 @@ export function endpointFailure(value: string): string | undefined {
     return "Enter a valid HTTP or HTTPS URL.";
   }
 }
+
+/** Why a proxy URL cannot be used, or undefined: dsh's proxies are HTTP or HTTPS URLs with a host (ADR 26). */
+export function proxyUrlFailure(draft: string): string | undefined {
+  const text = draft.trim();
+  if (text === "") return "Enter a proxy URL, or cancel the change.";
+  // React Native's URL lacks the protocol and host accessors, so the shape is checked directly.
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//iu.exec(text)?.[1]?.toLowerCase();
+  if (scheme === undefined) return "Enter a URL such as http://proxy.example:8080.";
+  if (scheme !== "http" && scheme !== "https") return "Only http:// and https:// proxies work; dsh does not support SOCKS.";
+  const authority = text.slice(scheme.length + 3).split(/[/?#]/u)[0] ?? "";
+  const host = authority.slice(authority.lastIndexOf("@") + 1).replace(/:\d*$/u, "");
+  if (host === "" || /\s/u.test(authority)) return "The proxy URL needs a host, such as http://proxy.example:8080.";
+  return undefined;
+}

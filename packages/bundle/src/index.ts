@@ -6,6 +6,7 @@ import type {} from "@deepseek-ai/dsh-commands";
 import type {} from "@deepseek-ai/dsh-credentials";
 import type {} from "@deepseek-ai/dsh-goal";
 import type {} from "@deepseek-ai/dsh-jobs";
+import type {} from "@deepseek-ai/dsh-llm-pi-ai";
 import type {} from "@deepseek-ai/dsh-permission-presets";
 import type {} from "@deepseek-ai/dsh-plan-mode";
 import type {} from "@deepseek-ai/dsh-skill";
@@ -18,6 +19,7 @@ import packageJson from "../package.json" with { type: "json" };
 import { runAdmin } from "./admin.js";
 import { buildCatalog } from "./catalog.js";
 import { HostChannel } from "./channel.js";
+import { installProviderProxies, markProxyRoute } from "./provider-proxy.js";
 import { HarnessSession } from "./session.js";
 import { registerPaseoSubagentProvider } from "./workflow-provider.js";
 import type {} from "./startup.js";
@@ -149,8 +151,12 @@ export function apply(ctx: Context): void {
 
   // Plugins that apply asynchronously, such as the Command Code route, register model routes that
   // catalog and admin requests read, so ready waits for the plugin tree to settle, within a bound.
+  // A model provider's proxy routes its requests through dsh's pi-ai adapter (ADR 26).
+  const proxies = installProviderProxies(ctx, (message) => channel.log("warn", message));
+  ctx.on("llm-pi-ai/request-headers", (request, _headers, next) => markProxyRoute(request.provider, next()));
   const loader = ctx.get("loader") as { await?: () => Promise<void> } | undefined;
-  void Promise.race([loader?.await?.().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, SETTLE_TIMEOUT_MS).unref?.())]).then(() =>
+  const settled = Promise.all([loader?.await?.().catch(() => undefined), proxies]);
+  void Promise.race([settled, new Promise((resolve) => setTimeout(resolve, SETTLE_TIMEOUT_MS).unref?.())]).then(() =>
     channel.send({ type: "ready", protocol: HARNESS_PROTOCOL_VERSION, bundleVersion: packageJson.version }),
   );
 }

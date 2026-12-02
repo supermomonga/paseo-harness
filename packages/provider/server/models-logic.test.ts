@@ -393,3 +393,15 @@ describe("the system prompt dialog", () => {
     expect(systemPromptChanges(value, base, value)).toEqual({});
   });
 });
+
+describe("provider proxies", () => {
+  test("accepts HTTP and HTTPS proxy URLs with a host", async () => {
+    const { proxyUrlFailure } = await import("../shared/provider-rules.js");
+    expect(proxyUrlFailure("http://proxy.example:8080")).toBeUndefined();
+    expect(proxyUrlFailure(" https://user:p@ss@proxy.example ")).toBeUndefined();
+    expect(proxyUrlFailure("socks5://proxy.example:1080")).toMatch(/SOCKS/);
+    expect(proxyUrlFailure("proxy.example:8080")).toMatch(/Enter a URL/);
+    expect(proxyUrlFailure("http://:8080")).toMatch(/needs a host/);
+    expect(proxyUrlFailure("")).toMatch(/Enter a proxy URL/);
+  });
+});

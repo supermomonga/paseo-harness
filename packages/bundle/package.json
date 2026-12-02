@@ -43,6 +43,7 @@
     "@deepseek-ai/dsh-cmdline": "0.2.2-rc.5",
     "@deepseek-ai/dsh-commands": "0.2.2-rc.5",
     "@deepseek-ai/dsh-credentials": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-http-proxy": "0.2.2-rc.5",
     "@deepseek-ai/dsh-launch-environment": "0.2.2-rc.5",
     "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
     "@deepseek-ai/dsh-llm-pi-ai": "0.2.2-rc.5",
@@ -61,7 +62,8 @@
     "@deepseek-ai/dsh-user-questions": "0.2.2-rc.5",
     "@deepseek-ai/schemastery": "3.19.0",
     "@earendil-works/pi-ai": "1.7.0",
-    "commander": "^15.0.0"
+    "commander": "^15.0.0",
+    "undici": "8.11.2"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "~4.1.0",
@@ -73,6 +75,7 @@
     "@deepseek-ai/dsh-commands": "0.2.2-rc.5",
     "@deepseek-ai/dsh-credentials": "0.2.2-rc.5",
     "@deepseek-ai/dsh-goal": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-http-proxy": "0.2.2-rc.5",
     "@deepseek-ai/dsh-jobs": "0.2.2-rc.5",
     "@deepseek-ai/dsh-launch-environment": "0.2.2-rc.5",
     "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
@@ -98,6 +101,7 @@
     "@getpaseo/protocol": "0.18.1",
     "@supermomonga/paseo-harness-protocol": "0.1.0",
     "commander": "^15.0.0",
+    "undici": "8.11.2",
     "zod": "4.6.7"
   }
 }

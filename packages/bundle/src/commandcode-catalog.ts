@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { proxyRouteHeaders } from "./provider-proxy.js";
 
 /**
  * Command Code's model catalog and subscription plans, shared by the `commandcode` route, the
@@ -105,7 +106,11 @@ async function writeJson(file: string, value: unknown): Promise<void> {
 }
 
 async function fetchJson(url: string, headers: Record<string, string> = {}): Promise<unknown> {
-  const response = await fetch(url, { headers: { accept: "application/json", "user-agent": USER_AGENT, ...headers }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  // Command Code's proxy, if the user set one, carries these requests too (ADR 26).
+  const response = await fetch(url, {
+    headers: { accept: "application/json", "user-agent": USER_AGENT, ...proxyRouteHeaders("commandcode"), ...headers },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
   if (!response.ok) throw Object.assign(new Error(`${url} answered ${response.status}`), { status: response.status });
   return response.json();
 }

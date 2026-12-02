@@ -16,6 +16,7 @@ import type {
   RetryFieldSpec,
 } from "@supermomonga/paseo-harness-protocol";
 import { listRoutes } from "./catalog.js";
+import { maskProxyUrl, PROXIES_REF, proxyUrlProblem, storedProxies } from "./provider-proxy.js";
 
 /**
  * The backend of the plugin's Models settings tab, after dsh Web's Models page
@@ -279,11 +280,13 @@ export async function modelsSnapshot(ctx: Context): Promise<ModelsSnapshot> {
     namespaces[row.settingsNs] = namespaceState(descriptor, profilePath);
   }
 
+  const proxies = await storedProxies(ctx.credentials).catch(() => ({}) as Record<string, string>);
   return {
     writable: ctx.settings.writable,
     ...(credentialError !== undefined ? { credentialError } : {}),
     rows: rows.filter((row) => row.provider !== ACCOUNT || row.accountAvailable === true),
     namespaces,
+    ...(Object.keys(proxies).length > 0 ? { proxies: Object.fromEntries(Object.entries(proxies).map(([provider, url]) => [provider, maskProxyUrl(url)])) } : {}),
   };
 }
 
@@ -330,6 +333,20 @@ export async function applyModels(ctx: Context, steps: readonly ModelsStep[], ve
         case "credential.unset":
           await ctx.credentials.unset(credentialRef(step.ref));
           break;
+        case "proxy": {
+          // Every provider's proxy shares one credential, so the URLs stay out of the patch file.
+          const proxies = await storedProxies(ctx.credentials);
+          if (step.url === null) delete proxies[step.provider];
+          else {
+            const url = step.url.trim();
+            const problem = proxyUrlProblem(url);
+            if (problem) throw new Error(problem);
+            proxies[step.provider] = url;
+          }
+          if (Object.keys(proxies).length === 0) await ctx.credentials.unset(credentialRef(PROXIES_REF));
+          else await ctx.credentials.set(credentialRef(PROXIES_REF), JSON.stringify(proxies));
+          break;
+        }
       }
     } catch (error) {
       failure = {

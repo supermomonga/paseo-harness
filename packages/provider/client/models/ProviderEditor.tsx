@@ -28,6 +28,7 @@ import { ApiKeyField } from "./ApiKeyField";
 import { CommandCodeModelList } from "./CommandCodeModelList";
 import { Check, Field, Fold, Line, Segmented, TextBox } from "./kit";
 import { ModelListEditor } from "./ModelListEditor";
+import { ProxyField, proxyDraftFailure, proxyStep, type ProxyDraft } from "./ProxyField";
 import { RetryPolicyEditor } from "./RetryPolicyEditor";
 
 export const CONFLICT = "Someone else changed these settings while this card was open. Close it and reopen to edit the current values.";
@@ -52,6 +53,7 @@ export function ProviderEditor({
   applyLabel = "Apply",
   requireKey = false,
   extra,
+  proxy,
   theme,
 }: {
   row: ProviderRow;
@@ -71,6 +73,8 @@ export function ProviderEditor({
   requireKey?: boolean;
   /** Shown after the settings, before the buttons, such as the provider's usage limits. */
   extra?: ReactNode;
+  /** The provider's saved proxy, with its password hidden (ADR 26). */
+  proxy?: string | undefined;
   theme: PluginTheme;
 }) {
   const apply = useRpc(modelsApplyRpc);
@@ -84,6 +88,7 @@ export function ProviderEditor({
   const [committed, setCommitted] = useState<unknown>(() => row.profile.user);
   const [version, setVersion] = useState(namespace?.version);
   const [key, setKey] = useState<KeyDraft>({ kind: "untouched" });
+  const [proxyDraft, setProxyDraft] = useState<ProxyDraft>({ kind: "untouched" });
   const [open, setOpen] = useState(false);
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -135,7 +140,7 @@ export function ProviderEditor({
     return undefined;
   }, [layout, overridden, shownModels, declared, levels, effective]);
   const retryProblem = retryFailure(draft.retryPolicy, modes, base);
-  const canApply = writable && !applying && layout !== "unknown" && !modelProblem && !retryProblem && !view.failure;
+  const canApply = writable && !applying && layout !== "unknown" && !modelProblem && !retryProblem && !view.failure && !proxyDraftFailure(proxyDraft);
 
   // Command Code's switches and chosen models: the draft's, else the lower layers'.
   const flagBase = (field: "zdr" | "zdrOnly") => (isPlainObject(base) && typeof base[field] === "boolean" ? (base[field] as boolean) : field === "zdr");
@@ -154,11 +159,14 @@ export function ProviderEditor({
 
   const run = async () => {
     const plan = planApply({ layout, row, draft, committed, effective, base, key, view });
-    if (plan.steps.length === 0) return onDone(undefined);
+    // The proxy goes last, so a failure in the settings or key steps leaves it unchanged.
+    const proxy = proxyStep(row.provider, proxyDraft);
+    const steps = proxy ? [...plan.steps, proxy] : plan.steps;
+    if (steps.length === 0) return onDone(undefined);
     setApplying(true);
     setError(null);
     try {
-      const result = await apply({ steps: plan.steps, versions: plan.settingsStep !== undefined && version !== undefined ? { [row.settingsNs]: version } : {} });
+      const result = await apply({ steps, versions: plan.settingsStep !== undefined && version !== undefined ? { [row.settingsNs]: version } : {} });
       if (result.failure === undefined) return onDone(result.snapshot);
       onSnapshot(result.snapshot);
       const failed = result.failure.step;
@@ -268,6 +276,7 @@ export function ProviderEditor({
             />
           </Field>
         )}
+        <ProxyField provider={row.provider} current={proxy} value={proxyDraft} onChange={setProxyDraft} disabled={disabled} theme={theme} />
         {layout === "pi-ai" && declared ? (
           <Field label="API protocol" theme={theme}>
             <Segmented

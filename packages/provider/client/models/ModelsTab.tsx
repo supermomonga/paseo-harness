@@ -158,8 +158,10 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
     const plan = removal(row);
     if (!plan) return setDeleting(null);
     setDeleting({ row, running: true, error: null });
+    // A deleted provider's proxy goes with it (ADR 26).
+    const proxy = snapshot?.proxies?.[row.provider] !== undefined ? [{ kind: "proxy" as const, provider: row.provider, url: null }] : [];
     try {
-      const result = await apply({ steps: plan.steps, versions: {} });
+      const result = await apply({ steps: [...plan.steps, ...proxy], versions: {} });
       setSnapshot(result.snapshot);
       if (result.failure) setDeleting({ row, running: false, error: result.failure.message });
       else {
@@ -277,6 +279,7 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
               row={editRow}
               namespace={snapshot.namespaces[editRow.settingsNs]}
               writable={writable}
+              proxy={snapshot.proxies?.[editRow.provider]}
               embedded
               extra={
                 quotaSupported(editRow.provider) ? (
@@ -340,6 +343,7 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
                   row={catalogRow}
                   namespace={snapshot.namespaces[catalogRow.settingsNs]}
                   writable={writable}
+                  proxy={snapshot.proxies?.[catalogRow.provider]}
                   embedded
                   applyLabel="Add provider"
                   requireKey={builtinRoute(catalogRow)}

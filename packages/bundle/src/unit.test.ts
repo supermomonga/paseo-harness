@@ -287,3 +287,28 @@ describe("system prompt templates", () => {
     expect(templateProblem("persona suffix", "Bad {{ model }} reference")).toMatch(/malformed prompt variable reference/);
   });
 });
+
+describe("provider proxies", () => {
+  test("takes the route header out of every header shape undici passes", async () => {
+    const { takeRoute, ROUTE_HEADER } = await import("./provider-proxy.js");
+    expect(takeRoute([["accept", "a"], [ROUTE_HEADER, "commandcode"]])).toEqual({ route: "commandcode", headers: [["accept", "a"]] });
+    expect(takeRoute(["accept", "a", "X-Paseo-Harness-Proxy-Route", "opencode-go"])).toEqual({ route: "opencode-go", headers: ["accept", "a"] });
+    expect(takeRoute({ accept: "a", [ROUTE_HEADER]: "x" })).toEqual({ route: "x", headers: { accept: "a" } });
+    const headers = new Headers({ accept: "a", [ROUTE_HEADER]: "y" });
+    expect(takeRoute(headers)).toEqual({ route: "y", headers: [["accept", "a"]] });
+    expect(takeRoute([["accept", "a"]]).route).toBeUndefined();
+    expect(takeRoute(undefined)).toEqual({ route: undefined, headers: undefined });
+  });
+
+  test("accepts only HTTP and HTTPS proxies, and hides their passwords", async () => {
+    const { maskProxyUrl, parseProxies, proxyUrlProblem } = await import("./provider-proxy.js");
+    expect(proxyUrlProblem("http://proxy.example:8080")).toBeUndefined();
+    expect(proxyUrlProblem("https://user:pass@proxy.example")).toBeUndefined();
+    expect(proxyUrlProblem("socks5://proxy.example:1080")).toMatch(/SOCKS/);
+    expect(proxyUrlProblem("proxy.example:8080")).toBeDefined();
+    expect(maskProxyUrl("http://user:secret@proxy.example:8080")).toBe("http://user:•••@proxy.example:8080");
+    expect(maskProxyUrl("http://proxy.example:8080/")).toBe("http://proxy.example:8080");
+    expect(parseProxies('{"commandcode":"http://p:1","bad":1}')).toEqual({ commandcode: "http://p:1" });
+    expect(parseProxies("not json")).toEqual({});
+  });
+});

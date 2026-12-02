@@ -71,6 +71,8 @@ export const ModelsSnapshotSchema = z.object({
   credentialError: z.string().optional(),
   rows: z.array(ProviderRowSchema),
   namespaces: z.record(z.string(), NamespaceStateSchema),
+  /** Each provider's proxy, with any password hidden (ADR 26). */
+  proxies: z.record(z.string(), z.string()).optional(),
 });
 
 export type CredentialState = z.infer<typeof CredentialStateSchema>;
@@ -101,6 +103,7 @@ export const ModelsStepSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("settings"), ns: z.string().min(1), ops: z.array(SettingsOpSchema).min(1) }),
   z.object({ kind: z.literal("credential.set"), ref: z.string().min(1).max(128), value: z.string().min(1).max(4096) }),
   z.object({ kind: z.literal("credential.unset"), ref: z.string().min(1).max(128) }),
+  z.object({ kind: z.literal("proxy"), provider: z.string().min(1).max(128), url: z.string().min(1).max(2048).nullable() }),
 ]);
 
 export type ModelsStep = z.infer<typeof ModelsStepSchema>;

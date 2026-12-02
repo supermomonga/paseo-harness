@@ -23,3 +23,4 @@
 * [23. Edit dsh's built-in plugin settings on a Plugins tab, and follow dsh's subagent limits](0023-edit-dsh-s-built-in-plugin-settings-on-a-plugins-tab-and-follow-dsh-s-subagent-limits.md)
 * [24. Warn on the Plugins tab when a web provider cannot authenticate](0024-warn-on-the-plugins-tab-when-a-web-provider-cannot-authenticate.md)
 * [25. Edit the persona text and switches of dsh's system prompt on the Plugins tab](0025-edit-the-persona-text-and-switches-of-dsh-s-system-prompt-on-the-plugins-tab.md)
+* [26. Route each model provider through its own proxy](0026-route-each-model-provider-through-its-own-proxy.md)
