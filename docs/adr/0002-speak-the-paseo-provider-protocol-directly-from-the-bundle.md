@@ -3,6 +3,9 @@ number: 2
 title: Speak the Paseo provider protocol directly from the Bundle
 status: accepted
 date: 2026-11-29
+links:
+- target: 28
+  kind: amendedby
 ---
 
 # Speak the Paseo provider protocol directly from the Bundle

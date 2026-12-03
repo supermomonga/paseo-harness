@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { PROFILE_NAME } from "@supermomonga/paseo-harness-protocol";
 import { HarnessError } from "../errors.js";
+import { isProfileRace, startupTurn } from "../harness-process.js";
 import { BUNDLE_FILES, BUNDLE_NAME, BUNDLE_VERSION } from "../generated/bundle-files.js";
 
 const BASE_BUNDLE = "@deepseek-ai/dsh-base";
@@ -106,14 +107,22 @@ export async function provisionProfile(options: ProvisionOptions): Promise<void>
   report("The Harness Profile is ready");
 }
 
-function dumpConfig(options: ProvisionOptions): Promise<string> {
+async function dumpConfig(options: ProvisionOptions): Promise<string> {
   const env = { ...(options.environment ?? process.env), DSH_HOME: options.home, DSH_TELEMETRY_MODE: "DISABLED" };
-  return new Promise((resolve) =>
-    execFile(
-      options.node,
-      [options.entry, "--profile", PROFILE_NAME, "--dump-config"],
-      { env, timeout: 120_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true },
-      (error, stdout, stderr) => resolve(`${stdout}\n${stderr}${error ? `\n${error.message}` : ""}`),
-    ),
-  );
+  const run = () =>
+    new Promise<string>((resolve) =>
+      execFile(
+        options.node,
+        [options.entry, "--profile", PROFILE_NAME, "--dump-config"],
+        { env, timeout: 120_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true },
+        (error, stdout, stderr) => resolve(`${stdout}\n${stderr}${error ? `\n${error.message}` : ""}`),
+      ),
+    );
+  // dsh rewrites the profile root as it starts, so the check takes its turn with the plugin's
+  // other dsh starts, and runs again if another dsh rewrote the root meanwhile (ADR 28).
+  for (let attempt = 1; ; attempt++) {
+    const release = await startupTurn();
+    const output = await run().finally(release);
+    if (attempt >= 3 || !isProfileRace(output)) return output;
+  }
 }
