@@ -1,7 +1,7 @@
 import type { Context } from "@deepseek-ai/cordis";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import type {} from "@deepseek-ai/dsh-settings";
-import { DEEPSEEK_API_KEY_REF, type AdminAction, type AdminResults, type CredentialSummary } from "@supermomonga/paseo-harness-protocol";
+import { DEEPSEEK_API_KEY_REF, type AdminAction, type AdminResults, type CredentialSummary } from "../../provider/server/protocol.js";
 import { commandCodeModels, explabsModels } from "./commandcode-models.js";
 import { applyGoalSettings, goalSettings } from "./goal-settings.js";
 import { applyPluginSettings, pluginSettings } from "./plugin-settings.js";

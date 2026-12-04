@@ -14,7 +14,7 @@ import type {} from "@deepseek-ai/dsh-subagent";
 import type {} from "@deepseek-ai/dsh-token-meter";
 import type {} from "@deepseek-ai/dsh-user-approval";
 import type { ProviderInput } from "@getpaseo/plugin/server/provider";
-import { HARNESS_PROTOCOL_VERSION, type HarnessSessionContext } from "@supermomonga/paseo-harness-protocol";
+import { HARNESS_PROTOCOL_VERSION, type HarnessSessionContext } from "../../provider/server/protocol.js";
 import packageJson from "../package.json" with { type: "json" };
 import { runAdmin } from "./admin.js";
 import { buildCatalog } from "./catalog.js";

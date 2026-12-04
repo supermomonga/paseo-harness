@@ -5,7 +5,7 @@ import {
   type ChildSettledNotice,
   type ChildSummary,
   type HarnessSessionContext,
-} from "@supermomonga/paseo-harness-protocol";
+} from "../../provider/server/protocol.js";
 import { routeId } from "./catalog.js";
 import type { HostChannel } from "./channel.js";
 import { modeById, MODES } from "./modes.js";

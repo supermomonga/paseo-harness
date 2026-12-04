@@ -6,6 +6,8 @@ date: 2026-11-29
 links:
 - target: 10
   kind: amends
+- target: 29
+  kind: amendedby
 ---
 
 # Install dsh with npm's global layout and pin only the dsh tarball

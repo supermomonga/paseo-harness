@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Context } from "@deepseek-ai/cordis";
-import type { GoalSettingsState } from "@supermomonga/paseo-harness-protocol";
+import type { GoalSettingsState } from "../../provider/server/protocol.js";
 import { editEntry, entryLayers, type Config } from "./config-editor.js";
 
 /**

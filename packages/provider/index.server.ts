@@ -1,5 +1,5 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { PROVIDER_ID } from "@supermomonga/paseo-harness-protocol";
+import { PROVIDER_ID } from "./server/protocol.js";
 import { AgentStateStore } from "./server/agent-state.js";
 import { runAdminAction } from "./server/admin.js";
 import { catalogRevision } from "./server/catalog-revision.js";

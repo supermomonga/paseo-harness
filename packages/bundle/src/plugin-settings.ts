@@ -1,6 +1,6 @@
 import type { Context } from "@deepseek-ai/cordis";
 import type {} from "@deepseek-ai/dsh-settings";
-import type { ChildLimits, HarnessSessionContext, Json, PluginNamespaceState, PluginSettingsState, SettingsOp, WebProviderState, WebReadiness } from "@supermomonga/paseo-harness-protocol";
+import type { ChildLimits, HarnessSessionContext, Json, PluginNamespaceState, PluginSettingsState, SettingsOp, WebProviderState, WebReadiness } from "../../provider/server/protocol.js";
 import { goalSettings } from "./goal-settings.js";
 import { systemPromptSettings } from "./system-prompt-settings.js";
 import { versionOf } from "./models-settings.js";

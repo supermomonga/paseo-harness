@@ -1,4 +1,4 @@
-import type { HarnessSessionContext } from "@supermomonga/paseo-harness-protocol";
+import type { HarnessSessionContext } from "../../provider/server/protocol.js";
 
 /** Placed after dsh's own sections so dsh's prompt stays unchanged in front (decision: append). */
 export const PASEO_SECTION_ORDER = 10_000;

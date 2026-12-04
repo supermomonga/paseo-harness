@@ -45,7 +45,7 @@ export interface NodeComponent {
 
 export interface DshComponent {
   readonly version: string;
-  /** The npm global prefix dsh is installed into. */
+  /** The directory whose `npm ci` installed dsh from the lock (ADR 29). */
   readonly prefix: string;
   /** dsh's entry script, run with the managed Node.js. */
   readonly entry: string;
@@ -69,7 +69,6 @@ export function managedLayout(
   const nodeDirectory = join(runtimes, `node-v${MANAGED_NODE_VERSION}-${platform}`);
   const windows = platform.startsWith("win-");
   const dshPrefix = join(runtimes, `dsh-${MANAGED_DSH_PACKAGE.version}`);
-  const globalModules = windows ? join(dshPrefix, "node_modules") : join(dshPrefix, "lib", "node_modules");
   return {
     root,
     runtimes,
@@ -86,7 +85,7 @@ export function managedLayout(
     dsh: {
       version: MANAGED_DSH_PACKAGE.version,
       prefix: dshPrefix,
-      entry: join(globalModules, "@deepseek-ai", "dsh", "lib", "bin.js"),
+      entry: join(dshPrefix, "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js"),
     },
   };
 }

@@ -1,22 +1,41 @@
-# paseo-harness
+# Paseo Harness
 
-Runs DeepSeek Harness (dsh) as a Paseo-dedicated coding agent: the `paseo-harness` Provider.
+Paseo Harness adds DeepSeek Harness (dsh) to Paseo as an agent provider. Agents on it run dsh's agent loop and tools, and Paseo shows them like its other agents: streamed text and reasoning, tool cards with diffs, tasks, questions, approvals, plan review, usage, and turn metrics.
 
 ## How it works
 
-For every session, the plugin starts dsh with the paseo-harness profile, using a Node.js and a dsh release that the plugin installs and manages itself, and its own dsh home directory. The profile's Bundle speaks Paseo's provider protocol directly over stdio, so Paseo shows streamed text and reasoning, typed tool cards, tasks, plan review, questions, approvals, usage, and turn metrics. The plugin adds a Goal pill, a background jobs pill and panel, and dsh's trajectory view (`/trajectory`), and supports rewinding the conversation. dsh's subagent tools and its workflow tool keep their names but create Paseo child agents, which appear in Paseo and are archived with their parent. Paseo's MCP servers, including tools from other plugins, are available in every session.
+For each Paseo session, the plugin starts dsh with its own profile and relays Paseo's provider protocol over stdio. The profile's Bundle maps dsh onto Paseo:
+
+- dsh's `subagent` and `workflow` tools create Paseo child agents, which appear in Paseo and are archived with their parent.
+- Paseo's MCP servers, including tools from other Paseo plugins, are connected to every session.
+- dsh's goal, background jobs, and trajectory get their own composer pills and panels. "Rewind to this message" forks the dsh session at that point.
+
+The modes are dsh's permission presets: Read only, Workspace write (the default), Ask, Full access, and Auto review. Auto review is dsh's experimental mode in which the agent's own model reviews each tool call before it runs, without a sandbox. Plan is a separate composer toggle for dsh's plan mode.
 
 ## Setup
 
-- Paseo 0.18.1 or later. The managed runtime is pinned for macOS (arm64, x64), Linux (x64, arm64), and Windows (x64, arm64); so far it has been tested on Linux x64 only.
-- Settings → Plugins → paseo-harness → Runtime installs Node.js 24.22.3 from nodejs.org and dsh 0.2.2-rc.5 from registry.npmjs.org, verified against pinned hashes. dsh's install takes about 1.3 GB.
-- Settings → Plugins → paseo-harness → Models works like dsh Web's Models page: API keys, catalog providers and custom APIs (OpenAI-, Anthropic-, or Gemini-compatible), endpoints, model lists, reasoning levels, and retry policies. dsh validates and writes the changes into the profile's `cordis.patch.yml`, and keys into its own credential store.
-- `PASEO_HARNESS_NODE`, `PASEO_HARNESS_DSH`, and `PASEO_HARNESS_HOME` in the daemon's environment replace the managed runtime or the data directory.
+- Paseo 0.18.1 or later, on macOS (arm64, x64), Linux (x64, arm64), or Windows (x64, arm64). So far it has been tested on Linux x64.
+- Open the plugin's **Runtime** tab and choose **Install**, or **Update** on Paseo's provider page. Nothing is downloaded until you do. Setup downloads Node.js 24.22.3 from nodejs.org and checks it against a pinned SHA-256. It then installs dsh 0.2.2-rc.5 and its dependencies from registry.npmjs.org with `npm ci` and the lockfile shipped in the plugin, so every package is fixed by version and integrity. npm runs the install scripts of four dependencies, which pick or build native binaries: `node-pty`, `koffi`, `protobufjs`, and `@deepseek-ai/dsh-subprocess-local`. The runtime takes about 1.3 GB.
+- On the **Models** tab, add a model provider and its API key: the official DeepSeek API, a provider from dsh's built-in catalog (OpenAI, Anthropic, OpenRouter, Groq, and others), Command Code, Experiential Labs, or any OpenAI-, Anthropic-, or Gemini-compatible endpoint. dsh keeps keys in its own credential file, and the plugin shows them only masked.
+- Optional: `PASEO_HARNESS_NODE` and `PASEO_HARNESS_DSH` in the daemon's environment use your own Node.js and dsh instead, and `PASEO_HARNESS_HOME` moves the data directory.
 
-## Capabilities and data
+## Settings
 
-- Modes: Ask, Auto, Auto review (dsh's experimental per-call model review, without a sandbox), and Full access, mapped to dsh's permission presets. Approvals can be allowed once or for the session. Plan is a separate composer toggle that turns on dsh's plan mode under any of them.
-- Data is stored under the daemon user's data directory (`paseo-harness`): the runtime, and a dsh home with the profile, credentials, and sessions. The user's own `~/.dsh` is not used.
-- Prompts and tool results go to the LLM provider of the selected Route. The usage source asks DeepSeek's `/user/balance` with the stored key. dsh's default telemetry and session-log settings apply.
-- Rewinding restores the conversation, not files. Each rewind keeps the previous dsh session in the plugin's data directory.
-- Not supported yet: dsh agent teams, forked subagents, and cost display.
+- **Models**: keys, endpoints, model lists, reasoning levels, and retry policies, as on dsh Web's Models page. Each provider can have its own HTTP or HTTPS proxy. For OpenCode Go, Command Code, and Experiential Labs, the tab and Paseo's usage view show how much of the plan's limits is used.
+- **Plugins**: settings of dsh's own plugins: shell timeouts and output limits, parallel tool calls, the web search and fetch providers, subagent depth and count, the goal round limit, the persona text of the system prompt, and the session log upload.
+- **Runtime**: installs, repairs, or removes the runtime.
+
+## Data and access
+
+- Prompts, the conversation, files the agent reads, and tool results go to the provider of the selected model, through that provider's proxy when one is set. In Read only, Workspace write, and Ask, dsh runs commands in its sandbox; Full access and Auto review run them without one.
+- dsh's session log upload, on by default as in dsh, sends the session log with requests to the official DeepSeek API to help improve DeepSeek's models. Turn it off on the Plugins tab. dsh's telemetry is in its default feedback-only mode: it uploads a session's log only when you send feedback with dsh's `/feedback` command. A non-empty `DSH_TELEMETRY_DISABLED` in the daemon's environment turns it off.
+- The `web_search` and `web_fetch` tools use DeepSeek's search and fetch services, which need a DeepSeek key or a signed-in DeepSeek account. The Direct fetch provider fetches pages from your machine instead.
+- Usage readings call the provider's own usage API with the stored key: OpenCode Go, Command Code, Experiential Labs, and DeepSeek's balance. While a session uses the provider, the plugin reads it a few seconds after each response, and otherwise every 10 minutes. The plugin also reads Command Code's and Experiential Labs' model catalogs.
+- Data stays in the daemon user's data directory (`~/.local/share/paseo-harness` by default, or `%LOCALAPPDATA%\paseo-harness` on Windows): the runtime, and a dsh home with the profile, credentials, and sessions. Your own `~/.dsh` is never read or written. After a plugin update, the plugin rewrites the profile's Bundle from its own copy before the next session; it keeps your settings file.
+
+## Limitations
+
+- dsh's agent-team tools and forked subagents are not available, because they need dsh's in-process subagents, which Paseo cannot track.
+- Rewinding restores the conversation, not files.
+- Cost is not shown, because dsh does not compute it. Token counts, cache rate, and context use are.
+- Goal actions, job output, and the trajectory need the agent's session to be running.

@@ -2,13 +2,14 @@
 
 Run [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh) as a Paseo-dedicated coding agent.
 
-This repository ships three packages that are released together under one version number:
+![An agent on Paseo Harness fixing a failing test](packages/provider/assets/listing/1-agent.webp)
+
+This repository holds two packages that share one version number:
 
 | Package | What it is |
 | --- | --- |
-| [`@supermomonga/paseo-harness-provider`](packages/provider) | The Paseo **Provider Plugin**. It registers the `paseo-harness` Provider, installs and manages its own Node.js and dsh, and runs one dsh process per Paseo session. |
-| [`@supermomonga/paseo-harness-bundle`](packages/bundle) | The dsh **Bundle**. It turns dsh into a Paseo-dedicated harness: it speaks Paseo's provider protocol directly and replaces dsh's in-process subagents with Paseo child agents. |
-| [`@supermomonga/paseo-harness-protocol`](packages/protocol) | The messages the two exchange over stdio. |
+| [`@supermomonga/paseo-harness-provider`](packages/provider) | The Paseo **Provider Plugin**, published on npm. It registers the `paseo-harness` Provider, installs and manages its own Node.js and dsh, and runs one dsh process per Paseo session. Its `server/protocol.ts` defines the messages it exchanges with the Bundle over stdio. |
+| [`@supermomonga/paseo-harness-bundle`](packages/bundle) | The dsh **Bundle**. It turns dsh into a Paseo-dedicated harness: it speaks Paseo's provider protocol directly and replaces dsh's in-process subagents with Paseo child agents. It is not published on its own: the Provider Plugin carries a built copy (ADR 12). |
 
 The design is recorded in [`docs/adr`](docs/adr) and the vocabulary in [`CONTEXT.md`](CONTEXT.md).
 
@@ -24,10 +25,15 @@ The design is recorded in [`docs/adr`](docs/adr) and the vocabulary in [`CONTEXT
 
 ## Setup
 
-1. Install the plugin in Paseo 0.18.1 or later and open **Settings → Plugins → paseo-harness**.
-2. On **Runtime**, choose **Install**. The plugin downloads Node.js 24.22.3 from nodejs.org and dsh 0.2.2-rc.5 from the npm registry, checks both against pinned hashes, installs dsh with npm (about 1.3 GB on disk), and writes the Harness Profile. Nothing outside the plugin's data directory changes. Paseo's provider page offers the same install as **Update**. The runtime is pinned for macOS (arm64, x64), Linux (x64, arm64), and Windows (x64, arm64), and has been tested on Linux x64 so far.
+1. Install the plugin in Paseo 0.18.1 or later, from Paseo's plugin gallery or by package name, then open **Settings → Plugins → Paseo Harness**:
+
+   ```sh
+   paseo plugin add npm:@supermomonga/paseo-harness-provider
+   ```
+
+2. On **Runtime**, choose **Install**. The plugin downloads Node.js 24.22.3 from nodejs.org and checks it against a pinned SHA-256, then installs dsh 0.2.2-rc.5 and its dependencies from the npm registry with `npm ci` and the lockfile in [`packages/provider/runtime/dsh`](packages/provider/runtime/dsh), so every package is fixed by version and integrity (about 1.3 GB on disk; ADR 29). Last, it writes the Harness Profile. Nothing outside the plugin's data directory changes. Paseo's provider page offers the same install as **Update**, and shows it when a plugin release pins another runtime. The runtime is pinned for macOS (arm64, x64), Linux (x64, arm64), and Windows (x64, arm64), and has been tested on Linux x64 so far.
 3. On **Models**, enter an API key for DeepSeek or add another provider (see below). dsh stores keys in the Harness Home's credentials file; the plugin never stores or shows them.
-4. Create an agent with the **paseo-harness** Provider.
+4. Create an agent with the **Paseo Harness** Provider.
 
 Data lives under `$XDG_DATA_HOME/paseo-harness` (default `~/.local/share/paseo-harness`, or `%LOCALAPPDATA%\paseo-harness` on Windows):
 
@@ -114,11 +120,40 @@ Tools come from [`mise.toml`](mise.toml) (Bun, Node.js 24, and dsh 0.2.2-rc.5).
 
 ```sh
 bun install
-bun run build      # protocol, Bundle, and the Bundle embedded into the Provider Plugin
-bun run check      # build, embed check, typecheck, unit and end-to-end tests
+bun run build      # the Bundle, then the files embedded into the Provider Plugin
+bun run check      # build, embed checks, typecheck, unit and end-to-end tests
+bun run lock:dsh   # re-resolve the Managed Runtime's dsh lock after changing the pinned dsh
 ```
 
-The end-to-end tests start the real dsh with the embedded Bundle in a throwaway Harness Home, against dsh's mock LLM server. After changing the Bundle, run `bun run build`; the Provider Plugin carries a generated copy of it (ADR 12). To try the plugin in a local Paseo, install `packages/provider` by path and reload it after each change.
+The end-to-end tests start the real dsh with the embedded Bundle in a throwaway Harness Home, against dsh's mock LLM server. After changing the Bundle, run `bun run build`; the Provider Plugin carries a generated copy of it (ADR 12), and refreshes the Harness Profile from it before the next session when the copy changes (ADR 30). To try the plugin in a local Paseo, install `packages/provider` by path and reload it after each change.
+
+To change the pinned dsh, edit `MANAGED_DSH_VERSION` in `packages/provider/server/runtime/pins.ts`, run `bun run lock:dsh`, and review the new lock. `lock:dsh` asks the npm registry for package metadata only; it installs nothing and runs no scripts.
+
+### Releasing
+
+The Provider Plugin is published on npm as `@supermomonga/paseo-harness-provider`. Once [Paseo's plugin registry](https://paseo.sh/plugins) lists it, the registry opens an update pull request for each npm release.
+
+Run the **Version Bump** workflow from `main`, with `patch`, `minor`, `major`, or an explicit version. It sets the version of both packages, rebuilds the embedded Bundle, and opens a `release/v<version>` pull request. Merge it once CI passes, and the **Release** workflow tags the version, publishes the Provider Plugin to npm with trusted publishing, and creates a GitHub release.
+
+> [!IMPORTANT]
+> The Release workflow publishes only when the version in `packages/provider/package.json` changes. Don't change the version outside the Version Bump pull request.
+
+<details>
+<summary>First release to npm</summary>
+
+npm trusted publishing can only be set up for a package that already exists on npm. For the first release only, run these commands in order on your own machine. npm two-factor authentication uses a passkey, so you approve each one in the browser.
+
+```bash
+cd packages/provider
+npm publish
+npm trust github @supermomonga/paseo-harness-provider --file release.yml --repo supermomonga/paseo-harness --allow-publish -y
+```
+
+The Version Bump workflow opens its pull request as a GitHub App, so that CI runs on it. Set the App's client ID as the repository variable `RELEASE_APP_CLIENT_ID` and its private key as the secret `RELEASE_APP_PRIVATE_KEY`; the App needs read and write access to contents and pull requests.
+
+Then submit the package with the [registry's submission form](https://github.com/getpaseo/plugins/issues/new?template=submit-plugin.yml). Later releases only need the Version Bump pull request.
+
+</details>
 
 ## License
 

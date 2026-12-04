@@ -1,11 +1,11 @@
 import { access } from "node:fs/promises";
 import { isAbsolute } from "node:path";
-import { HarnessError } from "../errors.js";
+import { errorMessage, HarnessError } from "../errors.js";
 import type { HarnessLaunch } from "../harness-process.js";
 import { installedRuntime } from "./installer.js";
 import { harnessHome, managedLayout, OVERRIDE_ENV } from "./layout.js";
 import { MANAGED_DSH_VERSION, MANAGED_NODE_VERSION } from "./pins.js";
-import { profileStatus } from "./profile.js";
+import { ensureProfile } from "./profile.js";
 
 export interface ResolvedRuntime extends HarnessLaunch {
   readonly source: "managed" | "override";
@@ -28,7 +28,7 @@ export async function resolveRuntime(environment: NodeJS.ProcessEnv = process.en
     await access(dsh).catch(() => {
       throw new HarnessError("RUNTIME_OVERRIDE_INVALID", `${OVERRIDE_ENV.dsh} points to a missing file: ${dsh}`);
     });
-    await requireProfile(home);
+    await requireProfile({ home, node, entry: dsh, environment });
     return { source: "override", node, entry: dsh, home };
   }
   const layout = managedLayout(environment);
@@ -41,17 +41,26 @@ export async function resolveRuntime(environment: NodeJS.ProcessEnv = process.en
   if (!installed.pinned)
     throw new HarnessError(
       "RUNTIME_NOT_INSTALLED",
-      `The paseo-harness runtime (dsh ${MANAGED_DSH_VERSION}, Node.js ${MANAGED_NODE_VERSION}) is not installed. Install it from Settings → Plugins → paseo-harness → Runtime.`,
+      installed.dsh !== undefined || installed.node !== undefined
+        ? `This Paseo Harness release needs its runtime updated (dsh ${MANAGED_DSH_VERSION}, Node.js ${MANAGED_NODE_VERSION}). Update it from Settings → Plugins → Paseo Harness → Runtime.`
+        : `The Paseo Harness runtime (dsh ${MANAGED_DSH_VERSION}, Node.js ${MANAGED_NODE_VERSION}) is not installed. Install it from Settings → Plugins → Paseo Harness → Runtime.`,
     );
-  await requireProfile(home);
+  await requireProfile({ home, node: layout.node.executable, entry: layout.dsh.entry, environment });
   return { source: "managed", node: layout.node.executable, entry: layout.dsh.entry, home };
 }
 
-async function requireProfile(home: string): Promise<void> {
-  const status = await profileStatus(home);
-  if (status.state !== "ready")
-    throw new HarnessError(
-      "PROFILE_NOT_READY",
-      `The Harness Profile is not ready (${status.reason}). Run setup from Settings → Plugins → paseo-harness → Runtime.`,
-    );
+/** Refreshes the Harness Profile when a plugin update brought another Bundle, then requires it ready. */
+async function requireProfile(options: { home: string; node: string; entry: string; environment: NodeJS.ProcessEnv }): Promise<void> {
+  let reason: string;
+  try {
+    const status = await ensureProfile(options);
+    if (status.state === "ready") return;
+    reason = status.reason;
+  } catch (error) {
+    reason = errorMessage(error);
+  }
+  throw new HarnessError(
+    "PROFILE_NOT_READY",
+    `The Harness Profile is not ready (${reason}). Run setup from Settings → Plugins → Paseo Harness → Runtime.`,
+  );
 }

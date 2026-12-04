@@ -1,4 +1,4 @@
-import type { TrajectoryDetail, TrajectoryRow, TrajectorySummary } from "@supermomonga/paseo-harness-protocol";
+import type { TrajectoryDetail, TrajectoryRow, TrajectorySummary } from "../../provider/server/protocol.js";
 
 /** The parts of a dsh session event the trajectory reads. */
 export interface TrajectoryEvent {

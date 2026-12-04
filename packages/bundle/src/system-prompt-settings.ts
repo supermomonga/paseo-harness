@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Context } from "@deepseek-ai/cordis";
 import { renderPrompt } from "@deepseek-ai/dsh-system-prompt";
-import type { SystemPromptField, SystemPromptSettingsState, SystemPromptValues } from "@supermomonga/paseo-harness-protocol";
+import type { SystemPromptField, SystemPromptSettingsState, SystemPromptValues } from "../../provider/server/protocol.js";
 import { editEntry, entryConfig, entryLayers, type Config } from "./config-editor.js";
 
 /**

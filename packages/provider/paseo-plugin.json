@@ -1,8 +1,21 @@
 {
   "id": "paseo-harness",
   "name": "Paseo Harness",
-  "description": "Run DeepSeek Harness (dsh) as a Paseo-dedicated agent, with Paseo child agents, approvals, plans, and tools.",
-  "icon": "icon.png",
+  "description": "Runs DeepSeek Harness (dsh) as a Paseo agent provider, with Paseo child agents, approvals, plans, and its own settings for models and dsh's plugins.",
+  "icon": "assets/icon.png",
+  "media": [
+    "assets/listing/1-agent.webp",
+    "assets/listing/2-modes.webp",
+    "assets/listing/3-models.webp",
+    "assets/listing/4-provider.webp",
+    "assets/listing/5-plugins.webp"
+  ],
+  "translations": {
+    "zh-CN": {
+      "name": "Paseo Harness",
+      "description": "将 DeepSeek Harness（dsh）作为 Paseo 的智能体提供方运行，支持 Paseo 子智能体、审批和计划，并提供模型与 dsh 内置插件的设置页面。"
+    }
+  },
   "requirements": {
     "paseo": ">=0.18.1"
   }

@@ -10,7 +10,7 @@ import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { startMockLlmServer, type MockLlmServer } from "@deepseek-ai/dsh-llm-mock-server";
 import type { ProviderEvent, ProviderInput } from "@getpaseo/plugin/server/provider";
-import type { HarnessSessionContext, HarnessState } from "@supermomonga/paseo-harness-protocol";
+import type { HarnessSessionContext, HarnessState } from "../../provider/server/protocol.js";
 import { HarnessProcess } from "../../provider/server/harness-process.js";
 import { profileDirectory, provisionProfile } from "../../provider/server/runtime/profile.js";
 

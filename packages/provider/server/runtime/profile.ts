@@ -1,10 +1,10 @@
 import { execFile } from "node:child_process";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { PROFILE_NAME } from "@supermomonga/paseo-harness-protocol";
+import { PROFILE_NAME } from "../protocol.js";
 import { HarnessError } from "../errors.js";
 import { isProfileRace, startupTurn } from "../harness-process.js";
-import { BUNDLE_FILES, BUNDLE_NAME, BUNDLE_VERSION } from "../generated/bundle-files.js";
+import { BUNDLE_DIGEST, BUNDLE_FILES, BUNDLE_NAME, BUNDLE_VERSION } from "../generated/bundle-files.js";
 
 const BASE_BUNDLE = "@deepseek-ai/dsh-base";
 const MARKER = ".paseo-harness.json";
@@ -38,6 +38,8 @@ export async function profileStatus(home: string): Promise<ProfileStatus> {
     };
   const marker = await readJson(join(profileDirectory(home), MARKER));
   if (marker?.bundleVersion !== BUNDLE_VERSION) return { state: "outdated", reason: "the Harness Profile setup did not finish" };
+  if (marker.bundleDigest !== BUNDLE_DIGEST)
+    return { state: "outdated", reason: `the Harness Profile has another build of Bundle ${BUNDLE_VERSION}`, bundleVersion: BUNDLE_VERSION };
   return { state: "ready", bundleVersion: BUNDLE_VERSION };
 }
 
@@ -61,7 +63,33 @@ export interface ProvisionOptions {
  * `@deepseek-ai/dsh-base` plus this release's Bundle, written from the plugin's own copy. Files the
  * user may edit, such as `cordis.patch.yml`, are created only when missing.
  */
-export async function provisionProfile(options: ProvisionOptions): Promise<void> {
+export function provisionProfile(options: ProvisionOptions): Promise<void> {
+  return oneAtATime(() => writeProfile(options));
+}
+
+/**
+ * Brings a missing or outdated profile up to this release's Bundle before a session uses it, so a
+ * plugin update needs no manual setup (ADR 30). It writes only the profile and runs dsh's check;
+ * nothing is downloaded.
+ */
+export async function ensureProfile(options: ProvisionOptions): Promise<ProfileStatus> {
+  const status = await profileStatus(options.home);
+  if (status.state === "ready") return status;
+  await oneAtATime(async () => {
+    if ((await profileStatus(options.home)).state !== "ready") await writeProfile(options);
+  });
+  return profileStatus(options.home);
+}
+
+let queue: Promise<unknown> = Promise.resolve();
+/** Setup and a session's refresh may both write the profile; they take turns in this process. */
+function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
+  const next = queue.then(task, task);
+  queue = next.catch(() => {});
+  return next;
+}
+
+async function writeProfile(options: ProvisionOptions): Promise<void> {
   const { home } = options;
   const report = options.report ?? (() => {});
   const directory = profileDirectory(home);
@@ -103,7 +131,7 @@ export async function provisionProfile(options: ProvisionOptions): Promise<void>
       "PROFILE_CHECK_FAILED",
       `dsh did not load the Bundle in the Harness Profile:\n${output.slice(-2000)}`,
     );
-  await writeFile(join(directory, MARKER), `${JSON.stringify({ bundleVersion: BUNDLE_VERSION })}\n`);
+  await writeFile(join(directory, MARKER), `${JSON.stringify({ bundleVersion: BUNDLE_VERSION, bundleDigest: BUNDLE_DIGEST })}\n`);
   report("The Harness Profile is ready");
 }
 

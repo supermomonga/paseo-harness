@@ -23,7 +23,7 @@ import type {
   HarnessQueryCall,
   HarnessSessionContext,
   HarnessState,
-} from "@supermomonga/paseo-harness-protocol";
+} from "../../provider/server/protocol.js";
 import { GoalController } from "./goal.js";
 import { JobsController } from "./jobs.js";
 import { fetchQuota, quotaSupported } from "./quota.js";

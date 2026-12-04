@@ -1,0 +1,8 @@
+{
+  "name": "paseo-harness-dsh-runtime",
+  "private": true,
+  "description": "The dsh install of paseo-harness's Managed Runtime. Its lock fixes every installed package (ADR 29).",
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.2.2-rc.5"
+  }
+}

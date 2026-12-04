@@ -126,7 +126,7 @@ export function RuntimeTab({ theme, layout }: PluginSurfaceProps) {
           </SettingsRow>
           <SettingsRow label="Downloads from">
             <Value color={muted} compact={compact}>
-              nodejs.org and registry.npmjs.org, verified against pinned checksums
+              nodejs.org and registry.npmjs.org, verified against a pinned checksum and the plugin's lockfile
             </Value>
           </SettingsRow>
           <SettingsRow label="Progress" error={status.setup.state === "failed" ? status.setup.message : null}>

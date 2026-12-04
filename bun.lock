@@ -47,7 +47,6 @@
         "@getpaseo/client": "0.18.1",
         "@getpaseo/plugin": "0.18.1",
         "@getpaseo/protocol": "0.18.1",
-        "@supermomonga/paseo-harness-protocol": "0.1.0",
         "commander": "^15.0.0",
         "undici": "8.11.2",
         "zod": "4.6.7",
@@ -84,33 +83,13 @@
         "undici": "8.11.2",
       },
     },
-    "packages/protocol": {
-      "name": "@supermomonga/paseo-harness-protocol",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@getpaseo/client": "0.18.1",
-        "@getpaseo/plugin": "0.18.1",
-        "@getpaseo/protocol": "0.18.1",
-        "zod": "4.6.7",
-      },
-      "peerDependencies": {
-        "@getpaseo/plugin": "0.18.1",
-      },
-      "optionalPeers": [
-        "@getpaseo/plugin",
-      ],
-    },
     "packages/provider": {
       "name": "@supermomonga/paseo-harness-provider",
       "version": "0.1.0",
-      "dependencies": {
-        "@supermomonga/paseo-harness-protocol": "0.1.0",
-      },
       "devDependencies": {
         "@getpaseo/client": "0.18.1",
         "@getpaseo/plugin": "0.18.1",
         "@getpaseo/protocol": "0.18.1",
-        "@supermomonga/paseo-harness-bundle": "0.1.0",
         "@tanstack/react-query": "5.108.4",
         "@types/react": "19.3.3",
         "react": "19.3.1",
@@ -469,8 +448,6 @@
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 
     "@supermomonga/paseo-harness-bundle": ["@supermomonga/paseo-harness-bundle@workspace:packages/bundle"],
-
-    "@supermomonga/paseo-harness-protocol": ["@supermomonga/paseo-harness-protocol@workspace:packages/protocol"],
 
     "@supermomonga/paseo-harness-provider": ["@supermomonga/paseo-harness-provider@workspace:packages/provider"],
 

@@ -1,4 +1,4 @@
-import type { HarnessState } from "@supermomonga/paseo-harness-protocol";
+import type { HarnessState } from "./protocol.js";
 import type { AgentUiState } from "../shared/agent-ui.js";
 
 /** The latest goal and jobs each paseo-harness session reported, by Paseo agent. */

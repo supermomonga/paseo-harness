@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import type { AdminAction, AdminResults } from "@supermomonga/paseo-harness-protocol";
+import type { AdminAction, AdminResults } from "./protocol.js";
 import { HarnessError } from "./errors.js";
 import { HarnessProcess } from "./harness-process.js";
 import { resolveRuntime } from "./runtime/resolve.js";

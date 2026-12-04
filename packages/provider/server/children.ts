@@ -7,7 +7,7 @@ import {
   type ChildSettledNotice,
   type ChildSummary,
   type HarnessSessionContext,
-} from "@supermomonga/paseo-harness-protocol";
+} from "./protocol.js";
 import { errorMessage, HarnessError } from "./errors.js";
 import { callMcpTool } from "./mcp-call.js";
 import type { PaseoApiHolder } from "./paseo-api.js";

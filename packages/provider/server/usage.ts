@@ -1,4 +1,4 @@
-import { PROVIDER_ID, DEEPSEEK_API_KEY_REF } from "@supermomonga/paseo-harness-protocol";
+import { PROVIDER_ID, DEEPSEEK_API_KEY_REF } from "./protocol.js";
 import type { UsageReport, UsageSourceRegistration } from "@getpaseo/plugin/server/usage";
 import { z } from "zod";
 import { runAdminAction } from "./admin.js";

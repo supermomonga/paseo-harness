@@ -6,6 +6,8 @@ date: 2026-11-29
 links:
 - target: 10
   kind: amends
+- target: 30
+  kind: amendedby
 ---
 
 # Embed the Bundle in the Provider Plugin and write the Harness Profile without pnpm

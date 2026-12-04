@@ -20,7 +20,7 @@ import {
   type HarnessRpcCall,
   type HarnessRpcResult,
   type HarnessSessionContext,
-} from "@supermomonga/paseo-harness-protocol";
+} from "./protocol.js";
 import { randomUUID } from "node:crypto";
 import type { AgentStateStore } from "./agent-state.js";
 import type { QuotaStore } from "./quota.js";

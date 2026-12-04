@@ -1,7 +1,7 @@
 {
   "name": "@supermomonga/paseo-harness-provider",
   "version": "0.1.0",
-  "description": "Paseo provider plugin that runs DeepSeek Harness (dsh) as a Paseo-dedicated harness.",
+  "description": "Runs DeepSeek Harness (dsh) as a Paseo agent provider, with Paseo child agents, approvals, plans, and its own settings for models and dsh's plugins.",
   "keywords": [
     "paseo",
     "paseo-plugin",
@@ -17,16 +17,19 @@
     "directory": "packages/provider"
   },
   "homepage": "https://github.com/supermomonga/paseo-harness#readme",
+  "bugs": "https://github.com/supermomonga/paseo-harness/issues",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",
+    "OVERVIEW.*.md",
+    "assets/",
     "index.client.tsx",
     "index.server.ts",
     "icon.svg",
-    "icon.png",
     "client/",
     "server/",
     "shared/",
+    "runtime/",
     "!**/*.test.ts"
   ],
   "engines": {
@@ -36,14 +39,13 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.client.json",
     "test": "bun test"
   },
-  "dependencies": {
-    "@supermomonga/paseo-harness-protocol": "0.1.0"
+  "publishConfig": {
+    "access": "public"
   },
   "devDependencies": {
     "@getpaseo/client": "0.18.1",
     "@getpaseo/plugin": "0.18.1",
     "@getpaseo/protocol": "0.18.1",
-    "@supermomonga/paseo-harness-bundle": "0.1.0",
     "@tanstack/react-query": "5.108.4",
     "@types/react": "19.3.3",
     "react": "19.3.1",

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createLineDecoder, encodeMessage, type HarnessMessage } from "./index.js";
+import { createLineDecoder, encodeMessage, type HarnessMessage } from "./protocol.js";
 
 describe("createLineDecoder", () => {
   test("splits messages across chunk boundaries", () => {

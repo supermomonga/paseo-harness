@@ -1,6 +1,6 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import type { UsageReport, UsageSourceRegistration } from "@getpaseo/plugin/server/usage";
-import { PROVIDER_ID, type QuotaReading } from "@supermomonga/paseo-harness-protocol";
+import { PROVIDER_ID, type QuotaReading } from "./protocol.js";
 import { z } from "zod";
 import { intervalMinutes, QUOTA_PROVIDERS, quotaListRpc, quotaRefreshRpc, quotaSettings } from "../shared/quota.js";
 import { runAdminAction } from "./admin.js";

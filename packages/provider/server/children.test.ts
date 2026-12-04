@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { PaseoApi } from "@getpaseo/client";
-import { CHILD_LABELS, type ChildSettledNotice } from "@supermomonga/paseo-harness-protocol";
+import { CHILD_LABELS, type ChildSettledNotice } from "./protocol.js";
 import { ChildAgents, type ChildParent } from "./children.js";
 import { PaseoApiHolder } from "./paseo-api.js";
 

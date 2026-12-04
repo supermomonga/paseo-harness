@@ -7,6 +7,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { errorMessage, HarnessError } from "../errors.js";
 import { managedLayout, type ManagedLayout } from "./layout.js";
+import { DSH_LOCK_CHECKSUM, DSH_LOCKED_PACKAGES, DSH_RUNTIME_FILES } from "../generated/dsh-runtime-files.js";
 import { MANAGED_DSH_PACKAGE, managedPlatform, type ManagedPlatform } from "./pins.js";
 
 export type SetupStep = "node" | "dsh" | "profile";
@@ -79,7 +80,7 @@ async function readMarker(directory: string): Promise<Marker | undefined> {
 export async function installedRuntime(layout: ManagedLayout): Promise<InstalledRuntime> {
   const [node, dsh] = await Promise.all([readMarker(layout.node.directory), readMarker(layout.dsh.prefix)]);
   const nodeOk = node?.checksum === layout.node.archive.sha256;
-  const dshOk = dsh?.checksum === MANAGED_DSH_PACKAGE.integrity;
+  const dshOk = dsh?.checksum === DSH_LOCK_CHECKSUM;
   return {
     ...(node ? { node: node.version } : {}),
     ...(dsh ? { dsh: dsh.version } : {}),
@@ -196,7 +197,7 @@ export class ManagedRuntimeInstaller {
       const { url, sha256, size } = layout.node.archive;
       const archive = join(staging, url.endsWith(".zip") ? "node.zip" : "node.tar.gz");
       this.line(`Downloading Node.js ${layout.node.version}`, report);
-      await this.download("node", url, archive, size, "sha256", sha256);
+      await this.download(url, archive, size, sha256);
       this.set({ state: "running", step: "node", phase: "extract" });
       const extracted = join(staging, "extracted");
       await mkdir(extracted);
@@ -218,18 +219,17 @@ export class ManagedRuntimeInstaller {
     }
   }
 
+  /** Installs exactly the locked packages: dsh and its dependencies, each checked against its integrity (ADR 29). */
   private async installDsh(layout: ManagedLayout, report?: (line: string) => void): Promise<void> {
     const marker = await readMarker(layout.dsh.prefix);
-    if (marker?.checksum === MANAGED_DSH_PACKAGE.integrity) return;
+    if (marker?.checksum === DSH_LOCK_CHECKSUM) return;
     const staging = await this.staging(layout, "dsh");
     try {
-      const tarball = join(staging, "dsh.tgz");
-      this.line(`Downloading dsh ${MANAGED_DSH_PACKAGE.version}`, report);
-      const [algorithm, digest] = MANAGED_DSH_PACKAGE.integrity.split("-", 2) as [string, string];
-      await this.download("dsh", MANAGED_DSH_PACKAGE.tarball, tarball, undefined, algorithm, digest, "base64");
-      this.set({ state: "running", step: "dsh", phase: "install" });
-      this.line("Installing dsh and its dependencies with npm", report);
       const prefix = join(staging, "prefix");
+      await mkdir(prefix);
+      for (const [file, contents] of Object.entries(DSH_RUNTIME_FILES)) await writeFile(join(prefix, file), contents);
+      this.set({ state: "running", step: "dsh", phase: "install" });
+      this.line(`Installing dsh ${MANAGED_DSH_PACKAGE.version} and its dependencies (${DSH_LOCKED_PACKAGES} locked packages) with npm ci`, report);
       const env: NodeJS.ProcessEnv = {
         ...this.environment,
         PATH: `${dirname(layout.node.executable)}${delimiter}${this.environment.PATH ?? ""}`,
@@ -240,8 +240,8 @@ export class ManagedRuntimeInstaller {
       try {
         const { stdout, stderr } = await run(
           layout.node.executable,
-          [layout.node.npmCli, "install", "--global", "--prefix", prefix, "--no-audit", "--no-fund", "--loglevel=error", tarball],
-          { env, cwd: staging, timeout: 1_800_000 },
+          [layout.node.npmCli, "ci", "--omit=dev", "--no-audit", "--no-fund", "--loglevel=error"],
+          { env, cwd: prefix, timeout: 1_800_000 },
         );
         for (const text of [stdout, stderr]) if (text) this.line(text, report);
       } catch (error) {
@@ -253,7 +253,7 @@ export class ManagedRuntimeInstaller {
       const { stdout } = await run(layout.node.executable, [entry, "--version"], { env, timeout: 60_000 });
       if (stdout.trim().split(/\s+/u).at(-1) !== MANAGED_DSH_PACKAGE.version)
         throw setupFailure(`The installed dsh reports version ${stdout}, not ${MANAGED_DSH_PACKAGE.version}`);
-      await writeFile(join(prefix, MARKER), JSON.stringify({ version: MANAGED_DSH_PACKAGE.version, checksum: MANAGED_DSH_PACKAGE.integrity }));
+      await writeFile(join(prefix, MARKER), JSON.stringify({ version: MANAGED_DSH_PACKAGE.version, checksum: DSH_LOCK_CHECKSUM }));
       await rm(layout.dsh.prefix, { recursive: true, force: true });
       await rename(prefix, layout.dsh.prefix);
     } finally {
@@ -267,15 +267,8 @@ export class ManagedRuntimeInstaller {
     return mkdtemp(join(root, `${name}-`));
   }
 
-  private async download(
-    step: "node" | "dsh",
-    url: string,
-    destination: string,
-    size: number | undefined,
-    algorithm: string,
-    expected: string,
-    encoding: "hex" | "base64" = "hex",
-  ): Promise<void> {
+  /** Downloads the pinned Node.js archive, checking its size and SHA-256 as it arrives. */
+  private async download(url: string, destination: string, size: number, expected: string): Promise<void> {
     let response: Response;
     try {
       response = await this.fetchImpl(url, { redirect: "follow" });
@@ -283,15 +276,14 @@ export class ManagedRuntimeInstaller {
       throw setupFailure(`Cannot download ${url}`, error);
     }
     if (!response.ok || response.body === null) throw setupFailure(`Download of ${url} failed with HTTP ${response.status}`);
-    const total = size ?? (Number(response.headers.get("content-length")) || undefined);
-    const hash = createHash(algorithm);
+    const hash = createHash("sha256");
     let received = 0;
     const meter = new Transform({
       transform: (chunk: Buffer, _encoding, callback) => {
         hash.update(chunk);
         received += chunk.length;
-        if (size !== undefined && received > size) return callback(setupFailure(`${url} is larger than its pinned size`));
-        this.set({ state: "running", step, phase: "download", receivedBytes: received, ...(total ? { totalBytes: total } : {}) });
+        if (received > size) return callback(setupFailure(`${url} is larger than its pinned size`));
+        this.set({ state: "running", step: "node", phase: "download", receivedBytes: received, totalBytes: size });
         callback(null, chunk);
       },
     });
@@ -305,7 +297,7 @@ export class ManagedRuntimeInstaller {
       if (error instanceof HarnessError) throw error;
       throw setupFailure(`Download of ${url} was interrupted`, error);
     }
-    if (hash.digest(encoding) !== expected) throw setupFailure(`${url} does not match its pinned checksum`);
+    if (hash.digest("hex") !== expected) throw setupFailure(`${url} does not match its pinned checksum`);
   }
 
   private async removeStale(layout: ManagedLayout): Promise<void> {

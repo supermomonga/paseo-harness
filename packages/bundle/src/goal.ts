@@ -1,7 +1,7 @@
 import type { Context } from "@deepseek-ai/cordis";
 import type { Agent } from "@deepseek-ai/dsh-agent";
 import type { GoalView } from "@deepseek-ai/dsh-goal";
-import type { GoalState, HarnessQueries } from "@supermomonga/paseo-harness-protocol";
+import type { GoalState, HarnessQueries } from "../../provider/server/protocol.js";
 
 export function goalState(view: GoalView | undefined): GoalState | null {
   if (view === undefined) return null;

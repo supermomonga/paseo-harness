@@ -9,7 +9,7 @@ import {
   type HarnessMessage,
   type HarnessRole,
   type HostMessage,
-} from "@supermomonga/paseo-harness-protocol";
+} from "./protocol.js";
 import { HarnessError } from "./errors.js";
 
 /** What it takes to start the Harness Profile. */

@@ -4,7 +4,7 @@ import type {
   ProviderRegistration,
   ProviderUpdateCheck,
 } from "@getpaseo/plugin/server/provider";
-import { PROVIDER_ID } from "@supermomonga/paseo-harness-protocol";
+import { PROVIDER_ID } from "./protocol.js";
 import { connectHarness, SessionDirectory, type ConnectionDependencies } from "./connection.js";
 import { errorMessage } from "./errors.js";
 import { installedRuntime, type ManagedRuntimeInstaller } from "./runtime/installer.js";

@@ -1,5 +1,5 @@
 import type { Context } from "@deepseek-ai/cordis";
-import type { RouteModels } from "@supermomonga/paseo-harness-protocol";
+import type { RouteModels } from "../../provider/server/protocol.js";
 import { fetchPlan, loadCatalog, loadPlan, planIncludes, planName, type PlanReading } from "./commandcode-catalog.js";
 import { loadExplabsCatalog } from "./explabs-catalog.js";
 import { providerKey } from "./quota.js";

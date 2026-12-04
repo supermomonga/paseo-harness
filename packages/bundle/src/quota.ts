@@ -1,6 +1,6 @@
 import type { Context } from "@deepseek-ai/cordis";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
-import type { QuotaReading, QuotaWindowState } from "@supermomonga/paseo-harness-protocol";
+import type { QuotaReading, QuotaWindowState } from "../../provider/server/protocol.js";
 import { activePlan, KEY_REFS, planName, rememberPlan } from "./commandcode-catalog.js";
 import { proxyRouteHeaders } from "./provider-proxy.js";
 

@@ -2,7 +2,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import type { ContentBlock } from "@deepseek-ai/dsh-llm";
 import type { SessionId } from "@deepseek-ai/dsh-session";
 import type { SubagentProvider, SubagentResult } from "@deepseek-ai/dsh-subagent";
-import type { ChildSettledNotice } from "@supermomonga/paseo-harness-protocol";
+import type { ChildSettledNotice } from "../../provider/server/protocol.js";
 import { routeId } from "./catalog.js";
 import type { HostChannel } from "./channel.js";
 import type { ChildDirectory } from "./subagent-tools.js";

@@ -1,0 +1,41 @@
+# Paseo Harness
+
+Paseo Harness 将 DeepSeek Harness（dsh）作为智能体提供方加入 Paseo。使用它的智能体运行 dsh 的智能体循环和工具，Paseo 会像显示其他智能体一样显示它们：流式输出的文本和推理、带差异的工具卡片、任务、提问、审批、计划审阅、用量和每轮指标。
+
+## 工作方式
+
+对于每个 Paseo 会话，插件都会以自己的配置文件（profile）启动 dsh，并通过 stdio 转发 Paseo 的提供方协议。配置文件中的 Bundle 将 dsh 对接到 Paseo：
+
+- dsh 的 `subagent` 和 `workflow` 工具会创建 Paseo 子智能体。子智能体显示在 Paseo 中，并随父智能体一起归档。
+- Paseo 的 MCP 服务器（包括其他 Paseo 插件提供的工具）会连接到每个会话。
+- dsh 的目标（goal）、后台任务和轨迹（trajectory）有各自的输入框胶囊按钮和面板。"回退到此消息"会在该位置分叉 dsh 会话。
+
+模式对应 dsh 的权限预设：Read only、Workspace write（默认）、Ask、Full access 和 Auto review。Auto review 是 dsh 的实验性模式：每次工具调用前由智能体自身的模型进行审查，且不使用沙箱。Plan 是输入框中的独立开关，用于开启 dsh 的计划模式。
+
+## 设置
+
+- 需要 Paseo 0.18.1 或更高版本，支持 macOS（arm64、x64）、Linux（x64、arm64）和 Windows（x64、arm64）。目前仅在 Linux x64 上测试过。
+- 打开插件的 **Runtime** 标签页并选择 **Install**，或在 Paseo 的提供方页面选择 **Update**。在此之前不会下载任何内容。安装过程会从 nodejs.org 下载 Node.js 24.22.3，并用固定的 SHA-256 校验；然后使用插件自带的锁文件，通过 `npm ci` 从 registry.npmjs.org 安装 dsh 0.2.2-rc.5 及其依赖，因此每个包的版本和完整性校验值都是固定的。npm 会运行四个依赖的安装脚本，用于选择或编译原生二进制文件：`node-pty`、`koffi`、`protobufjs` 和 `@deepseek-ai/dsh-subprocess-local`。运行时约占 1.3 GB。
+- 在 **Models** 标签页添加模型提供方及其 API 密钥：官方 DeepSeek API、dsh 内置目录中的提供方（OpenAI、Anthropic、OpenRouter、Groq 等）、Command Code、Experiential Labs，或任何兼容 OpenAI、Anthropic 或 Gemini 的接口。密钥保存在 dsh 自己的凭据文件中，插件只以遮盖后的形式显示密钥。
+- 可选：在守护进程的环境中设置 `PASEO_HARNESS_NODE` 和 `PASEO_HARNESS_DSH`，可改用你自己的 Node.js 和 dsh；设置 `PASEO_HARNESS_HOME` 可更改数据目录。
+
+## 设置页面
+
+- **Models**：密钥、接口地址、模型列表、推理级别和重试策略，与 dsh Web 的 Models 页面相同。每个提供方都可以设置自己的 HTTP 或 HTTPS 代理。对于 OpenCode Go、Command Code 和 Experiential Labs，该标签页和 Paseo 的用量视图会显示套餐额度的使用情况。
+- **Plugins**：dsh 自带插件的设置：shell 超时和输出上限、并行工具调用数、网页搜索和抓取的提供方、子智能体的深度和数量、目标的轮数上限、系统提示词中的人设文本，以及会话日志上传。
+- **Runtime**：安装、修复或删除运行时。
+
+## 数据与访问
+
+- 提示词、对话、智能体读取的文件以及工具结果会发送给所选模型的提供方；如果为该提供方设置了代理，则经由该代理发送。在 Read only、Workspace write 和 Ask 模式下，dsh 在沙箱中运行命令；Full access 和 Auto review 模式不使用沙箱。
+- dsh 的会话日志上传与 dsh 一样默认开启：在请求官方 DeepSeek API 时附带会话日志，用于帮助改进 DeepSeek 的模型。可在 Plugins 标签页关闭。dsh 的遥测处于默认的仅反馈模式：只有当你用 dsh 的 `/feedback` 命令发送反馈时才会上传该会话的日志。在守护进程的环境中将 `DSH_TELEMETRY_DISABLED` 设为任意非空值即可关闭。
+- `web_search` 和 `web_fetch` 工具使用 DeepSeek 的搜索和抓取服务，需要 DeepSeek 密钥或已登录的 DeepSeek 账号。Direct fetch 提供方则改为从你的机器直接抓取网页。
+- 用量读取会使用已保存的密钥调用各提供方自己的用量 API：OpenCode Go、Command Code、Experiential Labs 以及 DeepSeek 的余额。会话使用该提供方期间，插件会在每次响应后几秒读取一次，其余时间每 10 分钟读取一次。插件还会读取 Command Code 和 Experiential Labs 的模型目录。
+- 数据保存在守护进程用户的数据目录中（默认为 `~/.local/share/paseo-harness`，Windows 上为 `%LOCALAPPDATA%\paseo-harness`）：包括运行时，以及包含配置文件、凭据和会话的 dsh 主目录。你自己的 `~/.dsh` 不会被读取或写入。插件更新后，插件会在下一个会话开始前用自带的副本重写配置文件中的 Bundle，你的设置文件会被保留。
+
+## 限制
+
+- 无法使用 dsh 的智能体团队工具和分叉子智能体，因为它们依赖 dsh 的进程内子智能体，而 Paseo 无法跟踪这些子智能体。
+- 回退只恢复对话，不恢复文件。
+- 不显示费用，因为 dsh 不计算费用；会显示 token 数、缓存命中率和上下文用量。
+- 目标操作、后台任务输出和轨迹需要智能体的会话正在运行。

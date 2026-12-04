@@ -60,15 +60,13 @@ export const MANAGED_NODE_ARCHIVES: Readonly<Record<ManagedPlatform, PinnedArchi
 export const MANAGED_DSH_VERSION = "0.2.2-rc.5";
 
 /**
- * The dsh package tarball, pinned by npm's integrity hash. Its own dependencies are resolved by
- * npm from the ranges dsh declares and verified against the registry's integrity hashes (ADR 11).
+ * The dsh package. Setup installs it with `npm ci` from the manifest and lock in
+ * `runtime/dsh`, embedded in `generated/dsh-runtime-files.ts`: every package, dsh and each of its
+ * dependencies, comes from the registry at its locked version and integrity (ADR 11, ADR 29).
  */
 export const MANAGED_DSH_PACKAGE = {
   name: "@deepseek-ai/dsh",
   version: MANAGED_DSH_VERSION,
-  tarball: `https://registry.npmjs.org/@deepseek-ai/dsh/-/dsh-${MANAGED_DSH_VERSION}.tgz`,
-  integrity:
-    "sha512-cNbp12tLYLUTXaVli7zwwMjzmmEVCD1PRldg4oKtXM4+lFYckcaliMS2PU/FoThB4iAN/fKOSID0nrtRZU4Gjw==",
 } as const;
 
 export function managedPlatform(

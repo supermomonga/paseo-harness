@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HARNESS_PROTOCOL_VERSION } from "@supermomonga/paseo-harness-protocol";
+import { HARNESS_PROTOCOL_VERSION } from "./protocol.js";
 import { HarnessProcess, isProfileRace, startupTurn } from "./harness-process.js";
 
 const home = mkdtempSync(join(tmpdir(), "ph-harness-process-"));

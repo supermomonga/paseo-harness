@@ -26,3 +26,5 @@
 * [26. Route each model provider through its own proxy](0026-route-each-model-provider-through-its-own-proxy.md)
 * [27. Bundle an Experiential Labs provider with its usage](0027-bundle-an-experiential-labs-provider-with-its-usage.md)
 * [28. Start dsh one process at a time, and retry a start that read a half-written profile root](0028-start-dsh-one-process-at-a-time-and-retry-a-start-that-read-a-half-written-profile-root.md)
+* [29. Install the Managed Runtime's dsh from a lockfile shipped with the plugin](0029-install-the-managed-runtime-s-dsh-from-a-lockfile-shipped-with-the-plugin.md)
+* [30. Publish the Provider Plugin on npm and list it in Paseo's plugin registry](0030-publish-the-provider-plugin-on-npm-and-list-it-in-paseo-s-plugin-registry.md)

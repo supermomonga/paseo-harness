@@ -6,6 +6,8 @@ date: 2026-11-29
 links:
 - target: 10
   kind: supersededby
+- target: 30
+  kind: amendedby
 ---
 
 # Let the Provider Plugin provision the paseo-harness profile

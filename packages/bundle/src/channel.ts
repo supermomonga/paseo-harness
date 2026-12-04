@@ -7,7 +7,7 @@ import {
   type HarnessRpcMethod,
   type HarnessRpcMethods,
   type HostMessage,
-} from "@supermomonga/paseo-harness-protocol";
+} from "../../provider/server/protocol.js";
 
 /** An error the host reported for a request, carried back to the calling tool. */
 export class HostRequestError extends Error {

@@ -1,7 +1,7 @@
 import type { Context } from "@deepseek-ai/cordis";
 import { exitOnStdinEnd, parseCmdline } from "@deepseek-ai/dsh-cmdline";
 import { launchEnvironmentOf } from "@deepseek-ai/dsh-launch-environment";
-import { HARNESS_ENV, HARNESS_PROTOCOL_VERSION, PROFILE_NAME, type HarnessRole } from "@supermomonga/paseo-harness-protocol";
+import { HARNESS_ENV, HARNESS_PROTOCOL_VERSION, PROFILE_NAME, type HarnessRole } from "../../provider/server/protocol.js";
 import { Command } from "commander";
 
 export const name = "paseo-harness-startup";

@@ -2,7 +2,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import type { Agent } from "@deepseek-ai/dsh-agent";
 import type { JobId, JobView } from "@deepseek-ai/dsh-jobs";
 import type { SessionId } from "@deepseek-ai/dsh-session";
-import type { HarnessQueries, JobSummary } from "@supermomonga/paseo-harness-protocol";
+import type { HarnessQueries, JobSummary } from "../../provider/server/protocol.js";
 
 export function jobSummary(view: JobView): JobSummary {
   return {

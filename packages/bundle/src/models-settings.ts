@@ -14,7 +14,7 @@ import type {
   NamespaceState,
   ProviderRowState,
   RetryFieldSpec,
-} from "@supermomonga/paseo-harness-protocol";
+} from "../../provider/server/protocol.js";
 import { listRoutes } from "./catalog.js";
 import { maskProxyUrl, PROXIES_REF, proxyUrlProblem, storedProxies } from "./provider-proxy.js";
 
