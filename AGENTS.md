@@ -13,5 +13,5 @@
 ## Releasing
 
 - `release.yml` は `packages/provider/package.json` の version が変わったときだけ npm に publish する。version を勝手に変えない。リリースは Version Bump ワークフローの PR を経由する（Bundle の version と埋め込みもこの PR で更新される）。
-- 初回リリース（まだ npm にパッケージが無い間）は、先に人が手元の `packages/provider` で `npm publish` を実行し、続けて `npm trust github @supermomonga/paseo-harness-provider --file release.yml --repo supermomonga/paseo-harness --allow-publish -y` を実行する必要がある（パスキー認証。エージェントは実行できない）。Version Bump ワークフローには、リポジトリ変数 `RELEASE_APP_CLIENT_ID` とシークレット `RELEASE_APP_PRIVATE_KEY` の GitHub App が必要。リリースを頼まれたら、この手順をユーザーに案内すること。詳細は README の Releasing を参照。
+- 初回リリース（まだ npm にパッケージが無い間）は、先に人が手元の `packages/provider` で `npm publish` を実行し、続けて `npx -y npm@^11.10.0 trust github @supermomonga/paseo-harness-provider --file release.yml --repo supermomonga/paseo-harness --allow-publish -y` を実行する必要がある（パスキー認証。エージェントは実行できない）。`npm trust` は npm 11.10 以降にしか無く、mise で入る Node.js 24 の npm（11.9 など）では "Unknown command" になるので、`npx` で新しい npm を使う。Version Bump ワークフローには、リポジトリ変数 `RELEASE_APP_CLIENT_ID` とシークレット `RELEASE_APP_PRIVATE_KEY` の GitHub App が必要。リリースを頼まれたら、この手順をユーザーに案内すること。詳細は README の Releasing を参照。
 - プラグインレジストリへの登録は、npm に公開した後に [登録フォーム](https://github.com/getpaseo/plugins/issues/new?template=submit-plugin.yml) から行う。登録後は npm のリリースごとにレジストリ側で更新の PR が作られる。

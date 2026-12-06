@@ -146,8 +146,10 @@ npm trusted publishing can only be set up for a package that already exists on n
 ```bash
 cd packages/provider
 npm publish
-npm trust github @supermomonga/paseo-harness-provider --file release.yml --repo supermomonga/paseo-harness --allow-publish -y
+npx -y npm@^11.10.0 trust github @supermomonga/paseo-harness-provider --file release.yml --repo supermomonga/paseo-harness --allow-publish -y
 ```
+
+`npm trust` needs npm 11.10 or later, newer than the npm of the Node.js 24 that mise may have installed; `npx` runs a newer npm for that command only. It also needs the package to exist on npm, so run it after `npm publish` succeeds.
 
 The Version Bump workflow opens its pull request as a GitHub App, so that CI runs on it. Set the App's client ID as the repository variable `RELEASE_APP_CLIENT_ID` and its private key as the secret `RELEASE_APP_PRIVATE_KEY`; the App needs read and write access to contents and pull requests.
 
