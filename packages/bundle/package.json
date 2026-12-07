@@ -1,6 +1,6 @@
 {
   "name": "@supermomonga/paseo-harness-bundle",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "DeepSeek Harness (dsh) bundle that turns dsh into a Paseo-dedicated harness. Launched by the paseo-harness Paseo provider plugin.",
   "license": "MIT",
