@@ -1,17 +1,31 @@
+<div align="center">
+
+<img src="https://raw.githubusercontent.com/supermomonga/paseo-harness/main/packages/provider/assets/icon.png" alt="" height="96" />
+
 # Paseo Harness
 
-An agent harness built for Paseo, with Paseo child agents, approvals, plans, MCP tools, and usage. It runs [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh) as a Paseo agent provider.
+*The agent harness built for Paseo.*
 
-![Paseo Harness, the agent harness built for Paseo](assets/listing/1-overview.webp)
+<img src="https://raw.githubusercontent.com/supermomonga/paseo-harness/main/packages/provider/assets/listing/1-overview.webp" alt="Paseo Harness, the agent harness built for Paseo" width="800" />
 
-Install it from Paseo's plugin gallery, or by package name:
+</div>
+
+Paseo Harness is a [Paseo](https://paseo.sh) plugin that adds an agent provider made to run inside Paseo. Its agents work through Paseo itself: their steps are Paseo's timeline cards, their subagents are Paseo agents, and their approvals, plans, tools, and usage go through Paseo's own UI. Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh).
+
+- **Every step in Paseo's timeline**: streamed text and reasoning, tool cards with diffs, Paseo's task list, questions, and turn metrics.
+- **Child agents are Paseo agents**, archived with their parent.
+- **Paseo's tools in every session**: Paseo's MCP servers, including tools from other Paseo plugins.
+- **Permission modes and plan mode**, with Paseo's approvals and plan review.
+- **Any model provider**: DeepSeek's API, dsh's provider catalog, Command Code, Experiential Labs, or any compatible endpoint.
+- **Plan limits at a glance** in Paseo's Usage view.
+- **One-click setup** of its own pinned Node.js and dsh.
+
+## Installation
+
+Install it from Paseo's plugin gallery, or by package name (Paseo 0.18.1 or later):
 
 ```sh
 paseo plugin add npm:@supermomonga/paseo-harness-provider
 ```
 
-Then open **Settings → Plugins → Paseo Harness**, install the runtime on the **Runtime** tab, and add a model provider on the **Models** tab. [`OVERVIEW.md`](OVERVIEW.md) describes what the plugin does, what it downloads, and where data goes. Setup, settings, and development are documented in the [repository](https://github.com/supermomonga/paseo-harness#readme).
-
-## License
-
-MIT
+Then open **Settings → Plugins → Paseo Harness**, choose **Install** on the **Runtime** tab, and add a model provider on the **Models** tab. [`OVERVIEW.md`](OVERVIEW.md) describes what the plugin downloads and where data goes, and the [repository's README](https://github.com/supermomonga/paseo-harness#readme) covers modes and settings.

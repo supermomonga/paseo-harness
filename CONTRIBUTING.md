@@ -1,0 +1,68 @@
+# Developing Paseo Harness
+
+This file is for working on the plugin itself. To use it, see the [README](README.md).
+
+## Repository layout
+
+This repository holds two packages that share one version number:
+
+| Package | What it is |
+| --- | --- |
+| [`@supermomonga/paseo-harness-provider`](packages/provider) | The Paseo **Provider Plugin**, published on npm. It registers the `paseo-harness` Provider, installs and manages its own Node.js and dsh, and runs one dsh process per Paseo session. Its `server/protocol.ts` defines the messages it exchanges with the Bundle over stdio. |
+| [`@supermomonga/paseo-harness-bundle`](packages/bundle) | The dsh **Bundle**. It turns dsh into a Paseo-dedicated harness: it speaks Paseo's provider protocol directly and replaces dsh's in-process subagents with Paseo child agents. It is not published on its own: the Provider Plugin carries a built copy (ADR 12). |
+
+The design is recorded in [`docs/adr`](docs/adr) and the vocabulary in [`CONTEXT.md`](CONTEXT.md).
+
+## How it works
+
+- Paseo talks to the Provider Plugin through its provider protocol. For every session, the Provider Plugin starts `dsh --profile paseo-harness` with its own Node.js and its own `DSH_HOME` (the **Harness Home**), and relays messages over stdio (ADR 2, ADR 10).
+- The Bundle maps dsh onto Paseo: token-by-token text and reasoning, typed tool cards (shell, read, edit, write, search, fetch, subagent, plan), todos, usage, turn metrics, approvals, questions, plan review, slash commands for dsh skills and commands, images, and structured output.
+- Paseo's MCP servers (including tools from other Paseo plugins, such as mail or canvas) are connected to every session (ADR 3).
+- dsh's `subagent`, `send_message`, `interrupt_agent`, `list_agents`, and `wait_agent` keep their names and parameters, but each subagent is a **Paseo child agent** on the `paseo-harness` Provider, visible in Paseo. `subagent` also takes a `mode`. Children are archived with their parent (ADR 4, ADR 6, ADR 9). Children on other Providers are created with Paseo's own agent tools.
+- dsh's `workflow` tool runs its children as Paseo child agents too, through the Bundle's `paseo` subagent provider, including children with an output schema.
+- dsh's goal, background jobs, and trajectory appear in the plugin's own composer pills and panels, and "Rewind to this message" forks the dsh session (ADR 14, ADR 15).
+- The Managed Runtime installs dsh with `npm ci` from the lockfile in [`packages/provider/runtime/dsh`](packages/provider/runtime/dsh) (ADR 29). The plugin refreshes the Harness Profile from its embedded Bundle before the next session when the Bundle changes (ADR 30).
+- The profile refuses to start outside Paseo.
+
+## Development
+
+Tools come from [`mise.toml`](mise.toml) (Bun, Node.js 24, and dsh 0.2.2-rc.5).
+
+```sh
+bun install
+bun run build      # the Bundle, then the files embedded into the Provider Plugin
+bun run check      # build, embed checks, typecheck, unit and end-to-end tests
+bun run lock:dsh   # re-resolve the Managed Runtime's dsh lock after changing the pinned dsh
+```
+
+The end-to-end tests start the real dsh with the embedded Bundle in a throwaway Harness Home, against dsh's mock LLM server. After changing the Bundle, run `bun run build` and commit the generated files; the Provider Plugin carries a generated copy of it (ADR 12), and CI fails when the committed copy is out of date. To try the plugin in a local Paseo, install `packages/provider` by path and reload it after each change.
+
+To change the pinned dsh, edit `MANAGED_DSH_VERSION` in `packages/provider/server/runtime/pins.ts`, run `bun run lock:dsh`, and review the new lock. `lock:dsh` asks the npm registry for package metadata only; it installs nothing and runs no scripts.
+
+## Releasing
+
+The Provider Plugin is published on npm as `@supermomonga/paseo-harness-provider`. Once [Paseo's plugin registry](https://paseo.sh/plugins) lists it, the registry opens an update pull request for each npm release.
+
+Run the **Version Bump** workflow from `main`, with `patch`, `minor`, `major`, or an explicit version. It sets the version of both packages, rebuilds the embedded Bundle, and opens a `release/v<version>` pull request. Merge it once CI passes, and the **Release** workflow tags the version, publishes the Provider Plugin to npm with trusted publishing, and creates a GitHub release.
+
+> [!IMPORTANT]
+> The Release workflow publishes only when the version in `packages/provider/package.json` changes. Don't change the version outside the Version Bump pull request.
+
+<details>
+<summary>First release to npm</summary>
+
+npm trusted publishing can only be set up for a package that already exists on npm. For the first release only, run these commands in order on your own machine. npm two-factor authentication uses a passkey, so you approve each one in the browser.
+
+```bash
+cd packages/provider
+npm publish
+npx -y npm@^11.10.0 trust github @supermomonga/paseo-harness-provider --file release.yml --repo supermomonga/paseo-harness --allow-publish -y
+```
+
+`npm trust` needs npm 11.10 or later, newer than the npm of the Node.js 24 that mise may have installed; `npx` runs a newer npm for that command only. It also needs the package to exist on npm, so run it after `npm publish` succeeds.
+
+The Version Bump workflow opens its pull request as a GitHub App, so that CI runs on it. Set the App's client ID as the repository variable `RELEASE_APP_CLIENT_ID` and its private key as the secret `RELEASE_APP_PRIVATE_KEY`; the App needs read and write access to contents and pull requests.
+
+Then submit the package with the [registry's submission form](https://github.com/getpaseo/plugins/issues/new?template=submit-plugin.yml). Later releases only need the Version Bump pull request.
+
+</details>
