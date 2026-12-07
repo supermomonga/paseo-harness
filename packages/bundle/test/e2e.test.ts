@@ -161,7 +161,9 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
   test("runs a session: streams text and reasoning, maps a tool call, and completes turns", async () => {
     const session = new Session(spawn("session"));
     const ready = await session.process.ready;
-    expect(ready.bundleVersion).toBe("0.1.0");
+    // The Bundle reports its own package version, which a release bumps.
+    const { version } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+    expect(ready.bundleVersion).toBe(version);
     session.send(
       {
         type: "session.open",
