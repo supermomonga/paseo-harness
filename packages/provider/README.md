@@ -1,8 +1,8 @@
 # Paseo Harness
 
-The Paseo plugin that runs [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh) as a Paseo agent provider.
+An agent harness built for Paseo, with Paseo child agents, approvals, plans, MCP tools, and usage. It runs [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh) as a Paseo agent provider.
 
-![An agent on Paseo Harness fixing a failing test](assets/listing/1-agent.webp)
+![Paseo Harness, the agent harness built for Paseo](assets/listing/1-overview.webp)
 
 Install it from Paseo's plugin gallery, or by package name:
 

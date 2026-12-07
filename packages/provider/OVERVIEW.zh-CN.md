@@ -1,6 +1,6 @@
 # Paseo Harness
 
-Paseo Harness 将 DeepSeek Harness（dsh）作为智能体提供方加入 Paseo。使用它的智能体运行 dsh 的智能体循环和工具，Paseo 会像显示其他智能体一样显示它们：流式输出的文本和推理、带差异的工具卡片、任务、提问、审批、计划审阅、用量和每轮指标。
+Paseo Harness 是专为 Paseo 打造的智能体运行框架。使用它的智能体在 Paseo 中与其他智能体一样显示：流式输出的文本和推理、带差异的工具卡片、任务、提问、审批、计划审阅、子智能体、用量和每轮指标。在底层，它运行 DeepSeek Harness（dsh）的智能体循环和工具。
 
 ## 工作方式
 

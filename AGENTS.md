@@ -9,6 +9,7 @@
 - `packages/provider/OVERVIEW.md` はプラグインレジストリの一覧ページに載る。変えたら `OVERVIEW.zh-CN.md` も同じ内容に直す。説明文は `packages/provider/package.json` の `description`、`paseo-plugin.json` の `description` と `translations` でそろえる。
 - OVERVIEW には `paseo plugin add`、`npm install`、`npm i` を書かない（レジストリの検証で弾かれる）。インストールの手順は README に書く。実行時にダウンロードするもの、送信するデータの行き先、依存関係のインストールスクリプトを変えたら、OVERVIEW の記述も直す。
 - `packages/provider/assets/listing/` の画像は一覧ページと README で使う。UI の見た目を変えたら撮り直す。撮るときはサンプルのデータを使い、API キー、ホスト名、ワークスペース名、ホームディレクトリのパス、使用量などの個人の情報を写さない。
+- 一覧ページの画像は 1920×1200 の WebP で、暗い背景に見出しと説明文を置き、UI の一部を 3 倍の解像度で撮って拡大したものを角の丸いカードに入れる（paseo-heartbeats と同じ形）。色はアイコン（`assets/icon.png`、バイオレット）に合わせる。アイコンの記号はプロバイダのアイコン `icon.svg` と同じものにする。
 
 ## Releasing
 

@@ -1,6 +1,6 @@
 # Paseo Harness
 
-Paseo Harness adds DeepSeek Harness (dsh) to Paseo as an agent provider. Agents on it run dsh's agent loop and tools, and Paseo shows them like its other agents: streamed text and reasoning, tool cards with diffs, tasks, questions, approvals, plan review, usage, and turn metrics.
+Paseo Harness is an agent harness built for Paseo. Its agents appear in Paseo like any other agent, with streamed text and reasoning, tool cards with diffs, tasks, questions, approvals, plan review, child agents, usage, and turn metrics. Under the hood, it runs the agent loop and tools of DeepSeek Harness (dsh).
 
 ## How it works
 

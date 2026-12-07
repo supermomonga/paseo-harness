@@ -1,7 +1,7 @@
 {
   "name": "@supermomonga/paseo-harness-provider",
   "version": "0.1.0",
-  "description": "Runs DeepSeek Harness (dsh) as a Paseo agent provider, with Paseo child agents, approvals, plans, and its own settings for models and dsh's plugins.",
+  "description": "An agent harness built for Paseo, with Paseo child agents, approvals, plans, MCP tools, and usage. It runs on DeepSeek Harness (dsh).",
   "keywords": [
     "paseo",
     "paseo-plugin",

@@ -2,7 +2,7 @@
 
 Run [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh) as a Paseo-dedicated coding agent.
 
-![An agent on Paseo Harness fixing a failing test](packages/provider/assets/listing/1-agent.webp)
+![Paseo Harness, the agent harness built for Paseo](packages/provider/assets/listing/1-overview.webp)
 
 This repository holds two packages that share one version number:
 
