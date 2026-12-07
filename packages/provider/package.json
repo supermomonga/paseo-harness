@@ -1,6 +1,6 @@
 {
   "name": "@supermomonga/paseo-harness-provider",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "An agent harness built for Paseo, with Paseo child agents, approvals, plans, MCP tools, and usage. It runs on DeepSeek Harness (dsh).",
   "keywords": [
     "paseo",
