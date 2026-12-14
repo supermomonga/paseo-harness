@@ -6,6 +6,8 @@ date: 2026-12-04
 links:
 - target: 11
   kind: amends
+- target: 31
+  kind: amendedby
 ---
 
 # Install the Managed Runtime's dsh from a lockfile shipped with the plugin

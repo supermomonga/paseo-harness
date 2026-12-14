@@ -21,7 +21,7 @@ The design is recorded in [`docs/adr`](docs/adr) and the vocabulary in [`CONTEXT
 - dsh's `subagent`, `send_message`, `interrupt_agent`, `list_agents`, and `wait_agent` keep their names and parameters, but each subagent is a **Paseo child agent** on the `paseo-harness` Provider, visible in Paseo. `subagent` also takes a `mode`. Children are archived with their parent (ADR 4, ADR 6, ADR 9). Children on other Providers are created with Paseo's own agent tools.
 - dsh's `workflow` tool runs its children as Paseo child agents too, through the Bundle's `paseo` subagent provider, including children with an output schema.
 - dsh's goal, background jobs, and trajectory appear in the plugin's own composer pills and panels, and "Rewind to this message" forks the dsh session (ADR 14, ADR 15).
-- The Managed Runtime installs dsh with `npm ci` from the lockfile in [`packages/provider/runtime/dsh`](packages/provider/runtime/dsh) (ADR 29). The plugin refreshes the Harness Profile from its embedded Bundle before the next session when the Bundle changes (ADR 30).
+- The Managed Runtime installs dsh with `npm ci` from the lockfile in [`packages/provider/runtime/dsh`](packages/provider/runtime/dsh) (ADR 29), and npm runs only the install scripts that its manifest approves (ADR 31). The plugin refreshes the Harness Profile from its embedded Bundle before the next session when the Bundle changes (ADR 30).
 - The profile refuses to start outside Paseo.
 
 ## Development
@@ -37,7 +37,7 @@ bun run lock:dsh   # re-resolve the Managed Runtime's dsh lock after changing th
 
 The end-to-end tests start the real dsh with the embedded Bundle in a throwaway Harness Home, against dsh's mock LLM server. After changing the Bundle, run `bun run build` and commit the generated files; the Provider Plugin carries a generated copy of it (ADR 12), and CI fails when the committed copy is out of date. To try the plugin in a local Paseo, install `packages/provider` by path and reload it after each change.
 
-To change the pinned dsh, edit `MANAGED_DSH_VERSION` in `packages/provider/server/runtime/pins.ts`, run `bun run lock:dsh`, and review the new lock. `lock:dsh` asks the npm registry for package metadata only; it installs nothing and runs no scripts.
+To change the pinned dsh, edit `MANAGED_DSH_VERSION` in `packages/provider/server/runtime/pins.ts`, run `bun run lock:dsh`, and review the new lock. `lock:dsh` asks the npm registry for package metadata only; it installs nothing and runs no scripts. It then approves, in the manifest's `allowScripts`, the install scripts of the packages that `INSTALL_SCRIPTS` in [`scripts/embed-dsh-lock.ts`](scripts/embed-dsh-lock.ts) allows, at their new versions. When the new lock adds a dependency with install scripts, `lock:dsh` fails: read that dependency's scripts, add it to `INSTALL_SCRIPTS` as `true` (run) or `false` (skip), and run `lock:dsh` again.
 
 ## Releasing
 

@@ -7,7 +7,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { errorMessage, HarnessError } from "../errors.js";
 import { managedLayout, type ManagedLayout } from "./layout.js";
-import { DSH_LOCK_CHECKSUM, DSH_LOCKED_PACKAGES, DSH_RUNTIME_FILES } from "../generated/dsh-runtime-files.js";
+import { DSH_RUNTIME_CHECKSUM, DSH_LOCKED_PACKAGES, DSH_RUNTIME_FILES } from "../generated/dsh-runtime-files.js";
 import { MANAGED_DSH_PACKAGE, managedPlatform, type ManagedPlatform } from "./pins.js";
 
 export type SetupStep = "node" | "dsh" | "profile";
@@ -80,7 +80,7 @@ async function readMarker(directory: string): Promise<Marker | undefined> {
 export async function installedRuntime(layout: ManagedLayout): Promise<InstalledRuntime> {
   const [node, dsh] = await Promise.all([readMarker(layout.node.directory), readMarker(layout.dsh.prefix)]);
   const nodeOk = node?.checksum === layout.node.archive.sha256;
-  const dshOk = dsh?.checksum === DSH_LOCK_CHECKSUM;
+  const dshOk = dsh?.checksum === DSH_RUNTIME_CHECKSUM;
   return {
     ...(node ? { node: node.version } : {}),
     ...(dsh ? { dsh: dsh.version } : {}),
@@ -222,7 +222,7 @@ export class ManagedRuntimeInstaller {
   /** Installs exactly the locked packages: dsh and its dependencies, each checked against its integrity (ADR 29). */
   private async installDsh(layout: ManagedLayout, report?: (line: string) => void): Promise<void> {
     const marker = await readMarker(layout.dsh.prefix);
-    if (marker?.checksum === DSH_LOCK_CHECKSUM) return;
+    if (marker?.checksum === DSH_RUNTIME_CHECKSUM) return;
     const staging = await this.staging(layout, "dsh");
     try {
       const prefix = join(staging, "prefix");
@@ -253,7 +253,7 @@ export class ManagedRuntimeInstaller {
       const { stdout } = await run(layout.node.executable, [entry, "--version"], { env, timeout: 60_000 });
       if (stdout.trim().split(/\s+/u).at(-1) !== MANAGED_DSH_PACKAGE.version)
         throw setupFailure(`The installed dsh reports version ${stdout}, not ${MANAGED_DSH_PACKAGE.version}`);
-      await writeFile(join(prefix, MARKER), JSON.stringify({ version: MANAGED_DSH_PACKAGE.version, checksum: DSH_LOCK_CHECKSUM }));
+      await writeFile(join(prefix, MARKER), JSON.stringify({ version: MANAGED_DSH_PACKAGE.version, checksum: DSH_RUNTIME_CHECKSUM }));
       await rm(layout.dsh.prefix, { recursive: true, force: true });
       await rename(prefix, layout.dsh.prefix);
     } finally {

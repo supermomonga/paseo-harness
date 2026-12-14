@@ -5,7 +5,7 @@
 - 設計の判断は `docs/adr` に、用語は `CONTEXT.md` に記録されている。変更の前に関係する ADR を読む。
 - Provider Plugin（`packages/provider`）は Bundle（`packages/bundle`）のビルド結果を `server/generated/bundle-files.ts` に埋め込んで配布する（ADR 12）。Bundle を変えたら `bun run build` を実行し、生成されたファイルもコミットする。CI は生成し直した結果とコミットされたファイルが一致しないと失敗する。
 - Bundle と Provider Plugin の間のメッセージは `packages/provider/server/protocol.ts` で定義する。Bundle はこれを相対パスで読み込み、ビルド時に取り込む。
-- Managed Runtime の dsh は `packages/provider/runtime/dsh` の `package.json` と `package-lock.json` から `npm ci` でインストールする（ADR 29）。この 2 つは `server/generated/dsh-runtime-files.ts` に埋め込まれる。dsh のバージョンを変えるときは `server/runtime/pins.ts` の `MANAGED_DSH_VERSION` を変えてから `bun run lock:dsh` を実行し、ロックファイルの差分を確認する。ロックファイルを手で編集しない。
+- Managed Runtime の dsh は `packages/provider/runtime/dsh` の `package.json` と `package-lock.json` から `npm ci` でインストールする（ADR 29）。この 2 つは `server/generated/dsh-runtime-files.ts` に埋め込まれる。dsh のバージョンを変えるときは `server/runtime/pins.ts` の `MANAGED_DSH_VERSION` を変えてから `bun run lock:dsh` を実行し、ロックファイルの差分を確認する。ロックファイルを手で編集しない。新しくインストールスクリプトを持つ依存が加わると `lock:dsh` は失敗する。その依存のスクリプトを読み、`scripts/embed-dsh-lock.ts` の `INSTALL_SCRIPTS` に実行する（`true`）か、しない（`false`）かを書いて、もう一度実行する（ADR 31）。
 - `packages/provider/OVERVIEW.md` はプラグインレジストリの一覧ページに載る。変えたら `OVERVIEW.zh-CN.md` も同じ内容に直す。説明文は `packages/provider/package.json` の `description`、`paseo-plugin.json` の `description` と `translations` でそろえる。
 - OVERVIEW には `paseo plugin add`、`npm install`、`npm i` を書かない（レジストリの検証で弾かれる）。インストールの手順は README に書く。実行時にダウンロードするもの、送信するデータの行き先、依存関係のインストールスクリプトを変えたら、OVERVIEW の記述も直す。
 - ルートの `README.md` は利用者向けに書き、開発者向けの内容（パッケージの構成、仕組みと ADR、開発のコマンド、リリースの手順）は `CONTRIBUTING.md` に書く。
