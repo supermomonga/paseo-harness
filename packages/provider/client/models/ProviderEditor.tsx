@@ -133,13 +133,16 @@ export function ProviderEditor({
   const shownModels = overridden ? (arrayAt(draft, "models") ?? []) : (arrayAt(base, "models") ?? []);
   const protocol = stringAt(draft, "api") ?? stringAt(effective, "api");
   const levels = protocolReasoningLevels(protocol, namespace?.reasoningLevels ?? []);
+  // Every pi-ai route's models edit reasoning levels, catalog and hand-declared alike: the adapter
+  // reads a model's `reasoningEfforts` the same way on both.
+  const editsReasoning = layout === "pi-ai" && levels.levels.length > 0;
   const modelProblem = useMemo(() => {
     // Command Code's chosen models are IDs from its catalog, not model rows.
     if (catalogLayout(layout)) return undefined;
-    if (overridden) return modelFailure(shownModels) ?? (declared ? reasoningFailure(shownModels, levels.levels, levels.levelsOnly) : undefined);
-    if (declared && levels.levelsOnly) return reasoningFailure(arrayAt(effective, "models") ?? [], levels.levels, levels.levelsOnly);
+    if (overridden) return modelFailure(shownModels) ?? (editsReasoning ? reasoningFailure(shownModels, levels.levels, levels.levelsOnly) : undefined);
+    if (editsReasoning && levels.levelsOnly) return reasoningFailure(arrayAt(effective, "models") ?? [], levels.levels, levels.levelsOnly);
     return undefined;
-  }, [layout, overridden, shownModels, declared, levels, effective]);
+  }, [layout, overridden, shownModels, editsReasoning, levels, effective]);
   const retryProblem = retryFailure(draft.retryPolicy, modes, base);
   const canApply = writable && !applying && layout !== "unknown" && !modelProblem && !retryProblem && !view.failure && !proxyDraftFailure(proxyDraft);
 
@@ -321,7 +324,7 @@ export function ProviderEditor({
           onChange={(rows) => setField("models", rows)}
           onReset={() => setField("models", undefined)}
           layout={layout}
-          reasoning={layout === "pi-ai" && declared ? { offered: levels.levels, levelsOnly: levels.levelsOnly } : undefined}
+          reasoning={editsReasoning ? { offered: levels.levels, levelsOnly: levels.levelsOnly } : undefined}
           inputFallback={(id) =>
             inputFallback({ layout, declared, catalogInput: catalog?.find((model) => model.id === id)?.inputModalities, effective })
           }

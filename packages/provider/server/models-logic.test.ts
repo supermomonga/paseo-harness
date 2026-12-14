@@ -79,10 +79,17 @@ describe("settings operations", () => {
     const untouched = keyView({ layout: "pi-ai", row: target, draft: stored, effective: stored, base: undefined, key: { kind: "untouched" } });
     expect(untouched.saved).toMatchObject({ ref: "OPENAI_API_KEY" });
     expect(untouched.placeholder).toBe("sk-ab••••1234");
-    expect(untouched.hint?.text).toBe("Use the existing saved API key.");
+    // The field shows the saved key, so no line repeats it, as on dsh 0.3's Models page.
+    expect(untouched.hint).toBeUndefined();
+    const unpreviewed = { ...saved, masked: undefined };
+    const blind = keyView({ layout: "pi-ai", row: { ...target, credential: unpreviewed, credentialChecks: { OPENAI_API_KEY: unpreviewed } }, draft: stored, effective: stored, base: undefined, key: { kind: "untouched" } });
+    expect(blind.placeholder).toBe("••••••••");
     const key: KeyDraft = { kind: "removal", ref: "OPENAI_API_KEY", applied: false };
     const view = keyView({ layout: "pi-ai", row: target, draft: stored, effective: stored, base: undefined, key });
     expect(view.clearsDerivedRef).toBe(true);
+    // Only a removal that must be applied again gets a line.
+    expect(view.hint).toBeUndefined();
+    expect(keyView({ layout: "pi-ai", row: target, draft: stored, effective: stored, base: undefined, key: { ...key, applied: true } }).hint?.tone).toBe("notice");
     const plan = planApply({ layout: "pi-ai", row: target, draft: stored, committed: stored, effective: stored, base: undefined, key, view });
     expect(plan.steps).toEqual([
       { kind: "credential.unset", ref: "OPENAI_API_KEY" },
@@ -157,7 +164,8 @@ describe("fields", () => {
 
   test("reasoning levels", () => {
     const all = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
-    expect(initialEfforts(all)).toEqual({ off: null, low: "low", medium: "medium", high: "high" });
+    // Off is left to the user: only a model that can stop reasoning declares it.
+    expect(initialEfforts(all)).toEqual({ low: "low", medium: "medium", high: "high" });
     expect(initialEfforts(["minimal", "low", "medium", "high"])).toEqual({ low: "low", medium: "medium", high: "high" });
     expect(nextLevel(["off", "low", "medium", "high"], all)).toBe("xhigh");
     expect(changedLevelValue("low", "LOW-1", "high", false)).toBe("LOW-1");

@@ -1,6 +1,6 @@
 /**
  * The Models tab's rules, after dsh Web's Models page (`@deepseek-ai/dsh-client-ui-settings-models`
- * in dsh 0.2.2-rc.5): how an edit becomes settings operations, model, reasoning, and retry checks,
+ * in dsh 0.3.0-rc.2): how an edit becomes settings operations, model, reasoning, and retry checks,
  * the API key field's states, and the model picker's merge. Plain functions, so they are testable
  * without a client.
  */
@@ -183,9 +183,9 @@ export function effortEntries(value: unknown): Array<[string, unknown]> | undefi
   return Object.entries(value);
 }
 
-/** The levels a switched-on table starts with. */
+/** The levels a switched-on table starts with. Off is left to the user: only a model that can stop reasoning declares it. */
 export function initialEfforts(offered: readonly string[]): JsonObject {
-  return Object.fromEntries(["off", "low", "medium", "high"].filter((level) => offered.includes(level)).map((level) => [level, reasoningDefault(level)]));
+  return Object.fromEntries(["low", "medium", "high"].filter((level) => offered.includes(level)).map((level) => [level, reasoningDefault(level)]));
 }
 
 /** The level "Add level" adds: the first unused one above the highest used, else the first unused. */
@@ -306,19 +306,17 @@ export function keyView({ layout, row, draft, effective, base, key }: KeyInputs)
 
   const typed = key.kind === "typed" ? key.text : "";
   let placeholder = keyHint === undefined ? "Enter your API key" : `Leave blank to use env as auth (${keyHint})`;
-  if (key.kind === "untouched" && savedCredential) placeholder = detected?.info.masked ?? "";
+  // A saved key whose credential store gives no preview still shows that one is saved.
+  if (key.kind === "untouched" && savedCredential) placeholder = detected?.info.masked ?? "••••••••";
 
+  // As on dsh's Models page, the line below the field speaks only for environment fallbacks and
+  // for a cleared key that needs another Apply.
   let hint: KeyView["hint"];
   const shown = detectedVisible ?? keyHint;
-  if (key.kind === "typed" && typed !== "") hint = savedCredential ? { text: "Apply to replace the saved API key.", tone: "muted" } : undefined;
+  if (key.kind === "typed" && typed !== "") hint = undefined;
   else if (removal)
-    hint = removal.applied
-      ? { text: "Key cleared. Apply again to finish settings; this deletion cannot be undone.", tone: "notice" }
-      : keyHint === undefined
-        ? { text: "Apply to clear the saved API key and use environment authentication.", tone: "notice" }
-        : { text: `Apply to clear the saved API key. Environment authentication will be used (${keyHint}).`, tone: "notice" };
-  else if (keyHint === undefined) hint = undefined;
-  else if (savedCredential) hint = { text: "Use the existing saved API key.", tone: "success" };
+    hint = removal.applied ? { text: "Key cleared. Apply again to finish settings; this deletion cannot be undone.", tone: "notice" } : undefined;
+  else if (keyHint === undefined || savedCredential) hint = undefined;
   else if (detected === undefined)
     hint = missingRefs
       ? { text: `Env var not detected. Enter an API key, or configure ${shown} in your env.`, tone: "notice" }
@@ -366,6 +364,7 @@ export const RETRY_MODE_LABELS: Record<string, string> = { normal: "Transient er
 
 export const RETRY_CODE_LABELS: Record<string, string> = {
   EMPTY_RESPONSE: "Empty response",
+  INVALID_TOOL_ARGUMENTS: "Invalid tool arguments",
   MALFORMED_RESPONSE: "Malformed response",
   QUOTA: "Quota exceeded",
   RATE_LIMIT: "Rate limited",

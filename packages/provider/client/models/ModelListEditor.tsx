@@ -34,7 +34,7 @@ export interface ModelListProps {
   onChange: (rows: ModelRowData[]) => void;
   onReset?: (() => void) | undefined;
   layout: Layout;
-  /** The levels a declared route's models may declare; undefined hides reasoning levels. */
+  /** The levels a pi-ai route's models may declare; undefined hides reasoning levels. */
   reasoning?: { offered: readonly string[]; levelsOnly: boolean } | undefined;
   inputFallback: (id: string) => string[];
   catalogLoading: boolean;
@@ -308,13 +308,13 @@ function ReasoningLevels({
   return (
     <Field
       label="Reasoning levels"
-      info="The API value is sent in the request's reasoning-effort field, such as OpenAI's reasoning_effort. It defaults to the level name; where the provider's API documentation specifies a different value, follow it. Off turns reasoning off and needs no value."
+      info="The API value is sent in the request's reasoning-effort field, such as OpenAI's reasoning_effort. It defaults to the level name; where the provider's API documentation specifies a different value, follow it. Add Off only for a model that can turn reasoning off; it needs no value."
       error={failure}
       trailing={<Check label="On" checked={entries !== undefined} disabled={disabled} onToggle={() => onChange(entries === undefined ? initialEfforts(offered) : undefined)} theme={theme} />}
       theme={theme}
     >
       {entries === undefined ? (
-        <Line text="Off: the model does not reason, and the model picker offers no level." theme={theme} />
+        <Line text="Off: a model in the installed catalog keeps the catalog's levels; any other model does not reason, and the model picker offers it no level." theme={theme} />
       ) : (
         <View style={{ gap: 6 }}>
           {entries.map(([level, api], i) => {
