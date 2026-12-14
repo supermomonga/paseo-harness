@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Context } from "@deepseek-ai/cordis";
-import { credentialRef } from "@deepseek-ai/dsh-credentials";
-import { normalizeApiKey } from "@deepseek-ai/dsh-llm";
+import { credentialRef, normalizeApiKey } from "@deepseek-ai/dsh-credentials";
 import type { SettingsDescriptor } from "@deepseek-ai/dsh-settings";
 import type {
   CredentialState,

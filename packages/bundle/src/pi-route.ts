@@ -1,7 +1,7 @@
 import type { Context } from "@deepseek-ai/cordis";
 import type {} from "@deepseek-ai/cordis-plugin-loader";
-import { credentialRef } from "@deepseek-ai/dsh-credentials";
-import { assertUsableApiKey, LlmError, resolveRetryPolicy, type LlmConfigurableProvider, type LlmModelInfo, type RetryPolicyConfig } from "@deepseek-ai/dsh-llm";
+import { credentialRef, normalizeApiKey } from "@deepseek-ai/dsh-credentials";
+import { INVALID_CREDENTIAL_CODE, LlmError, resolveRetryPolicy, type LlmConfigurableProvider, type LlmModelInfo, type RetryPolicyConfig } from "@deepseek-ai/dsh-llm";
 import { PiAiAdapter, type ResolvedPiAiProviderProfile } from "@deepseek-ai/dsh-llm-pi-ai";
 import type { Api, Model, Provider } from "@earendil-works/pi-ai";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
@@ -29,6 +29,18 @@ export function piProvider(route: string, displayName: string, baseUrl: string, 
     models,
     api: { "anthropic-messages": anthropicMessagesApi(), "openai-completions": openAICompletionsApi() },
   } as Parameters<typeof createProvider>[0]) as Provider;
+}
+
+/** The stored key, trimmed. A key no HTTP header can carry fails here, naming the reference to fix. */
+function usableApiKey(raw: string, plugin: string, ref: string): string {
+  const checked = normalizeApiKey(raw);
+  if (checked.ok) return checked.value;
+  throw new LlmError(
+    checked.reason === "empty"
+      ? `${plugin}: the API key resolved from ${ref} is blank; set ${ref} to the raw key on the plugin's Models tab or export it`
+      : `${plugin}: the API key resolved from ${ref} contains characters no HTTP header can carry; set ${ref} to the raw key alone on the plugin's Models tab`,
+    INVALID_CREDENTIAL_CODE,
+  );
 }
 
 type AdapterOptions = ConstructorParameters<typeof PiAiAdapter>[0];
@@ -122,7 +134,7 @@ export function registerPiRoute(ctx: Context, options: PiRouteOptions): boolean 
     const refs = [String(profile.apiKeyEnv), ...options.keyRefs.filter((ref) => ref !== String(profile.apiKeyEnv))];
     for (const ref of refs) {
       const hit = (await credentials?.resolve(credentialRef(ref)))?.value;
-      if (hit) return assertUsableApiKey(hit, options.plugin, credentialRef(ref));
+      if (hit) return usableApiKey(hit, options.plugin, ref);
     }
     throw new LlmError(`${options.plugin}: no ${options.displayName} API key; store ${refs[0]} on the plugin's Models tab or export it`, "MISSING_CREDENTIAL");
   };

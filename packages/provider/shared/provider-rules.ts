@@ -1,14 +1,14 @@
 /**
  * Rules dsh Web's Models page applies before a write, mirrored for the plugin's Models tab
- * (`@deepseek-ai/dsh-client-ui-settings-models` in dsh 0.2.2-rc.5). Plain functions, shared so
+ * (`@deepseek-ai/dsh-client-ui-settings-models` in dsh 0.3.0-rc.2). Plain functions, shared so
  * they can be tested without a client.
  */
 
 /** pi-ai's Gemini protocol identifier. */
 export const GEMINI = "google-generative-ai";
-const GEMINI_LEVELS: readonly string[] = ["minimal", "low", "medium", "high"];
+const GEMINI_LEVELS: readonly string[] = ["minimal", "low", "medium", "high", "xhigh"];
 
-/** Printable ASCII without spaces: what an HTTP header value can carry (dsh's `normalizeApiKey`). */
+/** Printable ASCII without spaces: what an HTTP header value can carry (`normalizeApiKey` in `@deepseek-ai/dsh-credentials`). */
 const LEGAL_API_KEY = /^[\x21-\x7E]+$/u;
 /** A pasted `NAME=value` environment line. */
 const ENV_LINE = /^[A-Z][A-Z0-9_]*=[^=]/u;

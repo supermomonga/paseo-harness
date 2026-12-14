@@ -4,8 +4,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import type { Agent, AgentHandle } from "@deepseek-ai/dsh-agent";
 import { createUserMessage, type ContentBlock, type TokenUsage, type UserMessage } from "@deepseek-ai/dsh-llm";
 import * as McpClient from "@deepseek-ai/dsh-mcp-client";
-import { SessionLogOffset, type SessionEvent, type SessionId, type SessionSeq } from "@deepseek-ai/dsh-session";
-import { buildForkSeed } from "@deepseek-ai/dsh-session/fork";
+import { buildForkSeed, SessionLogOffset, type SessionEvent, type SessionId, type SessionSeq } from "@deepseek-ai/dsh-session";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
 import type {
@@ -106,6 +105,8 @@ export class HarnessSession {
   private readonly quotaTimers = new Map<string, NodeJS.Timeout>();
   private readonly quotaLast = new Map<string, number>();
   private structured: { schema: JsonValue; turnId?: string; value?: JsonValue } | undefined;
+  /** Registers `structured_output` while `structured` is set, and removes it afterwards. */
+  private syncStructuredTool: () => void = () => {};
   private readonly disposers: Array<() => void> = [];
   private closed = false;
 
@@ -236,25 +237,28 @@ export class HarnessSession {
           : "",
     });
     registerSubagentTools(agentCtx, { channel: this.channel, children: this.children, context: this.context, cwd: config.cwd });
-    agentCtx.tools.register(
-      defineTool({
-        name: "structured_output",
-        description: "Deliver this turn's final answer as JSON that matches the schema in your instructions. Ends the turn.",
-        parameters: { value: { type: "json", required: true, description: "The answer, matching the schema." } },
-        output: {
-          schema: { type: "object", additionalProperties: false, properties: { accepted: { type: "boolean", required: true } } },
-          render: () => [{ type: "text", text: "structured answer recorded" }],
-        },
-        async execute(args, exec) {
-          return sessionRecordStructured(args.value as JsonValue, exec);
-        },
-      }),
-      { when: () => this.structured !== undefined },
-    );
-    const sessionRecordStructured = (value: JsonValue, exec: { concludeTurn(): void }) => {
-      if (this.structured) this.structured.value = value;
-      exec.concludeTurn();
-      return Promise.resolve({ accepted: true });
+    const structuredOutput = defineTool({
+      name: "structured_output",
+      description: "Deliver this turn's final answer as JSON that matches the schema in your instructions. Ends the turn.",
+      parameters: { value: { type: "json", required: true, description: "The answer, matching the schema." } },
+      output: {
+        schema: { type: "object", additionalProperties: false, properties: { accepted: { type: "boolean", required: true } } },
+        render: () => [{ type: "text", text: "structured answer recorded" }],
+      },
+      execute: (args, exec) => {
+        if (this.structured) this.structured.value = args.value as JsonValue;
+        exec.concludeTurn();
+        return Promise.resolve({ accepted: true });
+      },
+    });
+    // dsh 0.3 has no conditional registration: the tool is registered only while a structured answer is due.
+    let unregisterStructured: (() => void) | undefined;
+    this.syncStructuredTool = () => {
+      if (this.structured !== undefined && unregisterStructured === undefined) unregisterStructured = agentCtx.tools.register(structuredOutput);
+      else if (this.structured === undefined && unregisterStructured !== undefined) {
+        unregisterStructured();
+        unregisterStructured = undefined;
+      }
     };
     this.disposers.push(this.permissions.attach(agentCtx, agent));
     this.disposers.push(this.goal.watch(agentCtx, () => String(agent.session.id), () => this.scheduleState()));
@@ -394,7 +398,10 @@ export class HarnessSession {
         content = await toDshContent(this.ctx, prompt.input.content, { imagesSupported: images });
         text = promptText(prompt.input.content);
       }
-      if (prompt.outputSchema !== undefined) this.structured = { schema: prompt.outputSchema };
+      if (prompt.outputSchema !== undefined) {
+        this.structured = { schema: prompt.outputSchema };
+        this.syncStructuredTool();
+      }
       const message = createUserMessage({ content, source: { kind: "user" } }) as UserMessage;
       const running = this.agent.status === "running" && this.turn !== undefined;
       if (running && prompt.delivery === "steer") {
@@ -727,6 +734,7 @@ export class HarnessSession {
       if (this.structured.value !== undefined)
         this.emitItem({ type: "assistant_message", id: `structured:${turn.id}`, text: JSON.stringify(this.structured.value) });
       this.structured = undefined;
+      this.syncStructuredTool();
     }
     const kind = typeof reason === "string" ? reason : (reason.kind ?? reason.type ?? "completed");
     this.totals.turns++;

@@ -9,4 +9,4 @@ The patch layer (`cordis.patch.yml`) runs over `@deepseek-ai/dsh-base`. It:
 - registers the `paseo` subagent provider, so dsh's `workflow` runs its children as Paseo child agents;
 - adds `ask_user_question`, answered through Paseo's question UI.
 
-Requires dsh `>=0.2.2-rc.5 <0.2.3`. See the repository README and `docs/adr` for the design.
+Requires dsh `>=0.3.0-rc.2 <0.3.1`. See the repository README and `docs/adr` for the design.

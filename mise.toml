@@ -1,7 +1,7 @@
 [tools]
 bun = "latest"
-node = "24"
-"npm:@deepseek-ai/dsh" = "0.2.2-rc.5"
+node = "24.22.3"
+"npm:@deepseek-ai/dsh" = "0.3.0-rc.2"
 
 [settings]
 # aube (mise's default) fails to resolve dsh 0.2.2-rc.5's peer dependencies; npm succeeds.

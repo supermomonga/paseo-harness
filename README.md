@@ -51,7 +51,7 @@ You need:
 
 - Paseo 0.18.1 or later, on both the daemon and the app.
 - macOS (arm64, x64), Linux (x64, arm64), or Windows (x64, arm64). So far it has been tested on Linux x64.
-- About 1.3 GB of disk space for the runtime.
+- About 1.1 GB of disk space for the runtime.
 - An API key for at least one model provider.
 
 Install the plugin from Paseo's plugin gallery, or by package name:
@@ -124,12 +124,12 @@ Set these in the daemon's environment and restart the daemon:
 
 | Variable | Effect |
 | --- | --- |
-| `PASEO_HARNESS_NODE` and `PASEO_HARNESS_DSH` | Absolute paths to a Node.js 24.9+ executable and to dsh's `lib/bin.js`, used instead of the plugin's own runtime. Set both. |
+| `PASEO_HARNESS_NODE` and `PASEO_HARNESS_DSH` | Absolute paths to a Node.js executable that dsh supports (24.22.3+ or 26.13.1+) and to dsh's `lib/bin.js`, used instead of the plugin's own runtime. Set both. |
 | `PASEO_HARNESS_HOME` | An absolute path for the plugin's dsh home. |
 
 ## Data and privacy
 
-- **Setup** downloads Node.js 24.22.3 from nodejs.org and checks it against a pinned SHA-256. It then installs dsh 0.2.2-rc.5 and its dependencies from registry.npmjs.org with the lockfile shipped in the plugin, so every package is fixed by version and integrity.
+- **Setup** downloads Node.js 24.22.3 from nodejs.org and checks it against a pinned SHA-256. It then installs dsh 0.3.0-rc.2 and its dependencies from registry.npmjs.org with the lockfile shipped in the plugin, so every package is fixed by version and integrity.
 - **Prompts**, the conversation, files the agent reads, and tool results go to the provider of the selected model, through that provider's proxy when one is set.
 - **Usage readings** call the provider's usage API with the stored key: a few seconds after each response while a session uses it, and otherwise every 10 minutes.
 - **Local data** stays in `~/.local/share/paseo-harness` (or `%LOCALAPPDATA%\paseo-harness` on Windows): the runtime, and a dsh home with the profile, credentials, and sessions.

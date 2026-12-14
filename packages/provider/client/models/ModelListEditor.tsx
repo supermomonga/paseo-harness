@@ -150,7 +150,7 @@ export function ModelListEditor(props: ModelListProps) {
             copy[inputField] = next;
             if (layout === "deepseek" && !next.includes("image")) {
               delete copy.imagePixelBudget;
-              delete copy.imageMaxBytes;
+              delete copy.imageTargetBytes;
             }
             return copy;
           });

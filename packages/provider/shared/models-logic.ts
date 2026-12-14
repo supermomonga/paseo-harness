@@ -204,7 +204,7 @@ export function reasoningRowFailure(value: unknown, offered: readonly string[], 
   const entries = effortEntries(value);
   if (entries === undefined) return undefined;
   if (levelsOnly && entries.some(([level, api]) => !offered.includes(level) || api !== level))
-    return "This API protocol accepts only the minimal, low, medium, and high levels, each with its level name as the API value. Change or remove the other levels.";
+    return "This API protocol accepts only the minimal, low, medium, high, and xhigh levels, each with its level name as the API value. Change or remove the other levels.";
   if (entries.some(([level, api]) => !(typeof api === "string" && api !== "") && !(api === null && level === "off")))
     return "Every level besides Off needs an API value, and no value can be empty.";
   if (!entries.some(([level]) => level !== "off")) return "Add at least one level besides Off, or turn reasoning levels off.";

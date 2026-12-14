@@ -26,7 +26,7 @@ The design is recorded in [`docs/adr`](docs/adr) and the vocabulary in [`CONTEXT
 
 ## Development
 
-Tools come from [`mise.toml`](mise.toml) (Bun, Node.js 24, and dsh 0.2.2-rc.5).
+Tools come from [`mise.toml`](mise.toml) (Bun, Node.js 24.22.3, and dsh 0.3.0-rc.2).
 
 ```sh
 bun install
