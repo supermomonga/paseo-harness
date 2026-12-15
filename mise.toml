@@ -1,5 +1,6 @@
 [tools]
-bun = "latest"
+# The Bun CI, Version Bump, and Release pin; the embedded Bundle must be built with it to match.
+bun = "1.3.13"
 node = "24.22.3"
 "npm:@deepseek-ai/dsh" = "0.3.0-rc.2"
 

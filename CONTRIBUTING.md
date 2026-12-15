@@ -26,7 +26,7 @@ The design is recorded in [`docs/adr`](docs/adr) and the vocabulary in [`CONTEXT
 
 ## Development
 
-Tools come from [`mise.toml`](mise.toml) (Bun, Node.js 24.22.3, and dsh 0.3.0-rc.2).
+Tools come from [`mise.toml`](mise.toml) (Bun 1.3.13, Node.js 24.22.3, and dsh 0.3.0-rc.2). CI, Version Bump, and Release pin the same Bun, since another Bun builds a Bundle that differs from the committed copy; change it in all four places together.
 
 ```sh
 bun install
