@@ -12,7 +12,7 @@
     },
     "packages/bundle": {
       "name": "@supermomonga/paseo-harness-bundle",
-      "version": "0.1.1",
+      "version": "0.2.1",
       "devDependencies": {
         "@deepseek-ai/cordis": "~4.2.0",
         "@deepseek-ai/cordis-plugin-loader": "1.2.0",
@@ -78,6 +78,7 @@
         "@deepseek-ai/dsh-tools": "0.3.0-rc.2",
         "@deepseek-ai/dsh-user-approval": "0.3.0-rc.2",
         "@deepseek-ai/dsh-user-questions": "0.3.0-rc.2",
+        "@deepseek-ai/dsh-web": "0.3.0-rc.2",
         "@deepseek-ai/schemastery": "3.20.0",
         "@earendil-works/pi-ai": "1.10.0",
         "commander": "^15.0.0",
@@ -86,7 +87,7 @@
     },
     "packages/provider": {
       "name": "@supermomonga/paseo-harness-provider",
-      "version": "0.1.1",
+      "version": "0.2.1",
       "devDependencies": {
         "@getpaseo/client": "0.18.1",
         "@getpaseo/plugin": "0.18.1",
