@@ -138,13 +138,17 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     await rm(workspace, { recursive: true, force: true });
   });
 
+  // The Web providers' keys of the machine running the tests stay out of the Harness Home.
+  const WEB_KEYS = ["EXA_API_KEY", "PARALLEL_API_KEY", "FIRECRAWL_API_KEY", "KEENABLE_API_KEY", "JINA_API_KEY", "TINYFISH_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY"];
+  const baseEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !WEB_KEYS.includes(name)));
+
   const spawn = (role: "session" | "catalog" | "admin", baseURL = llm.baseURL) =>
     HarnessProcess.spawn(
       { node, entry, home },
       {
         role,
         cwd: workspace,
-        env: { ...process.env, DSH_TELEMETRY_MODE: "DISABLED", DEEPSEEK_API_KEY: "mock-key", DEEPSEEK_BASE_URL: `${baseURL}/v1`, PASEO_HARNESS_COMMANDCODE_CATALOG: "off", PASEO_HARNESS_EXPLABS_CATALOG: "off" },
+        env: { ...baseEnv, DSH_TELEMETRY_MODE: "DISABLED", DEEPSEEK_API_KEY: "mock-key", DEEPSEEK_BASE_URL: `${baseURL}/v1`, PASEO_HARNESS_COMMANDCODE_CATALOG: "off", PASEO_HARNESS_EXPLABS_CATALOG: "off" },
       },
     );
 
@@ -311,12 +315,8 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     expect(shell.value).toMatchObject({ timeoutMs: 60000, maxOutputBytes: 64000 });
     expect(before.value.namespaces.subagent.value).toEqual({ maxDepth: 1, maxActiveSubagents: 8 });
     expect(before.value.namespaces["session-log-deepseek"].value).toEqual({ enabled: true });
-    expect(before.value.webProviders.fetch.map((provider: { id: string }) => provider.id)).toContain("http");
-    // dsh's own answer to whether each provider could serve; Direct fetch needs no key (ADR 24).
-    expect(before.value.webProviders.fetch.find((provider: { id: string }) => provider.id === "http").ready).toEqual({ deepseekModels: true, otherModels: true });
-    expect(before.value.webReady.fetch).toEqual({ deepseekModels: true, otherModels: true });
-    // The test's DeepSeek key lets every DeepSeek provider serve.
-    expect(before.value.webReady.search).toEqual({ deepseekModels: true, otherModels: true });
+    // dsh's own web plugin is off; the Bundle's web service has its own dialog (ADR 32).
+    expect(before.value.namespaces.web).toBeUndefined();
     const set = await admin({ kind: "plugins.apply", ns: "bash-sandbox", ops: [{ op: "set", path: ["timeoutMs"], value: 90000 }], version: shell.version });
     expect(set.value.namespaces["bash-sandbox"]).toMatchObject({ value: { timeoutMs: 90000 }, user: { timeoutMs: 90000 } });
     expect(await readFile(patch, "utf8")).toContain("timeoutMs: 90000");
@@ -327,6 +327,101 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     expect(reset.value.namespaces["bash-sandbox"].value.timeoutMs).toBe(60000);
     expect(await readFile(patch, "utf8")).not.toContain("timeoutMs: 90000");
   }, 120_000);
+
+  test("edits the Web search and fetch orders, time limits, and keys (ADR 32, ADR 33)", async () => {
+    const patch = join(profileDirectory(home), "cordis.patch.yml");
+    const before = await admin({ kind: "plugins.settings" });
+    const web = before.value.web;
+    const ids = (rows: Array<{ id: string; enabled: boolean }>) => rows.map((row) => `${row.id}${row.enabled ? "" : " (off)"}`);
+    // ADR 33's defaults, with every row registered: the Bundle's Web providers and dsh's.
+    expect(ids(web.search)).toEqual(ids(web.defaults.search));
+    expect(ids(web.fetch).slice(0, 2)).toEqual(["http", "jina-keyless"]);
+    expect(ids(web.search).slice(-2)).toEqual(["deepseek-search-api (off)", "deepseek-official (off)"]);
+    expect([...web.search, ...web.fetch].every((row: { registered: boolean }) => row.registered)).toBe(true);
+    const row = (kind: "search" | "fetch", id: string, state = web) => state[kind].find((candidate: { id: string }) => candidate.id === id);
+    expect(row("fetch", "http")).toMatchObject({ title: "Direct fetch", ready: { deepseekModels: true, otherModels: true } });
+    expect(row("search", "exa-keyless")).toMatchObject({ title: "Exa (keyless)", vendor: "exa", needsKey: false, ready: { deepseekModels: true, otherModels: true } });
+    // A keyed Web provider is skipped until its key is saved.
+    expect(row("search", "tavily")).toMatchObject({ vendor: "tavily", needsKey: true, ready: { deepseekModels: false, otherModels: false } });
+    expect(web.keys.map((key: { ref: string }) => key.ref)).toContain("TINYFISH_API_KEY");
+    expect(web.keys.find((key: { ref: string }) => key.ref === "TAVILY_API_KEY").credential.configured).toBe(false);
+    expect(web.timeouts.value).toEqual({ searchTimeoutMs: 15000, searchTotalTimeoutMs: 60000, fetchTimeoutMs: 30000, fetchTotalTimeoutMs: 120000 });
+
+    const fetchOrder = web.fetch.map(({ id, enabled }: { id: string; enabled: boolean }) => ({ id, enabled: id === "jina-keyless" ? false : enabled }));
+    [fetchOrder[0], fetchOrder[1]] = [fetchOrder[1], fetchOrder[0]];
+    const set = await admin({ kind: "web.apply", fetch: fetchOrder, timeouts: { fetchTimeoutMs: 45000 }, keys: [{ ref: "TAVILY_API_KEY", value: "tvly-test-123456" }], version: web.version });
+    expect(set.ok).toBe(true);
+    expect(ids(set.value.web.fetch).slice(0, 2)).toEqual(["jina-keyless (off)", "http"]);
+    expect(set.value.web.timeouts.value.fetchTimeoutMs).toBe(45000);
+    expect(row("search", "tavily", set.value.web).ready).toEqual({ deepseekModels: true, otherModels: true });
+    expect(set.value.web.keys.find((key: { ref: string }) => key.ref === "TAVILY_API_KEY").credential).toMatchObject({ configured: true, source: "file" });
+    const saved = await readFile(patch, "utf8");
+    expect(saved).toContain("fetchTimeoutMs: 45000");
+    expect(saved).toContain("jina-keyless");
+    expect(saved).not.toContain("tvly-test");
+
+    // Refused: a stale screen, a key that is not a Web provider's, and a row listed twice.
+    expect((await admin({ kind: "web.apply", timeouts: { fetchTimeoutMs: 20000 }, version: web.version })).ok).toBe(false);
+    const current = set.value.web.version;
+    expect((await admin({ kind: "web.apply", keys: [{ ref: "DEEPSEEK_API_KEY", value: "x" }], version: current })).ok).toBe(false);
+    expect((await admin({ kind: "web.apply", search: [{ id: "brave", enabled: true }, { id: "brave", enabled: false }], version: current })).ok).toBe(false);
+    expect((await admin({ kind: "web.apply", timeouts: { searchTimeoutMs: 500 }, version: current })).ok).toBe(false);
+
+    // The default order, sent back, is stored as no order of the user's own.
+    const reset = await admin({ kind: "web.apply", fetch: set.value.web.defaults.fetch, timeouts: { fetchTimeoutMs: null }, keys: [{ ref: "TAVILY_API_KEY", value: null }], version: current });
+    expect(reset.ok).toBe(true);
+    expect(ids(reset.value.web.fetch)).toEqual(ids(web.fetch));
+    expect(reset.value.web.keys.find((key: { ref: string }) => key.ref === "TAVILY_API_KEY").credential.configured).toBe(false);
+    const after = await readFile(patch, "utf8");
+    expect(after).not.toContain("jina-keyless");
+    expect(after).not.toContain("fetchTimeoutMs: 45000");
+  }, 120_000);
+
+  test("fetches through the Bundle's web service: Direct fetch serves an internal URL, and no other web provider is sent it (ADR 34)", async () => {
+    const page = createHttpServer((req, res) => {
+      if (req.url === "/down") {
+        res.writeHead(503, { "content-type": "text/plain" });
+        res.end("Service unavailable");
+        return;
+      }
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end("<html><head><title>Local page</title></head><body><h1>Local page</h1><p>Served from this computer.</p></body></html>");
+    });
+    await new Promise<void>((resolve) => page.listen(0, "127.0.0.1", resolve));
+    const origin = `http://127.0.0.1:${(page.address() as { port: number }).port}`;
+    const fetchOnce = async (url: string) => {
+      const model = await startMockLlmServer({ apiKey: "mock-key", sequence: ["tool_call_success", "success"], repeatLast: true, successText: "Done.", toolName: "web_fetch", toolArguments: JSON.stringify({ url }), chunkSize: 64 });
+      const session = new Session(spawn("session", model.baseURL));
+      try {
+        await session.process.ready;
+        session.send(
+          { type: "session.open", requestId: "open-w", sessionId: "w1", history: "skip", config: { cwd: workspace, env: {}, mcpServers: {}, settings: {}, persist: false, mode: "full-access", model: "deepseek-official/deepseek-flash" } },
+          CONTEXT,
+        );
+        await session.next("session.ready");
+        session.send({ type: "session.prompt", sessionId: "w1", prompt: { clientMessageId: "w", delivery: "auto", input: { type: "message", content: [{ type: "text", text: "Fetch it" }] } } });
+        const result = await session.next("session.prompt_result", (e) => e.clientMessageId === "w");
+        const turnId = (result.result as { turnId: string }).turnId;
+        await session.next("session.turn", (e) => e.turnId === turnId && e.state !== "started", 60_000);
+        const tool = session.events.flatMap((e) => (e.type === "timeline.item" && e.item.type === "tool_call" && e.item.name === "web_fetch" ? [e.item] : [])).at(-1);
+        return JSON.stringify(tool);
+      } finally {
+        await session.process.close();
+        await model.close();
+      }
+    };
+    try {
+      const served = await fetchOnce(`${origin}/`);
+      expect(served).toContain("Fetched with Direct fetch.");
+      expect(served).toContain("Served from this computer.");
+      const failed = await fetchOnce(`${origin}/down`);
+      expect(failed).toContain("No web provider returned a usable result.");
+      expect(failed).toContain("Direct fetch (HTTP 503)");
+      expect(failed).toContain("an internal URL, which only Direct fetch may fetch");
+    } finally {
+      page.close();
+    }
+  }, 180_000);
 
   test("changes the persona text and switches of dsh's system prompt, and returns them to the defaults", async () => {
     const patch = join(profileDirectory(home), "cordis.patch.yml");

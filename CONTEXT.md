@@ -28,7 +28,7 @@ _Avoid_: ACP ラッパー、アダプター
 
 **Provider**:
 Paseo がエージェントを動かす実行系の種類（`claude`、`codex`、`paseo-harness` など）。このコンテキストで「provider」と言えば常にこの意味を指す。
-_Avoid_: dsh の LLM の接続先や subagent の実行方式を「provider」と呼ぶこと
+_Avoid_: dsh の LLM の接続先、subagent の実行方式、Web プロバイダを単に「provider」と呼ぶこと
 
 **Route**:
 dsh の設定にある、LLM の接続先とモデルの組。Paseo の画面ではモデルの選択肢として並ぶ。
@@ -53,3 +53,17 @@ _Avoid_: Paseo MCP ツール
 **置き換えツール**:
 組み込みツールと同じ名前と引数を持ち、中身を Paseo の機能で実装した Bundle のツール（例: Paseo の子エージェントを作る `subagent`）。
 _Avoid_: ラッパーツール、Paseo 版ツール
+
+### Web の検索と取得
+
+**Web プロバイダ**:
+dsh の `web_search` と `web_fetch` が検索や取得を任せる接続先（Exa、TinyFish、直接取得など）。同じ会社のサービスでも、API キーなしで使うものとキーで使うものは別の Web プロバイダとして数える。
+_Avoid_: プロバイダ（単独で使うこと）、検索エンジン、Web バックエンド
+
+**直接取得**:
+外部のサービスを通さず、dsh が自分で URL にアクセスして取得する Web プロバイダ（dsh の `http`）。
+_Avoid_: http プロバイダ、ローカル取得
+
+**検索の順位**、**取得の順位**:
+Web プロバイダを試す順に並べ、それぞれにオンオフを付けたリスト。検索と取得で別々に持つ。
+_Avoid_: 優先順位リスト、フォールバックチェーン、プロバイダリスト

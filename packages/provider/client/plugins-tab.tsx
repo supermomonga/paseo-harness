@@ -2,10 +2,9 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Modal, SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import {
-  choiceReadiness,
   fieldOps,
   goalSettingsApplyRpc,
   systemPromptApplyRpc,
@@ -18,41 +17,22 @@ import {
   type PluginNamespaceView,
   type PluginOp,
   type PluginSettingsView,
-  needsCredential,
-  webWarning,
 } from "../shared/plugin-settings";
 import { Button } from "./controls";
-import { Check, Field, Line, Segmented, TextBox } from "./models/kit";
+import { Check, Field, Line, TextBox } from "./models/kit";
 import { describeError } from "./value";
+import { WebEditor, webSummary, webWarnings } from "./web-editor";
 
 const SECTION_INFO =
   "dsh's own plugins, configured as on dsh Web's Plugins page. dsh checks each change and writes it into the profile's settings file. Agents started after a change use it.";
 
-/** dsh Web's names for the web providers dsh ships, which declare no title of their own. */
-const PROVIDER_NAMES: Record<string, string> = {
-  "deepseek-official": "DeepSeek server-side search",
-  "deepseek-search-api": "DeepSeek Search API",
-  "deepseek-fetch-api": "DeepSeek Fetch API",
-  http: "Direct fetch",
-};
-
-const SEARCH_AUTO_HINT =
-  "Follows the conversation's model: DeepSeek models use DeepSeek server-side search, which has no per-search charge; other models use DeepSeek Search API.";
-
 type PluginId = "shell" | "agent-loop" | "web" | "subagent" | "goal" | "system-prompt";
 
 const number = (value: unknown): number | undefined => (typeof value === "number" ? value : undefined);
-const text = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 const grouped = (value: number | undefined) => (value === undefined ? "—" : value.toLocaleString("en-US"));
 
 /** The shell executor's namespace on this platform. */
 const shellNs = (settings: PluginSettingsView) => (settings.namespaces["bash-sandbox"] ? "bash-sandbox" : settings.namespaces["pwsh-sandbox"] ? "pwsh-sandbox" : undefined);
-
-function providerName(settings: PluginSettingsView, kind: "search" | "fetch", id: string | undefined): string {
-  if (id === undefined) return "Automatic";
-  const listed = settings.webProviders?.[kind].find((provider) => provider.id === id);
-  return listed?.title ?? PROVIDER_NAMES[id] ?? id;
-}
 
 /**
  * dsh's built-in plugins, edited as on dsh Web's Plugins page (ADR 23): Shell, Agent loop, Web
@@ -97,8 +77,8 @@ export function PluginsTab({ theme, layout }: PluginSurfaceProps) {
 
   const ns = (id: string): PluginNamespaceView | undefined => settings.namespaces[id];
   const shell = shellNs(settings);
-  const web = ns("web");
-  const webWarnings = [webWarning("search", settings.webReady?.search), webWarning("fetch", settings.webReady?.fetch)].filter(Boolean).join(" ");
+  const web = settings.web;
+  const webWarning = web ? webWarnings(web) : "";
   const rows: Array<{ id: PluginId; label: string; description: string; summary?: string; warning?: string; available: boolean }> = [
     {
       id: "shell",
@@ -119,10 +99,10 @@ export function PluginsTab({ theme, layout }: PluginSurfaceProps) {
     {
       id: "web",
       label: "Web search and fetch",
-      description: "Choose the providers web search and web fetch use.",
+      description: "Choose the web providers web search and web fetch use, in order, and their API keys.",
       available: web !== undefined,
-      summary: `Search: ${providerName(settings, "search", text(web?.value.searchProvider))} · Fetch: ${providerName(settings, "fetch", text(web?.value.fetchProvider))}`,
-      ...(webWarnings ? { warning: webWarnings } : {}),
+      ...(web ? { summary: webSummary(web) } : {}),
+      ...(webWarning ? { warning: webWarning } : {}),
     },
     {
       id: "subagent",
@@ -192,7 +172,19 @@ export function PluginsTab({ theme, layout }: PluginSurfaceProps) {
       {open !== null ? (
         <Modal title={title} open onOpenChange={(next) => !next && setOpen(null)}>
           <Modal.Content>
-            {open === "system-prompt" ? (
+            {open === "web" && web ? (
+              <WebEditor
+                settings={settings}
+                web={web}
+                onSaved={(next) => {
+                  setSettings(next);
+                  setOpen(null);
+                  toast.show("Web search and fetch saved. Agents started from now on use it.", { variant: "success" });
+                }}
+                onCancel={() => setOpen(null)}
+                theme={theme}
+              />
+            ) : open === "system-prompt" ? (
               <SystemPromptEditor
                 settings={settings}
                 onSaved={(next) => {
@@ -279,18 +271,13 @@ function PluginEditor({
   const applyGoal = useRpc(goalSettingsApplyRpc);
   const read = useRpc(pluginSettingsRpc);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [choices, setChoices] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const fields: WholeField[] =
     id === "goal"
       ? [{ ns: "goal", field: "defaultMaxGoalRounds", label: "Round limit", hint: `New goals stop after this many rounds. dsh's default is ${settings.goal.base}; a goal keeps the limit it started with.`, min: 1 }]
-      : id === "web"
-        ? [{ ns: "web-deepseek-api", field: "count", label: "Results per search (DeepSeek Search API)", hint: "How many results each search returns, from 1 to 50.", min: 1, max: 50 }].filter(
-            (field) => settings.namespaces[field.ns] !== undefined,
-          )
-        : (WHOLE_FIELDS[id]?.(settings) ?? []);
+      : (WHOLE_FIELDS[id]?.(settings) ?? []);
 
   const userOf = (field: WholeField): unknown => (field.ns === "goal" ? settings.goal.custom : settings.namespaces[field.ns]?.user[field.field]);
   const baseOf = (field: WholeField): unknown => (field.ns === "goal" ? settings.goal.base : settings.namespaces[field.ns]?.base[field.field]);
@@ -298,40 +285,6 @@ function PluginEditor({
   const textOf = (field: WholeField) => drafts[key(field)] ?? (typeof userOf(field) === "number" ? String(userOf(field)) : "");
   const parsed = fields.map((field) => ({ field, result: parseWhole(textOf(field), field.min, field.max) }));
   const invalid = parsed.some(({ result }) => !result.ok);
-
-  const web = settings.namespaces.web;
-  const select = (kind: "search" | "fetch"): ReactNode => {
-    const field = kind === "search" ? "searchProvider" : "fetchProvider";
-    const listed = settings.webProviders?.[kind] ?? [];
-    const current = choices[field] ?? text(web?.value[field]) ?? "";
-    const chosen = listed.find((provider) => provider.id === current);
-    const hint = current === "" ? (kind === "search" ? SEARCH_AUTO_HINT : "dsh picks the one usable fetch provider.") : chosen?.description;
-    // dsh offers the tool only while the chosen provider can authenticate (ADR 24).
-    const warning = webWarning(kind, choiceReadiness(kind, current, listed));
-    const label = kind === "search" ? "Web search provider" : "Web fetch provider";
-    return (
-      <View key={field} style={{ gap: 4 }}>
-        <Field label={label} hint={hint} theme={theme}>
-          <Segmented
-            label={label}
-            value={current}
-            disabled={saving}
-            options={[
-              ...(kind === "search" || current === "" ? [{ value: "", label: "Automatic" }] : []),
-              ...listed.map((provider) => ({
-                value: provider.id,
-                label: `${provider.title ?? PROVIDER_NAMES[provider.id] ?? provider.id}${needsCredential(provider) ? " (needs a key)" : ""}`,
-              })),
-              ...(current !== "" && !chosen ? [{ value: current, label: `${current} (not loaded)` }] : []),
-            ]}
-            onChange={(value) => setChoices({ ...choices, [field]: value })}
-            theme={theme}
-          />
-        </Field>
-        {warning ? <Line text={warning} tone="notice" theme={theme} /> : null}
-      </View>
-    );
-  };
 
   const save = async () => {
     if (invalid) return;
@@ -344,16 +297,6 @@ function PluginEditor({
         if (!result.ok) continue;
         if (drafts[key(field)] === undefined) continue;
         byNs.set(field.ns, { ...byNs.get(field.ns), [field.field]: result.value });
-      }
-      if (id === "web" && web) {
-        const draft: Record<string, unknown> = {};
-        for (const field of ["searchProvider", "fetchProvider"] as const) {
-          const choice = choices[field];
-          if (choice === undefined) continue;
-          // The inherited choice, or Automatic, is stored as no setting of the user's own.
-          draft[field] = choice === "" || choice === text(web.base[field]) ? null : choice;
-        }
-        byNs.set("web", { ...byNs.get("web"), ...draft });
       }
       for (const [ns, draft] of byNs) {
         if (ns === "goal") {
@@ -376,12 +319,6 @@ function PluginEditor({
 
   return (
     <View style={{ gap: 14 }}>
-      {id === "web" ? (
-        <>
-          {select("search")}
-          {select("fetch")}
-        </>
-      ) : null}
       {parsed.map(({ field, result }) => (
         <Field key={key(field)} label={field.label} hint={field.hint} error={result.ok ? undefined : `Enter a whole number${field.max ? ` from ${field.min} to ${field.max}` : ` of ${field.min} or more`}, or leave it empty for the default.`} theme={theme}>
           <TextBox

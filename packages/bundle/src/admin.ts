@@ -8,6 +8,7 @@ import { applyPluginSettings, pluginSettings } from "./plugin-settings.js";
 import { applySystemPromptSettings } from "./system-prompt-settings.js";
 import { applyModels, discoverModels, modelsSnapshot } from "./models-settings.js";
 import { fetchQuota } from "./quota.js";
+import { applyWebSettings } from "./web-settings.js";
 
 const DEEPSEEK_API = "https://api.deepseek.com";
 
@@ -58,6 +59,11 @@ export async function runAdmin(ctx: Context, action: AdminAction): Promise<Admin
       return pluginSettings(ctx);
     case "plugins.apply":
       return applyPluginSettings(ctx, action.ns, action.ops, action.version);
+    case "web.apply": {
+      const { kind: _kind, ...changes } = action;
+      await applyWebSettings(ctx, changes);
+      return pluginSettings(ctx);
+    }
     case "systemPrompt.apply":
       await applySystemPromptSettings(ctx, action.changes, action.version);
       return pluginSettings(ctx);

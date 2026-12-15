@@ -1,0 +1,21 @@
+{
+  "query": "TypeScript 5 release notes",
+  "mode": "pro",
+  "results": [
+    {
+      "title": "Documentation - TypeScript 5.0",
+      "url": "https://typescriptlang.org/docs/handbook/release-notes/typescript-5-0.html",
+      "description": "",
+      "snippet": "# TypeScript 5.0\n## Decorators\nDecorators are an upcoming ECMAScript feature that allow us to customize classes and their members in a reusable way.\n\nThis is where decorators come in. We can write a function called `loggedMethod` that looks like the following:\n```\ntsfunction loggedMethod(originalMet",
+      "acquired_at": "2026-12-14T17:48:24Z"
+    },
+    {
+      "title": "Announcing TypeScript 5.0",
+      "url": "https://devblogs.microsoft.com/typescript/announcing-typescript-5-0",
+      "description": "",
+      "snippet": "# Announcing TypeScript 5.0\nToday we’re excited to announce the release of TypeScript 5.0!\nThis release brings many new features, while aiming to make TypeScript smaller, simpler, and faster. We’ve implemented the new decorators standard, added functionality to better support ESM projects in Node an",
+      "published_at": "2023-03-16T16:59:57Z",
+      "acquired_at": "2026-12-12T22:00:31Z"
+    }
+  ]
+}

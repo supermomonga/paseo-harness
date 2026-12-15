@@ -113,10 +113,20 @@ Keys are kept in dsh's own credentials file and are only shown masked. Other set
 
 ### dsh's built-in plugins
 
-The **Plugins** tab sets dsh's own plugins: the shell's timeout and output limit, parallel tool calls, the web search and fetch providers, subagent depth and count, the round limit of goals, the persona text of the system prompt, and the session log upload.
+The **Plugins** tab sets dsh's own plugins: the shell's timeout and output limit, parallel tool calls, web search and fetch, subagent depth and count, the round limit of goals, the persona text of the system prompt, and the session log upload.
 
-> [!TIP]
-> `web_search` and `web_fetch` use DeepSeek's services, which need a DeepSeek API key or a signed-in DeepSeek account. Without one, the tab warns you, and agents get no web search. The **Direct fetch** provider fetches pages from your own machine instead.
+### Web search and fetch
+
+`web_search` and `web_fetch` work without an API key. They ask a list of web providers in order, and when one fails, finds nothing, or reports a limit, the next one takes over. The answer names the provider that served it and the ones it skipped.
+
+- **Without a key**: Exa, Parallel, Keenable, and Firecrawl search. **Direct fetch**, which fetches from your own machine, Jina Reader, Exa, Parallel, Firecrawl, and Keenable fetch.
+- **With a key**: TinyFish (TinySearch and TinyFetch), Tavily, Brave Search (search only), and the keyed APIs of Exa, Parallel, Firecrawl, Keenable, and Jina. Enter keys in the **Web search and fetch** dialog, or set `TINYFISH_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY`, `EXA_API_KEY`, `PARALLEL_API_KEY`, `FIRECRAWL_API_KEY`, `KEENABLE_API_KEY`, or `JINA_API_KEY` in the daemon's environment. A provider whose key is missing is skipped.
+- **DeepSeek's** search and fetch services are in the lists, switched off. They use the DeepSeek API key from the **Models** tab.
+
+The dialog switches each provider on or off, orders the search list and the fetch list, and sets the time limits. Pages on your machine or local network, such as `localhost` and `192.168.x.x`, are fetched only by Direct fetch.
+
+> [!NOTE]
+> The web search and fetch providers chosen in earlier versions are not carried over: every profile starts from the default lists.
 
 ### Environment variables
 
@@ -131,6 +141,7 @@ Set these in the daemon's environment and restart the daemon:
 
 - **Setup** downloads Node.js 24.22.3 from nodejs.org and checks it against a pinned SHA-256. It then installs dsh 0.3.0-rc.2 and its dependencies from registry.npmjs.org with the lockfile shipped in the plugin, so every package is fixed by version and integrity.
 - **Prompts**, the conversation, files the agent reads, and tool results go to the provider of the selected model, through that provider's proxy when one is set.
+- **Web search and fetch** send search queries, and URLs that Direct fetch cannot serve, to the switched-on providers in order until one answers. By default these are Exa, Parallel, Keenable, and Firecrawl for searches, and Jina, Exa, Parallel, Firecrawl, and Keenable for fetches, all without a key, followed by the keyed providers you have keys for. Keenable logs and stores the queries and URLs it receives without a key. URLs on your machine or local network go only to Direct fetch. Requests identify themselves as `paseo-harness`.
 - **Usage readings** call the provider's usage API with the stored key: a few seconds after each response while a session uses it, and otherwise every 10 minutes.
 - **Local data** stays in `~/.local/share/paseo-harness` (or `%LOCALAPPDATA%\paseo-harness` on Windows): the runtime, and a dsh home with the profile, credentials, and sessions.
 

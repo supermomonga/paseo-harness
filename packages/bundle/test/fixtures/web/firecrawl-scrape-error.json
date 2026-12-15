@@ -1,0 +1,29 @@
+{
+  "success": false,
+  "code": "BAD_REQUEST",
+  "error": "Bad Request",
+  "details": [
+    {
+      "code": "invalid_format",
+      "format": "url",
+      "path": [
+        "url"
+      ],
+      "message": "Invalid URL"
+    },
+    {
+      "code": "custom",
+      "path": [
+        "url"
+      ],
+      "message": "URL must have a valid top-level domain or be an IP address"
+    },
+    {
+      "code": "custom",
+      "path": [
+        "url"
+      ],
+      "message": "Invalid URL"
+    }
+  ]
+}

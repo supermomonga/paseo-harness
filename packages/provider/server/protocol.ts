@@ -45,6 +45,7 @@ export type AdminAction =
   | { kind: "goals.apply"; maxRounds: number | null; version: string }
   | { kind: "plugins.settings" }
   | { kind: "plugins.apply"; ns: string; ops: SettingsOp[]; version: string }
+  | ({ kind: "web.apply" } & WebSettingsChanges)
   | { kind: "systemPrompt.apply"; changes: Partial<Record<SystemPromptField, string | boolean | null>>; version: string };
 
 /** A JSON value, as dsh's settings carry them. */
@@ -260,7 +261,7 @@ export interface PluginNamespaceState {
   user: Record<string, Json>;
 }
 
-/** Whether a web provider can authenticate, so dsh offers its tool, in conversations on each kind of model. */
+/** Whether a Web provider could serve now, in conversations on each kind of model. */
 export interface WebReadiness {
   /** On the official DeepSeek and DeepSeek account routes. */
   deepseekModels?: boolean;
@@ -268,14 +269,73 @@ export interface WebReadiness {
   otherModels?: boolean;
 }
 
-/** A web search or fetch provider dsh has registered. */
-export interface WebProviderState {
+/** One row of the search order or the fetch order (ADR 32). */
+export interface WebOrderEntry {
   id: string;
-  title?: string;
-  /** What the provider suits and costs, in English. */
+  enabled: boolean;
+}
+
+/** A row of an order as the Plugins tab shows it. */
+export interface WebOrderRowState extends WebOrderEntry {
+  /** False when no Web provider with this id is registered, for example one whose dsh plugin is off. */
+  registered: boolean;
+  title: string;
+  /** What the Web provider suits and costs, in English. */
   description?: string;
-  /** Whether it could serve now; absent when dsh's registry cannot be asked. */
+  /** Whether it could serve now; absent when it cannot be asked. */
   ready?: WebReadiness;
+  /** For the Bundle's own Web providers (ADR 33): the vendor whose API key it uses. */
+  vendor?: string;
+  /** Whether it runs only with the vendor's API key. */
+  needsKey?: boolean;
+}
+
+/** The time limits of web search and fetch, in milliseconds (ADR 32). */
+export type WebTimeoutField = "searchTimeoutMs" | "searchTotalTimeoutMs" | "fetchTimeoutMs" | "fetchTotalTimeoutMs";
+
+/** A vendor's API key, which serves its keyed search and fetch alike (ADR 33). */
+export interface WebVendorKeyState {
+  /** The vendor, as `WebOrderRowState.vendor` names it. */
+  id: string;
+  name: string;
+  /** The dsh credential reference the key is stored under; also the environment variable read. */
+  ref: string;
+  /** Where to get a key. */
+  keyUrl: string;
+  /** Absent when dsh's credential store could not be asked. */
+  credential?: CredentialState;
+}
+
+/** The Bundle's web service settings (ADR 32): both orders, the time limits, and the vendors' keys. */
+export interface WebSettingsState {
+  /** A fingerprint of the stored settings, for refusing writes from a stale screen. */
+  version: string;
+  search: WebOrderRowState[];
+  fetch: WebOrderRowState[];
+  /** The orders with nothing saved, which "Restore default order" brings back. */
+  defaults: { search: WebOrderEntry[]; fetch: WebOrderEntry[] };
+  timeouts: {
+    value: Record<WebTimeoutField, number>;
+    base: Record<WebTimeoutField, number>;
+    user: Partial<Record<WebTimeoutField, number>>;
+    /** The bounds the service accepts. */
+    limits: { min: number; maxPerProvider: number; maxTotal: number };
+  };
+  keys: WebVendorKeyState[];
+  /** Why the keys' states could not be read. */
+  credentialError?: string;
+}
+
+/**
+ * A save of the Web search and fetch dialog. An order or a time limit set to null returns to the
+ * default; a key set to null is removed from dsh's credential store.
+ */
+export interface WebSettingsChanges {
+  search?: WebOrderEntry[] | null;
+  fetch?: WebOrderEntry[] | null;
+  timeouts?: Partial<Record<WebTimeoutField, number | null>>;
+  keys?: Array<{ ref: string; value: string | null }>;
+  version: string;
 }
 
 /** The fields of dsh's `system-prompt` plugin the Plugins tab edits (ADR 25). */
@@ -310,9 +370,8 @@ export interface SystemPromptSettingsState {
 export interface PluginSettingsState {
   /** By namespace; a namespace dsh does not load is absent. */
   namespaces: Record<string, PluginNamespaceState>;
-  webProviders?: { search: WebProviderState[]; fetch: WebProviderState[] };
-  /** Whether dsh offers `web_search` and `web_fetch` with the saved choices (ADR 24). */
-  webReady?: { search: WebReadiness; fetch: WebReadiness };
+  /** The Bundle's web service; absent when dsh does not load it. */
+  web?: WebSettingsState;
   goal: GoalSettingsState;
   systemPrompt: SystemPromptSettingsState;
 }
@@ -320,6 +379,7 @@ export interface PluginSettingsState {
 export interface AdminResults {
   "plugins.settings": PluginSettingsState;
   "plugins.apply": PluginSettingsState;
+  "web.apply": PluginSettingsState;
   "systemPrompt.apply": PluginSettingsState;
   "goals.settings": GoalSettingsState;
   "goals.apply": GoalSettingsState;

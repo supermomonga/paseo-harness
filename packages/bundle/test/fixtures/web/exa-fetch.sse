@@ -1,0 +1,3 @@
+event: message
+data: {"result":{"content":[{"type":"text","text":"# Markdown\nURL: https://en.wikipedia.org/wiki/Markdown\nPublished: 2026-12-06\n\nMarkdown\n\n| | This article relies excessively on references to primary sources. Please improve this article by adding secondary or tertiary sources. Find sources: \"Markdown\" – news · newspapers · books · scholar · JSTOR (September 2025) (Learn how and when to remove this message) |\n| --- | --- |\n\n| Markdown | |\n| --- | --- |\n| | |\n| Filename extensions | `.md`, `.markdown` [1] [2] |\n| Internet media type | `text/markdo\n\n[Showing characters 0 to 2999. Call web_fetch_exa with this URL and offset=2999 to read more.]","_meta":{"searchTime":9.469042}}]},"jsonrpc":"2.0","id":1}
+

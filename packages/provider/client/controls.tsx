@@ -1,7 +1,91 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Pressable, Text } from "react-native";
+import { useEffect, useRef } from "react";
+import { Animated, Easing, Pressable, Text } from "react-native";
 
 export type Tone = "normal" | "accent" | "danger";
+
+/** `#rgb`, `#rrggbb` or `#rrggbbaa` as red, green and blue, or undefined for any other form. */
+const rgbOf = (color: string): [number, number, number] | undefined => {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(color.trim())?.[1];
+  if (!hex) return undefined;
+  const full = hex.length === 3 ? [...hex].map((digit) => digit + digit).join("") : hex.slice(0, 6);
+  return [0, 2, 4].map((at) => Number.parseInt(full.slice(at, at + 2), 16)) as [number, number, number];
+};
+
+/** `from` moved `share` of the way to `to`, or `fallback` when either is not a hex color. */
+const mixColors = (from: string, to: string, share: number, fallback: string): string => {
+  const a = rgbOf(from);
+  const b = rgbOf(to);
+  if (!a || !b) return fallback;
+  const [red, green, blue] = a.map((channel, at) => Math.round(channel + (b[at]! - channel) * share));
+  return `rgb(${red}, ${green}, ${blue})`;
+};
+
+/**
+ * An on/off switch drawn like Paseo's own: the size, colors, and slide of the app's `Switch`
+ * (pointer size). The plugin theme has no `surface3`, the app's off track, so the off track mixes
+ * `surface2` with a fifth of `foregroundMuted`, which matches it in Paseo's themes.
+ */
+export function Toggle({
+  value,
+  onValueChange,
+  theme,
+  label,
+  disabled = false,
+}: {
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+  theme: PluginTheme;
+  label: string;
+  disabled?: boolean;
+}) {
+  const progress = useRef(new Animated.Value(value ? 1 : 0)).current;
+  useEffect(() => {
+    const slide = Animated.timing(progress, { toValue: value ? 1 : 0, duration: 180, easing: Easing.inOut(Easing.ease), useNativeDriver: false });
+    slide.start();
+    return () => slide.stop();
+  }, [progress, value]);
+
+  const trackOff = mixColors(theme.colors.surface2, theme.colors.foregroundMuted, 0.2, theme.colors.border);
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: value, disabled }}
+      aria-checked={value}
+      disabled={disabled}
+      hitSlop={8}
+      onPress={() => onValueChange(!value)}
+      style={{ justifyContent: "center", opacity: disabled ? 0.5 : 1 }}
+    >
+      <Animated.View
+        style={{
+          width: 34,
+          height: 20,
+          borderRadius: 10,
+          padding: 2,
+          justifyContent: "center",
+          backgroundColor: progress.interpolate({ inputRange: [0, 1], outputRange: [trackOff, theme.colors.accent] }),
+        }}
+      >
+        <Animated.View
+          style={{
+            width: 16,
+            height: 16,
+            borderRadius: 8,
+            backgroundColor: progress.interpolate({ inputRange: [0, 1], outputRange: ["#ffffff", theme.colors.accentForeground] }),
+            transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 14] }) }],
+            shadowColor: "rgba(0, 0, 0, 0.25)",
+            shadowOffset: { width: 0, height: 1 },
+            shadowRadius: 2,
+            shadowOpacity: 1,
+            elevation: 2,
+          }}
+        />
+      </Animated.View>
+    </Pressable>
+  );
+}
 
 /** A small bordered button drawn from the theme. */
 export function Button({

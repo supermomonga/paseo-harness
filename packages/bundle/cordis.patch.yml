@@ -25,7 +25,20 @@
   config:
     provider: paseo
     maxConcurrentAgents: 8
+# web_search and web_fetch walk the Bundle's ordered Web providers (ADR 32): this Bundle's
+# paseo-harness-web row provides the `web` service in place of dsh's. Its own timeouts apply, so the
+# tools' budgets sit above the longest the Plugins tab allows (10 minutes).
+- id: web
+  disabled: true
+- id: tool-web
+  config:
+    fetch: true
+    searchTimeoutMs: 610000
+    fetchTimeoutMs: 610000
 - insert:
+    # The `web` service: the search and fetch orders, and the Bundle's Web providers (ADR 32, ADR 33).
+    - id: paseo-harness-web
+      name: '@supermomonga/paseo-harness-bundle/web'
     # dsh's experimental per-tool LLM review behind the "Auto review" mode.
     # Command Code's subscription plans as the "commandcode" route, through dsh's pi-ai adapter (ADR 19).
     - id: llm-commandcode

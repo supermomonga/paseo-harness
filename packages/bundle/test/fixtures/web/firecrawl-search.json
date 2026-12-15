@@ -1,0 +1,22 @@
+{
+  "success": true,
+  "data": {
+    "web": [
+      {
+        "url": "https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-0.html",
+        "title": "Documentation - TypeScript 5.0",
+        "description": "# TypeScript 5.0\n## [speed memory and package size optimizations permalink](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-0.html#speed-memory-and-package-size-optimizations) Speed, Memory, and Package Size Optimizations\nHow?\n\nIt also brought us a notable speed-up through di",
+        "position": 1
+      },
+      {
+        "url": "https://github.com/microsoft/typescript/releases",
+        "title": "Releases · microsoft/TypeScript",
+        "description": "# Choose a tag to compare\n## No results found\nFor release notes, check out the [release announcement](https://devblogs.microsoft.com/typescript/announcing-typescript-6-0-beta/).\n\nFor release notes, check out the [release announcement](https://devblogs.microsoft.com/typescript/announcing-typescript-5",
+        "position": 2,
+        "category": "github"
+      }
+    ]
+  },
+  "id": "01a27ae4-2f99-732d-ad6d-27b2119f1885",
+  "creditsUsed": 2
+}

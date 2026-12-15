@@ -17,7 +17,7 @@ import { createRuntimeSetupHandlers } from "./server/runtime-setup.js";
 import { ManagedRuntimeInstaller } from "./server/runtime/installer.js";
 import { harnessHome, OVERRIDE_ENV } from "./server/runtime/layout.js";
 import { provisionProfile } from "./server/runtime/profile.js";
-import { goalSettingsApplyRpc, goalSettingsRpc, pluginSettingsApplyRpc, pluginSettingsRpc, systemPromptApplyRpc } from "./shared/plugin-settings.js";
+import { goalSettingsApplyRpc, goalSettingsRpc, pluginSettingsApplyRpc, pluginSettingsRpc, systemPromptApplyRpc, webSettingsApplyRpc } from "./shared/plugin-settings.js";
 import { modelsApplyRpc, modelsDiscoverRpc, modelsViewRpc, routeModelsRpc } from "./shared/models.js";
 import { runtimeInstallRpc, runtimeRemoveRpc, runtimeStatusRpc } from "./shared/runtime.js";
 
@@ -100,6 +100,19 @@ export default function contribute(server: PluginServerContext): () => void {
   server.handle(goalSettingsApplyRpc, (input) => runAdminAction({ kind: "goals.apply", maxRounds: input.maxRounds, version: input.version }, environment));
   server.handle(pluginSettingsRpc, () => runAdminAction({ kind: "plugins.settings" }, environment));
   server.handle(pluginSettingsApplyRpc, (input) => runAdminAction({ kind: "plugins.apply", ns: input.ns, ops: input.ops, version: input.version }, environment));
+  server.handle(webSettingsApplyRpc, (input) =>
+    runAdminAction(
+      {
+        kind: "web.apply",
+        version: input.version,
+        ...(input.search !== undefined ? { search: input.search } : {}),
+        ...(input.fetch !== undefined ? { fetch: input.fetch } : {}),
+        ...(input.timeouts !== undefined ? { timeouts: input.timeouts } : {}),
+        ...(input.keys !== undefined ? { keys: input.keys } : {}),
+      },
+      environment,
+    ),
+  );
   server.handle(systemPromptApplyRpc, (input) => runAdminAction({ kind: "systemPrompt.apply", changes: input.changes, version: input.version }, environment));
   server.registerUsageSource(createUsageSource(environment));
 

@@ -1,11 +1,13 @@
 ---
 number: 24
 title: Warn on the Plugins tab when a web provider cannot authenticate
-status: accepted
+status: superseded
 date: 2026-12-01
 links:
 - target: 23
   kind: amends
+- target: 32
+  kind: supersededby
 ---
 
 # Warn on the Plugins tab when a web provider cannot authenticate

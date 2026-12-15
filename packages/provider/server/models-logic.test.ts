@@ -347,37 +347,62 @@ describe("dsh plugin settings", () => {
   });
 });
 
-describe("web search and fetch readiness", () => {
-  const providers = [
-    { id: "deepseek-official", ready: { deepseekModels: false, otherModels: false } },
-    { id: "deepseek-search-api", ready: { deepseekModels: false, otherModels: false } },
-  ];
-  const fetchers = [
-    { id: "deepseek-fetch-api", ready: { deepseekModels: false, otherModels: false } },
-    { id: "http", ready: { deepseekModels: true, otherModels: true } },
-  ];
-
-  test("says what agents lose without a DeepSeek key", async () => {
-    const { webWarning } = await import("../shared/plugin-settings.js");
-    expect(webWarning("search", { deepseekModels: false, otherModels: false })).toMatch(/^Agents get no web_search tool: no DeepSeek API key is set/);
-    expect(webWarning("search", { deepseekModels: true, otherModels: false })).toMatch(/^Agents on models outside DeepSeek get no web_search tool/);
-    expect(webWarning("fetch", { deepseekModels: false, otherModels: false })).toMatch(/Choose Direct fetch, which needs no key/);
-    expect(webWarning("search", { deepseekModels: true, otherModels: true })).toBeUndefined();
-    expect(webWarning("search", undefined)).toBeUndefined();
+describe("the Web search and fetch dialog", () => {
+  const both = { deepseekModels: true, otherModels: true };
+  const neither = { deepseekModels: false, otherModels: false };
+  const row = (id: string, enabled: boolean, ready: { deepseekModels: boolean; otherModels: boolean } | undefined, extra: Record<string, unknown> = {}) => ({
+    id,
+    enabled,
+    registered: true,
+    title: id,
+    ...(ready ? { ready } : {}),
+    ...extra,
   });
 
-  test("judges a choice from each provider's answer, and Automatic search by dsh's rule", async () => {
-    const { choiceReadiness, needsCredential } = await import("../shared/plugin-settings.js");
-    expect(choiceReadiness("search", "", providers)).toEqual({ deepseekModels: false, otherModels: false });
-    const keyed = [
-      { id: "deepseek-official", ready: { deepseekModels: true, otherModels: true } },
-      { id: "deepseek-search-api", ready: { deepseekModels: true, otherModels: true } },
-    ];
-    expect(choiceReadiness("search", "", keyed)).toEqual({ deepseekModels: true, otherModels: true });
-    expect(choiceReadiness("fetch", "http", fetchers)).toEqual({ deepseekModels: true, otherModels: true });
-    expect(choiceReadiness("fetch", "deepseek-fetch-api", fetchers)).toEqual({ deepseekModels: false, otherModels: false });
-    expect(choiceReadiness("search", "unknown", providers)).toBeUndefined();
-    expect(fetchers.map(needsCredential)).toEqual([true, false]);
+  test("warns only when no switched-on web provider can serve", async () => {
+    const { webWarning } = await import("../shared/plugin-settings.js");
+    expect(webWarning("search", [row("exa-keyless", true, both), row("tavily", true, neither)])).toBeUndefined();
+    expect(webWarning("search", [row("exa-keyless", false, both), row("tavily", true, neither)])).toMatch(/^Agents get no web_search tool: none of the switched-on/);
+    expect(webWarning("fetch", [row("http", false, both)])).toBe("Agents get no web_fetch tool: no web provider for fetch is switched on.");
+    expect(webWarning("search", [row("deepseek-official", true, { deepseekModels: true, otherModels: false })])).toMatch(/^Agents on models outside DeepSeek get no web_search tool/);
+    // A row whose readiness could not be read counts as usable.
+    expect(webWarning("search", [row("other", true, undefined)])).toBeUndefined();
+    // A row whose dsh plugin is off does not count.
+    expect(webWarning("search", [{ ...row("other", true, both), registered: false }])).toMatch(/no web provider for search is switched on/);
+  });
+
+  test("says why a row is skipped", async () => {
+    const { webRowStatus } = await import("../shared/plugin-settings.js");
+    expect(webRowStatus(row("exa-keyless", true, both))).toBeUndefined();
+    expect(webRowStatus(row("tavily", true, neither, { vendor: "tavily", needsKey: true }))).toEqual({ text: "Skipped until its API key is saved below.", tone: "muted" });
+    expect(webRowStatus(row("other", true, neither))).toEqual({ text: "Cannot be used now.", tone: "notice" });
+    expect(webRowStatus(row("deepseek-search-api", false, neither))).toEqual({ text: "Skipped until a DeepSeek API key is set on the Models tab.", tone: "muted" });
+    expect(webRowStatus({ ...row("other", true, both), registered: false })?.text).toMatch(/^Not loaded/);
+  });
+
+  test("moves rows, compares orders, and reads time limits in seconds", async () => {
+    const { moveRow, parseSeconds, sameWebOrder, secondsOf } = await import("../shared/plugin-settings.js");
+    expect(moveRow(["a", "b", "c"], 2, -1)).toEqual(["a", "c", "b"]);
+    expect(moveRow(["a", "b", "c"], 0, -1)).toEqual(["a", "b", "c"]);
+    expect(sameWebOrder([{ id: "a", enabled: true }], [{ id: "a", enabled: true }])).toBe(true);
+    expect(sameWebOrder([{ id: "a", enabled: true }], [{ id: "a", enabled: false }])).toBe(false);
+    expect(parseSeconds("15", 1000, 300_000)).toEqual({ ok: true, value: 15_000 });
+    expect(parseSeconds("", 1000, 300_000)).toEqual({ ok: true, value: null });
+    expect(parseSeconds("301", 1000, 300_000)).toEqual({ ok: false });
+    expect(parseSeconds("0", 1000, 300_000)).toEqual({ ok: false });
+    expect(secondsOf(60_000)).toBe("60");
+    expect(secondsOf(1_500)).toBe("1.5");
+  });
+
+  test("shows a saved key masked, and a key from the environment by name", async () => {
+    const { webKeyView } = await import("../shared/plugin-settings.js");
+    const key = { id: "tavily", name: "Tavily", ref: "TAVILY_API_KEY", keyUrl: "https://app.tavily.com" };
+    const saved = webKeyView({ ...key, credential: { configured: true, writable: true, source: "file", masked: "tvly…abcd" } }, { kind: "untouched" });
+    expect(saved.placeholder).toBe("tvly…abcd");
+    expect(saved.saved).toEqual({ ref: "TAVILY_API_KEY", masked: "tvly…abcd", writable: true });
+    expect(webKeyView({ ...key, credential: { configured: true, writable: true, source: "env" } }, { kind: "untouched" }).hint).toEqual({ text: "Env var detected. (TAVILY_API_KEY)", tone: "success" });
+    expect(webKeyView({ ...key, credential: { configured: false, writable: true } }, { kind: "untouched" }).hint?.text).toMatch(/^No key: its keyed web providers are skipped/);
+    expect(webKeyView({ ...key, credential: { configured: false, writable: true } }, { kind: "typed", text: "has space" }).failure?.text).toMatch(/not in a valid format/);
   });
 });
 

@@ -10,12 +10,15 @@ import { Field, Line, TextBox } from "./kit";
  * and removing it is staged with a button until Apply.
  */
 export function ApiKeyField({
+  label = "API key",
   view,
   value,
   onChange,
   disabled,
   theme,
 }: {
+  /** The field's label, such as "Exa API key". */
+  label?: string;
   view: Pick<KeyView, "placeholder" | "hint" | "failure" | "helpRefs" | "saved">;
   value: KeyDraft;
   onChange: (key: KeyDraft) => void;
@@ -32,7 +35,7 @@ export function ApiKeyField({
       : undefined;
   return (
     <Field
-      label="API key"
+      label={label}
       info={
         view.helpRefs.length > 0
           ? `Saved credentials are used first. Environment fallbacks, in order: ${view.helpRefs.join(" / ")}. Sources are the launch environment, $cwd/.env, then $DSH_HOME/.env.`
@@ -43,7 +46,7 @@ export function ApiKeyField({
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <View style={{ flex: 1 }}>
           <TextBox
-            label="API key"
+            label={label}
             value={typed}
             placeholder={view.placeholder}
             secure={!reveal}

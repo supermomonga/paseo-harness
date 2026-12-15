@@ -29,3 +29,6 @@
 * [29. Install the Managed Runtime's dsh from a lockfile shipped with the plugin](0029-install-the-managed-runtime-s-dsh-from-a-lockfile-shipped-with-the-plugin.md)
 * [30. Publish the Provider Plugin on npm and list it in Paseo's plugin registry](0030-publish-the-provider-plugin-on-npm-and-list-it-in-paseo-s-plugin-registry.md)
 * [31. Approve the install scripts of dsh's dependencies by version in the runtime manifest](0031-approve-the-install-scripts-of-dsh-s-dependencies-by-version-in-the-runtime-manifest.md)
+* [32. Replace dsh's web service with ordered Web providers that fall back on failure](0032-replace-dsh-s-web-service-with-ordered-web-providers-that-fall-back-on-failure.md)
+* [33. Offer the keyless Web providers their vendors allow, and keyed ones as separate entries](0033-offer-the-keyless-web-providers-their-vendors-allow-and-keyed-ones-as-separate-entries.md)
+* [34. Fetch internal URLs only with direct fetch](0034-fetch-internal-urls-only-with-direct-fetch.md)

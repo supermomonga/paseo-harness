@@ -1,0 +1,11 @@
+{
+  "error": "Bad request",
+  "message": "Could not parse the provided URL",
+  "type": "invalid_request_error",
+  "code": "invalid_parameter",
+  "fix": "Correct the \"urls[0]\" parameter (could not parse the provided URL) and retry.",
+  "docs_url": "https://docs.keenable.ai/errors#invalid-parameter",
+  "retryable": false,
+  "param": "urls[0]",
+  "request_id": "req_example"
+}
