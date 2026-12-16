@@ -17,7 +17,7 @@ import {
 import { ROUTER_DEFAULT_THINKING, routeKey, routerIdProblem, routerNameProblem, suggestRouterId, type RouterRoute } from "../shared/router-rules";
 import { duplicateRouter, firstReady, routeStateOf, routeUsageText, upsertRouter } from "../shared/router-view";
 import { Button, Toggle } from "./controls";
-import { Field, IconButton, Line, Panel, Segmented, TextBox } from "./models/kit";
+import { Check, Field, IconButton, Line, Panel, Segmented, TextBox } from "./models/kit";
 import { describeError } from "./value";
 
 const SECTION_INFO =
@@ -107,6 +107,7 @@ export function RouterTab({ theme, layout }: PluginSurfaceProps) {
       `router/${router.id}`,
       on === 1 ? "1 Route" : `${on} Routes`,
       on === 0 ? "no Route is on" : label ? `now ${label}` : "every Route is resting",
+      ...(router.hideRoutes ? ["Routes hidden from the model picker"] : []),
       ...(using > 0 ? [using === 1 ? "1 agent" : `${using} agents`] : []),
     ].join(" · ");
   };
@@ -228,6 +229,7 @@ function RouterEditor({
   const [id, setId] = useState(initial.id);
   const [idTouched, setIdTouched] = useState(!isNew || initial.id !== "");
   const [returnTo, setReturnTo] = useState(initial.returnTo);
+  const [hideRoutes, setHideRoutes] = useState(initial.hideRoutes === true);
   const [routes, setRoutes] = useState<RouterRoute[]>(initial.routes);
   const [adding, setAdding] = useState(initial.routes.length === 0);
   const [filter, setFilter] = useState("");
@@ -258,7 +260,7 @@ function RouterEditor({
   const submit = () => {
     setTried(true);
     if (invalid) return;
-    void onSave({ id: isNew ? effectiveId : initial.id, name: name.trim(), returnTo, routes });
+    void onSave({ id: isNew ? effectiveId : initial.id, name: name.trim(), returnTo, routes, ...(hideRoutes ? { hideRoutes: true } : {}) });
   };
 
   return (
@@ -298,6 +300,13 @@ function RouterEditor({
           onChange={setReturnTo}
           theme={theme}
         />
+      </Field>
+      <Field
+        label="Model picker"
+        hint="When checked, the model picker lists this Router but not its Routes on their own. They stay usable in Routers, and an agent already using one keeps it."
+        theme={theme}
+      >
+        <Check label="Hide this Router's Routes from the model picker" checked={hideRoutes} disabled={saving} onToggle={() => setHideRoutes(!hideRoutes)} theme={theme} />
       </Field>
 
       <Field

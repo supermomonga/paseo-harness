@@ -31,7 +31,7 @@ import { JobsController } from "./jobs.js";
 import { fetchQuota, quotaSupported } from "./quota.js";
 import { rewindBoundary } from "./rewind.js";
 import { buildTrajectory, trajectoryDetail, type TrajectoryEvent } from "./trajectory.js";
-import { listRoutes, parseRouteId, reasoningEffortOf, routeId, routerServiceOf, thinkingOptionsFor, type Route, type RouteDetails } from "./catalog.js";
+import { hiddenRouteIds, listRoutes, parseRouteId, reasoningEffortOf, routeId, routerServiceOf, thinkingOptionsFor, type Route, type RouteDetails } from "./catalog.js";
 import type { HostChannel } from "./channel.js";
 import { promptText, toDshContent } from "./content.js";
 import { withSubagentLimits } from "./plugin-settings.js";
@@ -299,7 +299,9 @@ export class HarnessSession {
     const id = route ? routeId(route) : undefined;
     let info: Awaited<ReturnType<Context["llm"]["resolveModelInfo"]>> | undefined;
     if (route) info = await this.ctx.llm.resolveModelInfo(route.provider, route.model, AbortSignal.timeout(8_000)).catch(() => undefined);
-    const models = this.routes.map((entry) => entry.model);
+    // Routes a Model Router hides stay out (ADR 36), but the agent's own model stays in.
+    const hidden = hiddenRouteIds(this.ctx);
+    const models = this.routes.filter((entry) => entry.model.id === id || !hidden.has(entry.model.id)).map((entry) => entry.model);
     if (id && !models.some((model) => model.id === id)) models.push({ id, label: id });
     const thinkingOptions = route ? await thinkingOptionsFor(this.ctx, route, info) : [];
     this.refreshRouterState();

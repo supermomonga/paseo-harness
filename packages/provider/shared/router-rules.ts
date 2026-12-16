@@ -32,6 +32,11 @@ export interface RouterConfig {
   name: string;
   returnTo: RouterReturn;
   routes: RouterRoute[];
+  /**
+   * Keeps the Router's Routes, switched on or off, out of the model picker as models of their own
+   * (ADR 36). Absent means false.
+   */
+  hideRoutes?: boolean;
 }
 
 /**
@@ -144,6 +149,19 @@ export function routersProblem(routers: readonly RouterConfig[]): string | undef
 }
 
 export const routeKey = (route: { provider: string; model: string }): string => `${route.provider}/${route.model}`;
+
+/**
+ * The Routes that Routers set to hide their Routes keep out of the model picker (ADR 36), by
+ * `provider/model`, each with the ID of the first such Router that holds it.
+ */
+export function hiddenRoutes(routers: readonly RouterConfig[]): Map<string, string> {
+  const hidden = new Map<string, string>();
+  for (const router of routers) {
+    if (router.hideRoutes !== true) continue;
+    for (const route of router.routes) if (!hidden.has(routeKey(route))) hidden.set(routeKey(route), router.id);
+  }
+  return hidden;
+}
 
 // --- failures ---------------------------------------------------------------------------------
 

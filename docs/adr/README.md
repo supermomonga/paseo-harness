@@ -33,3 +33,4 @@
 * [33. Offer the keyless Web providers their vendors allow, and keyed ones as separate entries](0033-offer-the-keyless-web-providers-their-vendors-allow-and-keyed-ones-as-separate-entries.md)
 * [34. Fetch internal URLs only with direct fetch](0034-fetch-internal-urls-only-with-direct-fetch.md)
 * [35. Route a model choice through Model Routers that fall back when a Route's quota or credit runs out](0035-route-a-model-choice-through-model-routers-that-fall-back-when-a-route-s-quota-or-credit-runs-out.md)
+* [36. Let a Model Router hide its Routes from the model picker](0036-let-a-model-router-hide-its-routes-from-the-model-picker.md)

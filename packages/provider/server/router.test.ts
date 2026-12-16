@@ -4,6 +4,7 @@ import {
   effortFor,
   failureBlock,
   failureKind,
+  hiddenRoutes,
   mergeBlocks,
   QUOTA_COOLDOWN_MS,
   readingBlock,
@@ -66,6 +67,25 @@ describe("Router IDs and saved Routers", () => {
 
   test("custom APIs cannot take the route Model Routers use", () => {
     expect(routeCheck("router", []).error).toBe("Model Routers use this ID; choose another.");
+  });
+
+  test("Routers that hide their Routes keep every one of them, on or off, out of the model picker (ADR 36)", () => {
+    const glm = { provider: "opencode-go", model: "glm-5.3-flash" };
+    const hiding = router({ hideRoutes: true, routes: [route(go), route(goat, { enabled: false })] });
+    const other = router({ id: "other", hideRoutes: true, routes: [route(goat), route(glm)] });
+    const shown = router({ id: "shown", routes: [route(glm)] });
+    expect(hiddenRoutes([shown])).toEqual(new Map());
+    expect(hiddenRoutes([shown, hiding, other])).toEqual(
+      new Map([
+        ["opencode-go/deepseek-v4.1-flash", "flash"],
+        ["commandcode/deepseek-v4.1-flash", "flash"],
+        ["opencode-go/glm-5.3-flash", "other"],
+      ]),
+    );
+  });
+
+  test("duplicating a Router keeps whether it hides its Routes", () => {
+    expect(duplicateRouter(router({ hideRoutes: true }), ["flash"]).hideRoutes).toBe(true);
   });
 });
 

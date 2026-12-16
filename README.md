@@ -117,7 +117,7 @@ Keys are kept in dsh's own credentials file and are only shown masked. Other set
 
 A Model Router is a model you can pick for an agent, made of several Routes (a provider and a model) in priority order. Each request goes to the first Route that can serve it. For example, a router with DeepSeek V4.1 Flash on OpenCode Go and then on Command Code uses OpenCode Go until its 5-hour or weekly limit is reached, then Command Code, and goes back to OpenCode Go when the limit resets.
 
-Create routers on the **Model Router** tab. Each has a name, an ID that cannot be changed later, and Routes that you switch on or off, reorder, and give a reasoning level. The model picker lists routers first, as "Name (Router)".
+Create routers on the **Model Router** tab. Each has a name, an ID that cannot be changed later, and Routes that you switch on or off, reorder, and give a reasoning level. The model picker lists routers first, as "Name (Router)". Check **Hide this Router's Routes from the model picker** to list the router without its Routes as models of their own; they still serve the router, and an agent already using one keeps it.
 
 - **When it switches**: when a Route reports a used-up quota or credit, when its provider's usage reading shows a reached limit, or when a temporary failure, such as a rate limit or a server error, outlasts the Route's retry policy. An authentication error is shown to you instead.
 - **How long a Route rests**: until the limit resets, when the provider reports it or its usage can be read (OpenCode Go, Command Code, and Experiential Labs). Otherwise 10 minutes after a used-up quota, and 1 minute after a temporary failure. What one agent learns applies to every agent.

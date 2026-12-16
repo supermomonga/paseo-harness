@@ -24,7 +24,7 @@ const descriptorOf = (ctx: Context): SettingsDescriptor | undefined =>
 
 const text = (value: unknown, fallback = ""): string => (typeof value === "string" ? value : fallback);
 
-/** A Router as the tab saves it: trimmed, with every field present. */
+/** A Router as the tab saves it: trimmed, with every field present but `hideRoutes`, which is written only when on. */
 export function normalizeRouter(value: unknown): RouterConfig {
   const router = (value ?? {}) as Partial<Record<keyof RouterConfig, unknown>>;
   const routes = Array.isArray(router.routes) ? router.routes : [];
@@ -32,6 +32,7 @@ export function normalizeRouter(value: unknown): RouterConfig {
     id: text(router.id),
     name: text(router.name).trim(),
     returnTo: router.returnTo === "turn" ? "turn" : "request",
+    ...(router.hideRoutes === true ? { hideRoutes: true } : {}),
     routes: routes.map((entry) => {
       const route = (entry ?? {}) as Record<string, unknown>;
       return {

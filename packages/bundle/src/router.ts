@@ -65,6 +65,7 @@ const RouterSchema = z.object({
   name: z.string().required(),
   returnTo: z.union([z.const("request"), z.const("turn")]).default("request"),
   routes: z.array(RouteSchema).default([]),
+  hideRoutes: z.boolean().default(false),
 });
 
 export const Config: z<Config> = z.object({

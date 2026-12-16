@@ -601,7 +601,24 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       expect(listed.models[0]).toMatchObject({ id: "router/mock", label: "Mock Router (Router)" });
       expect(listed.models[0]!.thinkingOptions?.[0]).toMatchObject({ id: "default", label: "Router Default", isDefault: true });
       expect(listed.defaultModel).not.toBe("router/mock");
+      expect(listed.models.some((model: { id: string }) => model.id === "first-gw/mock-model")).toBe(true);
 
+      // A Router that hides its Routes keeps them out of the model picker, but not off the tab (ADR 36).
+      const hiding = await admin({ kind: "router.apply", routers: [{ ...router, hideRoutes: true }], version: saved.value.version });
+      expect(hiding.ok).toBe(true);
+      expect(hiding.value.routers).toEqual([{ ...router, hideRoutes: true }]);
+      expect(hiding.value.routes.some((choice: { provider: string }) => choice.provider === "first-gw")).toBe(true);
+      const hidden = new Session(spawn("catalog"));
+      await hidden.process.ready;
+      hidden.send({ type: "catalog", requestId: "c2" }, CONTEXT);
+      const relisted = (await hidden.next("catalog")).catalog;
+      await hidden.process.close();
+      const relistedIds = relisted.models.map((model: { id: string }) => model.id);
+      expect(relistedIds).toContain("router/mock");
+      expect(relistedIds).not.toContain("first-gw/mock-model");
+      expect(relistedIds).not.toContain("second-gw/mock-model");
+
+      // The Router still serves through the hidden Routes.
       const session = new Session(spawn("session"));
       const blocks: Array<Record<string, unknown>> = [];
       session.process.onMessage((message) => {
@@ -619,6 +636,8 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
         CONTEXT,
       );
       await session.next("session.ready");
+      const opened = await session.next("session.config");
+      expect(opened.config.models.map((model: { id: string }) => model.id)).not.toContain("first-gw/mock-model");
       const turn = await promptAndWait(session, "p1", "Hello");
       expect(turn.state).toBe("completed");
       const items = session.events.flatMap((e) => (e.type === "timeline.item" ? [e.item] : []));

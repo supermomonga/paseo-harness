@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { parseRouteId, reasoningEffortOf, routeId } from "./catalog.js";
+import { defaultRoute, parseRouteId, reasoningEffortOf, routeId } from "./catalog.js";
+import { normalizeRouter } from "./router-settings.js";
 import { promptText } from "./content.js";
 import { rewindBoundary } from "./rewind.js";
 import { MODE_ICONS, modeById, MODES, PLAN_CONTROL, PLAN_OPTION, READ_ONLY_TOOLS } from "./modes.js";
@@ -17,6 +18,21 @@ describe("routes", () => {
   test("the default thinking option means the model's own effort", () => {
     expect(reasoningEffortOf("default")).toBeUndefined();
     expect(reasoningEffortOf("high")).toBe("high" as never);
+  });
+  test("the default model is dsh's own, the Router that hides it, or the first model that is not a Router (ADR 36)", () => {
+    const listed = (...ids: string[]) => ids.map((id) => ({ model: { id, label: id } }));
+    const goat = { provider: "commandcode", model: "deepseek/deepseek-v4.1-flash" };
+    const hidden = new Map([["commandcode/deepseek/deepseek-v4.1-flash", "router/flash"]]);
+    expect(defaultRoute(listed("router/flash", "commandcode/deepseek/deepseek-v4.1-flash"), goat)).toBe("commandcode/deepseek/deepseek-v4.1-flash");
+    expect(defaultRoute(listed("router/other", "router/flash", "opencode-go/glm-5.3-flash"), goat, hidden)).toBe("router/flash");
+    expect(defaultRoute(listed("router/other", "opencode-go/glm-5.3-flash"), goat, hidden)).toBe("opencode-go/glm-5.3-flash");
+    expect(defaultRoute(listed("router/other"), goat, hidden)).toBe("router/other");
+  });
+  test("a saved Router names hideRoutes only when it is on", () => {
+    const base = { id: "flash", name: " Flash ", returnTo: "request", routes: [{ provider: "opencode-go", model: "glm-5.3-flash" }] };
+    expect(normalizeRouter(base)).toEqual({ id: "flash", name: "Flash", returnTo: "request", routes: [{ provider: "opencode-go", model: "glm-5.3-flash", enabled: true, effort: "default" }] });
+    expect(normalizeRouter({ ...base, hideRoutes: false })).not.toHaveProperty("hideRoutes");
+    expect(normalizeRouter({ ...base, hideRoutes: true }).hideRoutes).toBe(true);
   });
 });
 

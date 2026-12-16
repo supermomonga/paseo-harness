@@ -6,6 +6,8 @@ date: 2026-12-15
 links:
 - target: 18
   kind: amends
+- target: 36
+  kind: amendedby
 ---
 
 # Route a model choice through Model Routers that fall back when a Route's quota or credit runs out

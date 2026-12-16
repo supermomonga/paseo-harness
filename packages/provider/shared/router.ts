@@ -17,6 +17,8 @@ export const RouterConfigSchema = z.object({
   name: z.string(),
   returnTo: z.enum(["request", "turn"]),
   routes: z.array(RouterRouteSchema),
+  /** Keeps the Router's Routes out of the model picker as models of their own (ADR 36). */
+  hideRoutes: z.boolean().optional(),
 });
 
 export const RouterRouteChoiceSchema = z.object({
