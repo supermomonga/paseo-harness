@@ -1,7 +1,7 @@
 import type { Context } from "@deepseek-ai/cordis";
 import type {} from "@deepseek-ai/cordis-plugin-loader";
 import { credentialRef, normalizeApiKey } from "@deepseek-ai/dsh-credentials";
-import { INVALID_CREDENTIAL_CODE, LlmError, resolveRetryPolicy, type LlmConfigurableProvider, type LlmModelInfo, type RetryPolicyConfig } from "@deepseek-ai/dsh-llm";
+import { INVALID_CREDENTIAL_CODE, LlmError, resolveImageAttachmentAccess, resolveRetryPolicy, type LlmConfigurableProvider, type LlmModelInfo, type RetryPolicyConfig } from "@deepseek-ai/dsh-llm";
 import { PiAiAdapter, type ResolvedPiAiProviderProfile } from "@deepseek-ai/dsh-llm-pi-ai";
 import type { Api, Model, Provider } from "@earendil-works/pi-ai";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
@@ -144,6 +144,9 @@ export function registerPiRoute(ctx: Context, options: PiRouteOptions): boolean 
       profiles,
       resolveApiKey,
       prepareHeaders: (request, headers) => markProxyRoute(request.provider, headers),
+      // A prompt's images live in dsh's attachment store; without it the adapter rejects every image.
+      resolveAttachments: () => ctx.get("attachments"),
+      resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(attachments, (hostPath) => ctx.get("fs")?.processPathFromHostPath(hostPath), ref),
       auth: {
         credentials: { read: () => Promise.resolve(undefined), write: () => Promise.resolve(), delete: () => Promise.resolve() },
         authContext: { env: () => Promise.resolve(undefined), fileExists: () => Promise.resolve(false) },
