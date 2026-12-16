@@ -30,6 +30,10 @@
 # tools' budgets sit above the longest the Plugins tab allows (10 minutes).
 - id: web
   disabled: true
+# Session logs go to the official DeepSeek API only when the user turns the upload on (ADR 38).
+- id: session-log-deepseek
+  config:
+    enabled: false
 - id: tool-web
   config:
     fetch: true

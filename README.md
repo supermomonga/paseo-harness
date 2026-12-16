@@ -163,7 +163,7 @@ Set these in the daemon's environment and restart the daemon:
 - **Local data** stays in `~/.local/share/paseo-harness` (or `%LOCALAPPDATA%\paseo-harness` on Windows): the runtime, and a dsh home with the profile, credentials, and sessions.
 
 > [!IMPORTANT]
-> As in dsh, **Upload Session Log when using the official model API** is on by default: dsh sends the session log with requests to the official DeepSeek API, to help improve DeepSeek's models. Turn it off on the **Plugins** tab. dsh's telemetry uploads a session's log only when you send feedback with `/feedback`; a non-empty `DSH_TELEMETRY_DISABLED` in the daemon's environment turns it off.
+> **Upload Session Log when using the official model API** is off by default: the session log is not sent to the official DeepSeek API unless you turn the switch on in the **Plugins** tab to help improve DeepSeek's models. dsh's telemetry uploads a session's log only when you send feedback with `/feedback`; a non-empty `DSH_TELEMETRY_DISABLED` in the daemon's environment turns it off.
 
 ## Limitations
 

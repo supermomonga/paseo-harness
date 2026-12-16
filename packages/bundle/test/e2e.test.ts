@@ -314,7 +314,25 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     const shell = before.value.namespaces["bash-sandbox"];
     expect(shell.value).toMatchObject({ timeoutMs: 60000, maxOutputBytes: 64000 });
     expect(before.value.namespaces.subagent.value).toEqual({ maxDepth: 1, maxActiveSubagents: 8 });
-    expect(before.value.namespaces["session-log-deepseek"].value).toEqual({ enabled: true });
+    const sessionLog = before.value.namespaces["session-log-deepseek"];
+    expect(sessionLog.value).toEqual({ enabled: false });
+    expect(sessionLog.base).toEqual({ enabled: false });
+    const logOn = await admin({
+      kind: "plugins.apply",
+      ns: "session-log-deepseek",
+      ops: [{ op: "set", path: ["enabled"], value: true }],
+      version: sessionLog.version,
+    });
+    expect(logOn.value.namespaces["session-log-deepseek"]).toMatchObject({ value: { enabled: true }, base: { enabled: false }, user: { enabled: true } });
+    expect(await readFile(patch, "utf8")).toContain("session-log-deepseek");
+    const logReset = await admin({
+      kind: "plugins.apply",
+      ns: "session-log-deepseek",
+      ops: [{ op: "unset", path: ["enabled"] }],
+      version: logOn.value.namespaces["session-log-deepseek"].version,
+    });
+    expect(logReset.value.namespaces["session-log-deepseek"]).toMatchObject({ value: { enabled: false }, base: { enabled: false } });
+    expect(await readFile(patch, "utf8")).not.toContain("session-log-deepseek");
     // dsh's own web plugin is off; the Bundle's web service has its own dialog (ADR 32).
     expect(before.value.namespaces.web).toBeUndefined();
     const set = await admin({ kind: "plugins.apply", ns: "bash-sandbox", ops: [{ op: "set", path: ["timeoutMs"], value: 90000 }], version: shell.version });

@@ -35,3 +35,4 @@
 * [35. Route a model choice through Model Routers that fall back when a Route's quota or credit runs out](0035-route-a-model-choice-through-model-routers-that-fall-back-when-a-route-s-quota-or-credit-runs-out.md)
 * [36. Let a Model Router hide its Routes from the model picker](0036-let-a-model-router-hide-its-routes-from-the-model-picker.md)
 * [37. Show background job completions as synthetic tool calls](0037-show-background-job-completions-as-synthetic-tool-calls.md)
+* [38. Keep the session log upload off by default](0038-keep-the-session-log-upload-off-by-default.md)
