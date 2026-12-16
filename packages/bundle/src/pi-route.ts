@@ -117,14 +117,15 @@ export function registerPiRoute(ctx: Context, options: PiRouteOptions): boolean 
       maxRequestImageBytes: 20_971_520,
       maxRequestImages: 50,
       imageOffloadCountQuantum: 20,
+      requestImageBudgetCount: 20,
       requestImagePixelBudget: 4_194_304,
-      requestImageMaxBytes: 1_048_576,
+      maxImageBytes: 1_048_576,
       retryPolicy: resolveRetryPolicy(retryPolicy, `${options.plugin}: retryPolicy`),
       configuredMaxTokens: new Map(),
       modelErrors: new Map(),
       piProvider: piProvider(options.route, options.displayName, options.defaultBaseURL, served.models),
       ...(served.catalogError ? { catalogError: served.catalogError } : {}),
-    } as unknown as ResolvedPiAiProviderProfile;
+    } satisfies ResolvedPiAiProviderProfile;
     memo = { key, profiles: new Map([[options.route, profile]]) };
     return memo.profiles;
   };
