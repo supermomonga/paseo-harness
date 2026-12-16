@@ -7,6 +7,7 @@ import { MODE_ICONS, modeById, MODES, PLAN_CONTROL, PLAN_OPTION, READ_ONLY_TOOLS
 import { allowKey, permissionDescription } from "./permissions.js";
 import { ChildDirectory, childName, settledNoticeText } from "./subagent-tools.js";
 import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
+import { toolJobsNoticeItem } from "./tool-jobs-notice.js";
 
 describe("routes", () => {
   test("round-trip through Paseo model IDs, keeping slashes in the model", () => {
@@ -75,6 +76,79 @@ describe("tool cards", () => {
     expect(parseArguments("[1]")).toEqual({});
     expect(parseArguments("{oops")).toEqual({});
     expect(contentText([{ type: "text", text: "a" }, { type: "image" }, { type: "text", text: "b" }])).toBe("a\n[image]\nb");
+  });
+});
+
+describe("background job notices", () => {
+  const text = "background job bash-0123456789abcdef (bash: sleep 2; echo hi) finished [status: completed, exit code: 0]. Output:\nhi\n";
+  test("renders a completion as a synthetic tool call, not a notification", () => {
+    expect(
+      toolJobsNoticeItem({
+        seq: 7,
+        messageId: "m1",
+        summary: "bash sleep 2; echo hi [status: completed, exit code: 0]",
+        text,
+      }),
+    ).toEqual({
+      id: "notice:7",
+      type: "tool_call",
+      callId: "tool-jobs:m1",
+      name: "background_job",
+      status: "completed",
+      error: null,
+      detail: { type: "plain_text", label: "Completed", icon: "square_terminal", text: text.trim() },
+      metadata: {
+        synthetic: true,
+        source: "dsh_tool_jobs",
+        status: "completed",
+        jobId: "bash-0123456789abcdef",
+        kind: "bash",
+        exitCode: 0,
+      },
+    });
+  });
+  test("keeps dsh's status semantics: nonzero exit completes, killed stops, failed errors", () => {
+    const nonzero = toolJobsNoticeItem({
+      seq: 1,
+      messageId: "m2",
+      summary: "bash false [status: completed, exit code: 1]",
+      text: "background job bash-1 (bash: false) finished [status: completed, exit code: 1]. Output:",
+    });
+    expect(nonzero).toMatchObject({ status: "completed", detail: { label: "Completed" }, metadata: { exitCode: 1 }, error: null });
+    const killed = toolJobsNoticeItem({
+      seq: 2,
+      messageId: "m3",
+      summary: "bash sleep 9 [status: killed, signal: TERM]",
+      text: "background job bash-aaaa (bash: sleep 9) finished [status: killed, signal: TERM]. No new output.",
+    });
+    expect(killed).toMatchObject({ status: "canceled", detail: { label: "Stopped" }, metadata: { status: "killed", jobId: "bash-aaaa" }, error: null });
+    const failed = toolJobsNoticeItem({
+      seq: 3,
+      messageId: "m4",
+      summary: "bash ls [status: failed, host lost]",
+      text: "background job bash-bbbb (bash: ls) finished [status: failed, host lost]. Read its output with job_output.",
+    });
+    expect(failed).toMatchObject({ status: "failed", detail: { label: "Failed" }, metadata: { status: "failed" }, error: "host lost" });
+  });
+  test("reads the status from the notice text when dsh's bounded summary truncated it", () => {
+    const item = toolJobsNoticeItem({
+      seq: 4,
+      messageId: "m5",
+      summary: `bash ${"x".repeat(130)}…`,
+      text: "background job bash-cccc (bash: x) finished [status: failed, lost]. Read its output with job_output.",
+    });
+    expect(item).toMatchObject({ status: "failed", detail: { label: "Failed" }, error: "lost" });
+  });
+  test("keeps ids stable for replay and tolerates a compact notice", () => {
+    const input = { seq: 9, messageId: "m6", summary: "bash echo hi", text: "" };
+    expect(toolJobsNoticeItem(input)).toEqual(toolJobsNoticeItem({ ...input }));
+    expect(toolJobsNoticeItem(input)).toMatchObject({
+      callId: "tool-jobs:m6",
+      id: "notice:9",
+      status: "completed",
+      error: null,
+      detail: { label: "Completed", text: "bash echo hi" },
+    });
   });
 });
 

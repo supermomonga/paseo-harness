@@ -929,6 +929,63 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     await session.process.close();
   }, 120_000);
 
+  test("shows a background job completion as a synthetic tool call in the turn it wakes", async () => {
+    const background = await startMockLlmServer({
+      apiKey: "mock-key",
+      sequence: ["tool_call_success", "success"],
+      repeatLast: true,
+      successText: "Background job started.",
+      toolName: "bash",
+      toolArguments: JSON.stringify({
+        command: "sleep 3; echo paseo-harness-bg",
+        description: "background echo",
+        run_in_background: true,
+      }),
+    });
+    try {
+      const session = new Session(spawn("session", background.baseURL));
+      await openSession(session, "full-access");
+      expect((await promptAndWait(session, "bg1", "Start a background job")).state).toBe("completed");
+      const completion = await session.next(
+        "timeline.item",
+        (e) => e.item.type === "tool_call" && e.item.name === "background_job",
+        60_000,
+      );
+      const item = completion.item;
+      if (item.type !== "tool_call") throw new Error("expected a tool call");
+      expect(item).toMatchObject({
+        type: "tool_call",
+        name: "background_job",
+        status: "completed",
+        error: null,
+        detail: { type: "plain_text", label: "Completed", icon: "square_terminal" },
+        metadata: { synthetic: true, source: "dsh_tool_jobs", status: "completed", kind: "bash", exitCode: 0 },
+      });
+      expect(item.detail.type === "plain_text" ? item.detail.text : "").toContain("paseo-harness-bg");
+      expect(item.metadata?.jobId).toBeString();
+      expect(item.callId).toMatch(/^tool-jobs:/);
+      expect(
+        session.events.some(
+          (e) =>
+            e.type === "timeline.item" &&
+            e.item.type === "notification" &&
+            e.item.message.includes("paseo-harness-bg"),
+        ),
+      ).toBe(false);
+      const itemIndex = session.events.indexOf(completion);
+      const startedIndices = session.events.flatMap((e, index) =>
+        e.type === "session.turn" && e.state === "started" ? [index] : [],
+      );
+      expect(startedIndices).toHaveLength(2);
+      expect(itemIndex).toBeGreaterThan(startedIndices[1]!);
+      const woken = session.events[startedIndices[1]!] as Extract<ProviderEvent, { type: "session.turn" }>;
+      await session.next("session.turn", (e) => e.turnId === woken.turnId && e.state !== "started", 60_000);
+      await session.process.close();
+    } finally {
+      await background.close();
+    }
+  }, 180_000);
+
   test("rewinds the conversation to before a user message by forking the dsh session", async () => {
     const context: HarnessSessionContext = { ...CONTEXT, capabilities: [...CONTEXT.capabilities, "session.revert.conversation"] };
     const session = new Session(spawn("session"));

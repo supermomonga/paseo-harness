@@ -40,6 +40,7 @@ import { Permissions, type PermissionState } from "./permissions.js";
 import { paseoSystemPrompt, PASEO_SECTION_ORDER, subagentGuidance } from "./prompts.js";
 import { ChildDirectory, registerSubagentTools, settledNoticeText } from "./subagent-tools.js";
 import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
+import { toolJobsNoticeItem } from "./tool-jobs-notice.js";
 import type { RouterEvent } from "./router.js";
 
 declare module "@deepseek-ai/dsh-llm" {
@@ -96,6 +97,8 @@ export class HarnessSession {
   private readonly dirty = new Set<string>();
   private flushTimer: NodeJS.Timeout | undefined;
   private readonly toolCalls = new Map<string, { name: string; args: Record<string, unknown> }>();
+  /** Synthetic `tool_call`s for job completion notices that arrived before their turn started. */
+  private readonly pendingToolJobItems: ProviderTimelineItem[] = [];
   private readonly permissionState: PermissionState = { allowed: new Set() };
   private readonly permissions: Permissions;
   readonly children = new ChildDirectory();
@@ -688,6 +691,11 @@ export class HarnessSession {
     this.channel.emit({ type: "timeline.item", sessionId: this.sessionId, item });
   }
 
+  /** Emits buffered job completions once the turn they belong to has started (ADR 37). */
+  private flushPendingToolJobItems(): void {
+    for (const item of this.pendingToolJobItems.splice(0)) this.emitItem(item);
+  }
+
   private replay(): void {
     for (const event of this.agent.session.snapshotEvents()) this.onEvent(event, true);
   }
@@ -706,6 +714,7 @@ export class HarnessSession {
         const id = this.turnQueue.shift() ?? randomUUID();
         this.turn = { id, dshTurn: data.turn as number, startedAt: Date.now(), usage: { input: 0, cached: 0, output: 0 } };
         this.channel.emit({ type: "session.turn", sessionId: this.sessionId, turnId: id, state: "started" });
+        this.flushPendingToolJobItems();
         return;
       }
       case "turn/end": {
@@ -718,13 +727,27 @@ export class HarnessSession {
       }
       case "user/message": {
         const message = data as unknown as UserMessage;
-        const source = (message.source as { kind?: string } | undefined)?.kind;
+        const sourceFields = message.source as unknown as Record<string, unknown> | undefined;
+        const source = typeof sourceFields?.kind === "string" ? sourceFields.kind : undefined;
         const text = contentText(message.content as Array<{ type: string; text?: string }>);
         if (source === "user") {
           if (replay) this.emitItem(userItem(String(message.id), text));
           return;
         }
-        const notice = noticeText(source, message.source as Record<string, unknown> | undefined, text);
+        if (source === "tool-jobs") {
+          const item = toolJobsNoticeItem({
+            seq: event.seq,
+            messageId: String(message.id),
+            summary: typeof sourceFields?.summary === "string" ? sourceFields.summary : "",
+            text,
+          });
+          // A completion notice wakes an idle owner before dsh starts its turn; wait for
+          // `session.turn` so Paseo files the row under the turn it caused (ADR 37).
+          if (replay || this.turn !== undefined) this.emitItem(item);
+          else this.pendingToolJobItems.push(item);
+          return;
+        }
+        const notice = noticeText(source, sourceFields, text);
         if (notice !== undefined) this.emitItem({ type: "notification", id: `notice:${event.seq}`, level: "info", message: notice });
         return;
       }
@@ -941,8 +964,6 @@ function noticeText(kind: string | undefined, source: Record<string, unknown> | 
       const round = typeof source?.round === "number" ? source.round : undefined;
       return round === undefined ? "Goal round started" : `Goal round ${round} started`;
     }
-    case "tool-jobs":
-      return typeof source?.summary === "string" ? source.summary : "A background job finished";
     default:
       return undefined;
   }
