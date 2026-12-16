@@ -8,6 +8,7 @@ import { applyPluginSettings, pluginSettings } from "./plugin-settings.js";
 import { applySystemPromptSettings } from "./system-prompt-settings.js";
 import { applyModels, discoverModels, modelsSnapshot } from "./models-settings.js";
 import { fetchQuota } from "./quota.js";
+import { applyRouterSettings, routerSettings } from "./router-settings.js";
 import { applyWebSettings } from "./web-settings.js";
 
 const DEEPSEEK_API = "https://api.deepseek.com";
@@ -71,6 +72,10 @@ export async function runAdmin(ctx: Context, action: AdminAction): Promise<Admin
       return modelsSnapshot(ctx);
     case "models.apply":
       return applyModels(ctx, action.steps, action.versions);
+    case "router.settings":
+      return routerSettings(ctx);
+    case "router.apply":
+      return applyRouterSettings(ctx, action.routers, action.version);
     case "models.discover":
       return { models: await discoverModels(ctx, action.settingsNs, action.request) };
     case "deepseek.balance": {

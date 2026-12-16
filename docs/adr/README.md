@@ -32,3 +32,4 @@
 * [32. Replace dsh's web service with ordered Web providers that fall back on failure](0032-replace-dsh-s-web-service-with-ordered-web-providers-that-fall-back-on-failure.md)
 * [33. Offer the keyless Web providers their vendors allow, and keyed ones as separate entries](0033-offer-the-keyless-web-providers-their-vendors-allow-and-keyed-ones-as-separate-entries.md)
 * [34. Fetch internal URLs only with direct fetch](0034-fetch-internal-urls-only-with-direct-fetch.md)
+* [35. Route a model choice through Model Routers that fall back when a Route's quota or credit runs out](0035-route-a-model-choice-through-model-routers-that-fall-back-when-a-route-s-quota-or-credit-runs-out.md)

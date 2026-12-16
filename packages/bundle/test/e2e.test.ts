@@ -544,6 +544,127 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     }
   }, 180_000);
 
+  test("serves a Model Router: a used-up quota hands the request to the next Route, and the host hears of it (ADR 35)", async () => {
+    const first = await startMockLlmServer({ apiKey: "mock-key", sequence: ["quota_exceeded"], repeatLast: true });
+    const second = await startMockLlmServer({ apiKey: "mock-key", sequence: ["success"], repeatLast: true, successText: "Served by the second Route." });
+    const gateway = (name: string, server: MockLlmServer) => ({
+      displayName: name,
+      api: "anthropic-messages",
+      baseURL: server.baseURL,
+      apiKeyEnv: `${name.toUpperCase()}_GW_API_KEY`,
+      models: [{ id: "mock-model", contextWindow: 128000, input: ["text"] }],
+    });
+    const route = (provider: string) => ({ provider, model: "mock-model", enabled: true, effort: "default" });
+    try {
+      const snapshot = await admin({ kind: "models.snapshot" });
+      const configured = await admin({
+        kind: "models.apply",
+        steps: [
+          {
+            kind: "settings",
+            ns: "llm-pi-ai",
+            ops: [
+              { op: "set", path: ["providers", "first-gw"], value: gateway("First", first) },
+              { op: "set", path: ["providers", "second-gw"], value: gateway("Second", second) },
+            ],
+          },
+          { kind: "credential.set", ref: "FIRST_GW_API_KEY", value: "mock-key" },
+          { kind: "credential.set", ref: "SECOND_GW_API_KEY", value: "mock-key" },
+        ],
+        versions: { "llm-pi-ai": snapshot.value.namespaces["llm-pi-ai"].version },
+      });
+      expect(configured.value.failure).toBeUndefined();
+
+      // The Model Router tab: the Routes on offer, a refused Router, a saved one, and a stale screen.
+      const settings = await admin({ kind: "router.settings" });
+      expect(settings.ok).toBe(true);
+      expect(settings.value.available).toBe(true);
+      expect(settings.value.routers).toEqual([]);
+      expect(settings.value.routes.find((choice: { provider: string }) => choice.provider === "first-gw")).toMatchObject({ model: "mock-model", label: "mock-model (First)" });
+      expect(settings.value.routes.some((choice: { provider: string }) => choice.provider === "router")).toBe(false);
+      const bad = await admin({ kind: "router.apply", routers: [{ id: "Mock", name: "Mock Router", returnTo: "request", routes: [route("first-gw")] }], version: settings.value.version });
+      expect(bad.ok).toBe(false);
+      const router = { id: "mock", name: "Mock Router", returnTo: "request", routes: [route("first-gw"), route("second-gw")] };
+      const saved = await admin({ kind: "router.apply", routers: [router], version: settings.value.version });
+      expect(saved.ok).toBe(true);
+      expect(saved.value.routers).toEqual([router]);
+      const stale = await admin({ kind: "router.apply", routers: [], version: settings.value.version });
+      expect(stale.error?.message).toMatch(/changed after the screen loaded/);
+      expect(await readFile(join(profileDirectory(home), "cordis.patch.yml"), "utf8")).toContain("Mock Router");
+
+      // The model picker lists the Router first, as "<name> (Router)", with Router Default.
+      const catalog = new Session(spawn("catalog"));
+      await catalog.process.ready;
+      catalog.send({ type: "catalog", requestId: "c1" }, CONTEXT);
+      const listed = (await catalog.next("catalog")).catalog;
+      await catalog.process.close();
+      expect(listed.models[0]).toMatchObject({ id: "router/mock", label: "Mock Router (Router)" });
+      expect(listed.models[0]!.thinkingOptions?.[0]).toMatchObject({ id: "default", label: "Router Default", isDefault: true });
+      expect(listed.defaultModel).not.toBe("router/mock");
+
+      const session = new Session(spawn("session"));
+      const blocks: Array<Record<string, unknown>> = [];
+      session.process.onMessage((message) => {
+        if (message.type === "router.block") blocks.push(message.block as never);
+      });
+      await session.process.ready;
+      session.send(
+        {
+          type: "session.open",
+          requestId: "open",
+          sessionId: "s",
+          history: "skip",
+          config: { cwd: workspace, env: {}, mcpServers: {}, settings: {}, persist: true, mode: "full-access", model: "router/mock" },
+        },
+        CONTEXT,
+      );
+      await session.next("session.ready");
+      const turn = await promptAndWait(session, "p1", "Hello");
+      expect(turn.state).toBe("completed");
+      const items = session.events.flatMap((e) => (e.type === "timeline.item" ? [e.item] : []));
+      expect(items.some((item) => item.type === "assistant_message" && item.text.includes("Served by the second Route."))).toBe(true);
+      const notice = (await session.next("timeline.item", (e) => e.item.type === "notification")).item as { message: string };
+      expect(notice.message).toContain("Mock Router: using mock-model (Second)");
+      expect(notice.message).toContain("quota or credit used up");
+      expect(blocks[0]).toMatchObject({ scope: "provider", provider: "first-gw", code: "QUOTA" });
+      expect((turn as { metrics?: Array<{ label: string; value: string }> }).metrics).toEqual(
+        expect.arrayContaining([
+          { label: "Model", value: "second-gw/mock-model" },
+          { label: "Router", value: "Mock Router" },
+        ]),
+      );
+      const state = await session.state((candidate) => candidate.router?.serving !== undefined);
+      expect(state.router).toMatchObject({ id: "mock", serving: { provider: "second-gw" } });
+      expect(state.router?.routes.map((entry) => entry.status)).toEqual(["blocked", "ready"]);
+
+      // The first Route rests: the next request goes straight to the second.
+      const asked = first.requests.length;
+      expect((await promptAndWait(session, "p2", "Again")).state).toBe("completed");
+      expect(first.requests.length).toBe(asked);
+
+      // A Router deleted on the tab fails the agent's next request.
+      session.process.send({ type: "router.config", routers: [] });
+      const failed = await promptAndWait(session, "p3", "Once more");
+      expect(failed.state).toBe("failed");
+      expect((failed as { error?: { message: string } }).error?.message).toContain('The Model Router "mock" no longer exists');
+      await session.process.close();
+    } finally {
+      const cleared = await admin({ kind: "router.settings" });
+      if (cleared.ok) await admin({ kind: "router.apply", routers: [], version: cleared.value.version });
+      await admin({
+        kind: "models.apply",
+        steps: [
+          { kind: "credential.unset", ref: "FIRST_GW_API_KEY" },
+          { kind: "credential.unset", ref: "SECOND_GW_API_KEY" },
+          { kind: "settings", ns: "llm-pi-ai", ops: [{ op: "unset", path: ["providers", "first-gw"] }, { op: "unset", path: ["providers", "second-gw"] }] },
+        ],
+        versions: {},
+      });
+      await first.close();
+      await second.close();
+    }
+  }, 240_000);
+
   const openSession = async (session: Session, mode: string, context: HarnessSessionContext = CONTEXT) => {
     await session.process.ready;
     session.send(

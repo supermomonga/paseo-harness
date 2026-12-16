@@ -2,6 +2,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import {
   PARENT_AGENT_NAME,
+  ROUTER_PROVIDER,
   type ChildSettledNotice,
   type ChildSummary,
   type HarnessSessionContext,
@@ -115,6 +116,15 @@ export interface SubagentToolsOptions {
   readonly children: ChildDirectory;
   readonly context: HarnessSessionContext;
   readonly cwd: string;
+  /** The Model Routers when the agent started (ADR 35), listed for the `subagent` tool. */
+  readonly routers?: ReadonlyArray<{ id: string; name: string }>;
+}
+
+/** How the `subagent` tool names Model Routers, so the model can choose one for a subagent. */
+export function routerHint(routers: ReadonlyArray<{ id: string; name: string }> | undefined): string {
+  if (!routers?.length) return "";
+  const list = routers.map((router) => `${router.id} (${JSON.stringify(router.name)})`).join(", ");
+  return ` To use a Model Router, which switches between several Routes as their quotas run out, give provider "${ROUTER_PROVIDER}" and the Router's ID as model. Model Routers: ${list}.`;
 }
 
 /**
@@ -143,7 +153,7 @@ export function registerSubagentTools(agentCtx: Context, options: SubagentToolsO
             },
             cwd: { type: "string", description: "Absolute working directory. Yours when omitted." },
             provider: { type: "string", description: "dsh LLM provider of the Route to use, such as deepseek-official. Yours when omitted." },
-            model: { type: "string", description: "Model of the Route to use, such as deepseek-flash. Yours when omitted." },
+            model: { type: "string", description: `Model of the Route to use, such as deepseek-flash. Yours when omitted.${routerHint(options.routers)}` },
             reasoning_effort: { type: "string", description: "Reasoning effort for the subagent's model. Yours when omitted." },
             mode: {
               type: "string",

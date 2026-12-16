@@ -24,6 +24,7 @@ import {
 import { randomUUID } from "node:crypto";
 import type { AgentStateStore } from "./agent-state.js";
 import type { QuotaStore } from "./quota.js";
+import type { RouterHub } from "./router.js";
 import type { ChildAgents, ChildParent } from "./children.js";
 import { errorMessage, HarnessError } from "./errors.js";
 import { describeExit, HarnessProcess, type HarnessLaunch } from "./harness-process.js";
@@ -53,6 +54,8 @@ export interface ConnectionDependencies {
   readonly states?: AgentStateStore;
   /** Where sessions report the subscription usage they read after a response (ADR 18). */
   readonly quotas?: QuotaStore;
+  /** Where Model Routers share what they learn about their Routes (ADR 35). */
+  readonly router?: RouterHub;
   /** Finds the Managed Runtime or its override; throws a HarnessError when there is none. */
   resolveLaunch(): Promise<HarnessLaunch>;
   readonly api: PaseoApiHolder;
@@ -272,6 +275,9 @@ export async function connectHarness(
         case "quota":
           dependencies.quotas?.update(message.reading);
           return;
+        case "router.block":
+          dependencies.router?.block(message.block);
+          return;
         case "query.result":
           session.settleQuery(message.id, message.result);
           return;
@@ -279,9 +285,11 @@ export async function connectHarness(
           return;
       }
     });
+    let detachRouter: (() => void) | undefined;
     harness.onExit((exit) => {
       sessions.delete(input.sessionId);
       directory.remove(session);
+      detachRouter?.();
       session.failQueries();
       if (agentId !== undefined) dependencies.states?.offline(agentId);
       if (session.closing) return;
@@ -297,6 +305,8 @@ export async function connectHarness(
       fail(input.requestId, error);
       return;
     }
+    if (harness.alive)
+      detachRouter = dependencies.router?.attach({ send: (message) => harness.send(message), model: () => session.defaults.model });
     harness.send({ type: "input", input, context });
   };
 

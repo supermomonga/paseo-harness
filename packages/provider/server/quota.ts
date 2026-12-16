@@ -15,6 +15,7 @@ const FIRST_TICK_MS = 5_000;
  */
 export class QuotaStore {
   private readonly readings = new Map<string, QuotaReading>();
+  private readonly listeners = new Set<() => void>();
 
   get(provider: string): QuotaReading | undefined {
     return this.readings.get(provider);
@@ -25,6 +26,18 @@ export class QuotaStore {
     const current = this.readings.get(reading.provider);
     if (current && Date.parse(current.observedAt) > Date.parse(reading.observedAt)) return;
     this.readings.set(reading.provider, reading);
+    for (const listener of this.listeners) listener();
+  }
+
+  /** Every provider's latest reading. */
+  all(): QuotaReading[] {
+    return [...this.readings.values()];
+  }
+
+  /** Called after each stored reading, such as for Model Routers (ADR 35). */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 
   /** When the provider was last read, in milliseconds, or 0. */

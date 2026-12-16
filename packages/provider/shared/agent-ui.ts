@@ -1,5 +1,6 @@
 import { defineRpc, defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
+import { AgentRouterStateSchema } from "./router.js";
 
 export const GoalStateSchema = z.object({
   id: z.string(),
@@ -32,6 +33,8 @@ export const AgentUiStateSchema = z.object({
   live: z.boolean(),
   goal: GoalStateSchema.nullable(),
   jobs: z.array(JobSummarySchema),
+  /** The Model Router the agent uses (ADR 35), or null. */
+  router: AgentRouterStateSchema.nullable(),
 });
 
 export type AgentUiState = z.infer<typeof AgentUiStateSchema>;

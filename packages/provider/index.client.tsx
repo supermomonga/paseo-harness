@@ -3,6 +3,8 @@ import { followAgentStates } from "./client/agent-pills";
 import { GoalPopover } from "./client/goal";
 import { JobsPanel } from "./client/jobs";
 import { PluginsTab } from "./client/plugins-tab";
+import { RouterPopover } from "./client/router-pill";
+import { RouterTab } from "./client/router-tab";
 import { ModelsTab } from "./client/models/ModelsTab";
 import { RuntimeTab } from "./client/runtime";
 import { TrajectoryPanel } from "./client/trajectory";
@@ -21,6 +23,7 @@ export default function contribute(client: PluginClientContext): () => void {
   const removers = [
     client.addSettingsScreen({ id: "runtime", title: "Runtime", icon: "HardDriveDownload", Component: RuntimeTab }),
     client.addSettingsScreen({ id: "models", title: "Models", icon: "KeyRound", Component: ModelsTab }),
+    client.addSettingsScreen({ id: "router", title: "Model Router", icon: "Route", Component: RouterTab }),
     client.addSettingsScreen({ id: "plugins", title: "Plugins", icon: "Puzzle", Component: PluginsTab }),
     client.addAgentPanel({ id: "trajectory", title: "Trajectory", icon: "ChartGantt", locations: ["explorer", "workspace"], Component: TrajectoryPanel }),
     client.addAgentPanel({ id: "jobs", title: "Background jobs", icon: "SquareTerminal", locations: ["explorer", "workspace"], Component: JobsPanel }),
@@ -42,7 +45,7 @@ export default function contribute(client: PluginClientContext): () => void {
     }),
     client.addSlashCommand({ name: "trajectory", description: "Show the paseo-harness trajectory", argumentHint: "", context: "agent", onSubmit: opener("trajectory") }),
     client.addSlashCommand({ name: "jobs", description: "Show paseo-harness background jobs", argumentHint: "", context: "agent", onSubmit: opener("jobs") }),
-    followAgentStates(client, GoalPopover),
+    followAgentStates(client, GoalPopover, RouterPopover),
   ];
   return () => {
     for (const remove of removers) remove();

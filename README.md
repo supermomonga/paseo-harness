@@ -29,6 +29,7 @@ Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepse
 - **Permission modes and plan mode**: five modes from Read only to Full access, approvals you can remember for the session, and a plan toggle with Paseo's plan review.
 - **Goals, background jobs, and the trajectory**: pills above the composer and panels to follow long-running work, and "Rewind to this message".
 - **Any model provider**: add providers, keys, endpoints, model lists, reasoning levels, retry policies, and per-provider proxies on the plugin's **Models** tab.
+- **Model Routers**: pick a named list of models as the agent's model. When one plan's quota or credit runs out, the next model takes over within the same request, and the Router goes back when the plan recovers.
 - **Plan limits at a glance**: OpenCode Go, Command Code, and Experiential Labs usage, and your DeepSeek balance, in Paseo's Usage view.
 - **One-click setup**: the plugin installs its own pinned Node.js and dsh. Your own `~/.dsh` is never read or written.
 
@@ -42,6 +43,7 @@ Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepse
 ![Plan limits in Paseo's Usage view](packages/provider/assets/listing/6-usage.webp)
 ![The Plugins tab with dsh's built-in plugins](packages/provider/assets/listing/7-plugins.webp)
 ![The Runtime tab after setup](packages/provider/assets/listing/8-runtime.webp)
+![A Model Router on the Model Router tab, its first Route resting until its 5-hour limit resets](packages/provider/assets/listing/9-router.webp)
 
 </details>
 
@@ -111,6 +113,21 @@ The **Models** tab works like the Models page of dsh's web app:
 
 Keys are kept in dsh's own credentials file and are only shown masked. Other settings are saved to a settings file, whose path the tab shows, and new sessions use them.
 
+### Model Routers
+
+A Model Router is a model you can pick for an agent, made of several Routes (a provider and a model) in priority order. Each request goes to the first Route that can serve it. For example, a router with DeepSeek V4.1 Flash on OpenCode Go and then on Command Code uses OpenCode Go until its 5-hour or weekly limit is reached, then Command Code, and goes back to OpenCode Go when the limit resets.
+
+Create routers on the **Model Router** tab. Each has a name, an ID that cannot be changed later, and Routes that you switch on or off, reorder, and give a reasoning level. The model picker lists routers first, as "Name (Router)".
+
+- **When it switches**: when a Route reports a used-up quota or credit, when its provider's usage reading shows a reached limit, or when a temporary failure, such as a rate limit or a server error, outlasts the Route's retry policy. An authentication error is shown to you instead.
+- **How long a Route rests**: until the limit resets, when the provider reports it or its usage can be read (OpenCode Go, Command Code, and Experiential Labs). Otherwise 10 minutes after a used-up quota, and 1 minute after a temporary failure. What one agent learns applies to every agent.
+- **Going back**: when a Route above the serving one recovers, the agent goes back to it at its next request, or, if you choose, at its next turn.
+- **When every Route rests**: the request waits for the first one to recover. Stop the agent to cancel the wait.
+- **Reasoning level**: **Router Default** gives each Route the level set for it on the tab. A level you pick goes to each Route that takes it; the others get their own level.
+- **What you see**: the timeline notes each switch and wait, a pill above the composer shows the Route serving the agent, and the turn details show the Route that answered.
+
+The router reports the context window and image support of its first Route. A conversation too long for another Route, or with images that Route does not take, skips it.
+
 ### dsh's built-in plugins
 
 The **Plugins** tab sets dsh's own plugins: the shell's timeout and output limit, parallel tool calls, web search and fetch, subagent depth and count, the round limit of goals, the persona text of the system prompt, and the session log upload.
@@ -142,7 +159,7 @@ Set these in the daemon's environment and restart the daemon:
 - **Setup** downloads Node.js 24.22.3 from nodejs.org and checks it against a pinned SHA-256. It then installs dsh 0.3.0-rc.2 and its dependencies from registry.npmjs.org with the lockfile shipped in the plugin, so every package is fixed by version and integrity.
 - **Prompts**, the conversation, files the agent reads, and tool results go to the provider of the selected model, through that provider's proxy when one is set.
 - **Web search and fetch** send search queries, and URLs that Direct fetch cannot serve, to the switched-on providers in order until one answers. By default these are Exa, Parallel, Keenable, and Firecrawl for searches, and Jina, Exa, Parallel, Firecrawl, and Keenable for fetches, all without a key, followed by the keyed providers you have keys for. Keenable logs and stores the queries and URLs it receives without a key. URLs on your machine or local network go only to Direct fetch. Requests identify themselves as `paseo-harness`.
-- **Usage readings** call the provider's usage API with the stored key: a few seconds after each response while a session uses it, and otherwise every 10 minutes.
+- **Usage readings** call the provider's usage API with the stored key: a few seconds after each response while a session uses it, right after a Model Router's request to the provider fails for a quota or rate limit, and otherwise every 10 minutes.
 - **Local data** stays in `~/.local/share/paseo-harness` (or `%LOCALAPPDATA%\paseo-harness` on Windows): the runtime, and a dsh home with the profile, credentials, and sessions.
 
 > [!IMPORTANT]

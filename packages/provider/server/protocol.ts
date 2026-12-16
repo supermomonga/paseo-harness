@@ -46,7 +46,68 @@ export type AdminAction =
   | { kind: "plugins.settings" }
   | { kind: "plugins.apply"; ns: string; ops: SettingsOp[]; version: string }
   | ({ kind: "web.apply" } & WebSettingsChanges)
-  | { kind: "systemPrompt.apply"; changes: Partial<Record<SystemPromptField, string | boolean | null>>; version: string };
+  | { kind: "systemPrompt.apply"; changes: Partial<Record<SystemPromptField, string | boolean | null>>; version: string }
+  | { kind: "router.settings" }
+  | { kind: "router.apply"; routers: RouterConfig[]; version: string };
+
+// --- Model Routers (ADR 35) ---------------------------------------------------------------------
+
+// The Routers themselves and their rules live in shared/router-rules.ts, which the plugin's screens also use.
+export { ROUTER_DEFAULT_THINKING, ROUTER_PROVIDER } from "../shared/router-rules.js";
+export type { RouteBlock, RouterConfig, RouterReturn, RouterRoute } from "../shared/router-rules.js";
+import type { RouteBlock, RouterConfig } from "../shared/router-rules.js";
+
+/** What the Provider Plugin shares with every session: blocks learned by any agent, and the latest usage readings. */
+export interface RouterSharedState {
+  blocks: RouteBlock[];
+  readings: QuotaReading[];
+}
+
+/** A Route as the Model Router tab offers it. */
+export interface RouterRouteChoice {
+  provider: string;
+  model: string;
+  /** As Paseo's model picker shows it, such as "DeepSeek V4.1 Flash (OpenCode Go)". */
+  label: string;
+  providerName: string;
+  /** The reasoning levels the model takes, without the model's default. */
+  efforts: Array<{ id: string; label: string }>;
+  contextWindow?: number;
+  images: boolean;
+}
+
+/** The Model Router tab's state: the saved Routers and the Routes they may use. */
+export interface RouterSettingsState {
+  /** Whether dsh loads the Bundle's Model Routers. */
+  available: boolean;
+  /** A fingerprint of the stored settings, for refusing writes from a stale screen. */
+  version: string;
+  routers: RouterConfig[];
+  routes: RouterRouteChoice[];
+}
+
+/** One Route of the Router an agent uses, as its pill shows it. */
+export interface AgentRouterRoute {
+  provider: string;
+  model: string;
+  label: string;
+  enabled: boolean;
+  /** `blocked` until `until`; `unusable` when dsh has no such Route, or it has no key. */
+  status: "ready" | "blocked" | "unusable" | "off";
+  until?: number;
+  reason?: string;
+}
+
+/** The Model Router an agent uses, as the plugin's pill shows it. */
+export interface AgentRouterState {
+  id: string;
+  name: string;
+  /** The Route that served the agent last. */
+  serving?: { provider: string; model: string; label: string };
+  /** Set while every Route is unavailable and the agent waits for the first to recover (epoch ms). */
+  waitingUntil?: number;
+  routes: AgentRouterRoute[];
+}
 
 /** A JSON value, as dsh's settings carry them. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -388,6 +449,8 @@ export interface AdminResults {
   "models.snapshot": ModelsSnapshot;
   "models.apply": ModelsApplyResult;
   "models.discover": { models: DiscoveredModel[] };
+  "router.settings": RouterSettingsState;
+  "router.apply": RouterSettingsState;
   "credentials.describe": { deepseek: CredentialSummary };
   "deepseek.balance": {
     available: boolean;
@@ -531,6 +594,8 @@ export interface JobSummary {
 export interface HarnessState {
   goal: GoalState | null;
   jobs: JobSummary[];
+  /** The Model Router the agent uses, or null when it uses a Route directly (ADR 35). */
+  router: AgentRouterState | null;
 }
 
 export interface JobOutputChunk {
@@ -607,7 +672,11 @@ export type HostMessage =
   | { type: "admin"; id: string; action: AdminAction }
   | { type: "query"; id: string; query: HarnessQueryCall }
   | { type: "rpc.result"; id: string; result: HarnessRpcResult }
-  | { type: "child.settled"; notice: ChildSettledNotice };
+  | { type: "child.settled"; notice: ChildSettledNotice }
+  /** Blocks and usage readings every agent shares, resent whole on each change (ADR 35). */
+  | { type: "router.state"; state: RouterSharedState }
+  /** The saved Model Routers, after the Model Router tab changed them; they apply from the next request. */
+  | { type: "router.config"; routers: RouterConfig[] };
 
 /** Messages the harness writes to its stdout. */
 export type HarnessMessage =
@@ -619,6 +688,8 @@ export type HarnessMessage =
   | { type: "state"; state: Partial<HarnessState> }
   /** A session read a provider's subscription usage after a response from it. */
   | { type: "quota"; reading: QuotaReading }
+  /** A Router learned that a Route or provider cannot serve until a time; the host shares it with every session. */
+  | { type: "router.block"; block: RouteBlock }
   | { type: "log"; level: "debug" | "info" | "warn" | "error"; message: string };
 
 export function encodeMessage(message: HostMessage | HarnessMessage): string {

@@ -3,6 +3,7 @@ import type { ComponentType } from "react";
 import { agentStatesSubscription, type AgentUiState } from "../shared/agent-ui";
 import { goalIcon, goalPhaseLabel } from "./goal";
 import { jobRunning } from "./jobs";
+import { routerShown } from "./router-pill";
 
 const PROVIDER = "paseo-harness";
 const RESUBSCRIBE_MS = 5_000;
@@ -20,13 +21,19 @@ interface Pill {
 }
 
 /**
- * Shows a Goal pill above the composer of every paseo-harness agent with a goal, and a jobs pill
- * while it runs background jobs. The plugin server sends every agent's state on each change.
+ * Shows a Goal pill above the composer of every paseo-harness agent with a goal, a jobs pill
+ * while it runs background jobs, and a Router pill while it uses a Model Router (ADR 35). The
+ * plugin server sends every agent's state on each change.
  */
-export function followAgentStates(client: Host, GoalContent: ComponentType<PluginButtonContentProps>): () => void {
+export function followAgentStates(
+  client: Host,
+  GoalContent: ComponentType<PluginButtonContentProps>,
+  RouterContent: ComponentType<PluginButtonContentProps>,
+): () => void {
   const agents = new Map<string, string>();
   const goalPills = new Map<string, Pill>();
   const jobPills = new Map<string, Pill>();
+  const routerPills = new Map<string, Pill>();
   const lifetime = new AbortController();
   let states: readonly AgentUiState[] = [];
   let stopped = false;
@@ -63,6 +70,7 @@ export function followAgentStates(client: Host, GoalContent: ComponentType<Plugi
   const apply = () => {
     const withGoal = new Set<string>();
     const withJobs = new Set<string>();
+    const withRouter = new Set<string>();
     for (const state of states) {
       const workspaceId = agents.get(state.agentId);
       if (workspaceId === undefined) continue;
@@ -76,6 +84,10 @@ export function followAgentStates(client: Host, GoalContent: ComponentType<Plugi
           { title: goalPhaseLabel(state.goal), icon: goalIcon(state.goal), label: state.goal.phase === "complete" ? "Goal done" : `Goal ${state.goal.roundsStarted}/${state.goal.maxGoalRounds}` },
           { kind: "popover", Content: GoalContent },
         );
+      }
+      if (state.router && state.live) {
+        withRouter.add(state.agentId);
+        place(routerPills, "router", state.agentId, workspaceId, routerShown(state.router), { kind: "popover", Content: RouterContent });
       }
       const running = state.jobs.filter(jobRunning).length;
       if (running > 0) {
@@ -92,6 +104,7 @@ export function followAgentStates(client: Host, GoalContent: ComponentType<Plugi
       }
     }
     for (const agentId of [...goalPills.keys()]) if (!withGoal.has(agentId)) hide(goalPills, agentId);
+    for (const agentId of [...routerPills.keys()]) if (!withRouter.has(agentId)) hide(routerPills, agentId);
     for (const agentId of [...jobPills.keys()]) if (!withJobs.has(agentId)) hide(jobPills, agentId);
   };
 
@@ -143,6 +156,7 @@ export function followAgentStates(client: Host, GoalContent: ComponentType<Plugi
             agents.delete(update.agentId);
             hide(goalPills, update.agentId);
             hide(jobPills, update.agentId);
+            hide(routerPills, update.agentId);
           } else if (track(update.agent)) apply();
         },
       });
@@ -158,8 +172,9 @@ export function followAgentStates(client: Host, GoalContent: ComponentType<Plugi
     stopped = true;
     lifetime.abort();
     if (retryTimer !== undefined) clearTimeout(retryTimer);
-    for (const pill of [...goalPills.values(), ...jobPills.values()]) pill.registration.remove();
+    for (const pill of [...goalPills.values(), ...jobPills.values(), ...routerPills.values()]) pill.registration.remove();
     goalPills.clear();
     jobPills.clear();
+    routerPills.clear();
   };
 }

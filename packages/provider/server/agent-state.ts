@@ -7,22 +7,22 @@ export class AgentStateStore {
   private readonly listeners = new Set<(states: AgentUiState[]) => void>();
   private pending = false;
 
-  /** The agents with a goal or jobs to show. */
+  /** The agents with a goal, jobs, or a Model Router to show. */
   all(): AgentUiState[] {
-    return [...this.states.values()].filter((state) => state.goal !== null || state.jobs.length > 0);
+    return [...this.states.values()].filter((state) => state.goal !== null || state.jobs.length > 0 || state.router !== null);
   }
 
   update(agentId: string, patch: Partial<HarnessState>): void {
-    const current = this.states.get(agentId) ?? { agentId, live: true, goal: null, jobs: [] };
+    const current = this.states.get(agentId) ?? { agentId, live: true, goal: null, jobs: [], router: null };
     this.states.set(agentId, { ...current, ...patch, agentId, live: true });
     this.changed();
   }
 
-  /** The session ended: keep the last goal, but no job can still run. */
+  /** The session ended: keep the last goal, but no job can still run, and no Router serves it. */
   offline(agentId: string): void {
     const current = this.states.get(agentId);
     if (current === undefined) return;
-    this.states.set(agentId, { ...current, live: false, jobs: [] });
+    this.states.set(agentId, { ...current, live: false, jobs: [], router: null });
     this.changed();
   }
 

@@ -8,6 +8,8 @@ links:
   kind: amends
 - target: 19
   kind: amendedby
+- target: 35
+  kind: amendedby
 ---
 
 # Read subscription usage inside dsh, polled and refreshed after responses

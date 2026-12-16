@@ -126,6 +126,8 @@ const ROUTE_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 export function routeCheck(route: string, taken: readonly string[]): { error?: string; hint?: string } {
   if (route !== "" && !ROUTE_ID.test(route)) return { error: "Start with a lowercase letter; then lowercase letters, digits, and dashes." };
   if (route !== "" && taken.includes(route)) return { error: "A provider already uses this ID." };
+  // Model Routers are served as the "router" route (ADR 35).
+  if (route === "router") return { error: "Model Routers use this ID; choose another." };
   return { hint: "Lowercase identifier, starting with a letter, that uniquely names this provider in requests and as its credential name." };
 }
 

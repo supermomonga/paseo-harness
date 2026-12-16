@@ -17,7 +17,7 @@ import type { ProviderInput } from "@getpaseo/plugin/server/provider";
 import { HARNESS_PROTOCOL_VERSION, type HarnessSessionContext } from "../../provider/server/protocol.js";
 import packageJson from "../package.json" with { type: "json" };
 import { runAdmin } from "./admin.js";
-import { buildCatalog } from "./catalog.js";
+import { buildCatalog, routerServiceOf } from "./catalog.js";
 import { HostChannel } from "./channel.js";
 import { installProviderProxies, markProxyRoute } from "./provider-proxy.js";
 import { HarnessSession } from "./session.js";
@@ -123,6 +123,9 @@ export function apply(ctx: Context): void {
       return;
     }
     if (message.type === "child.settled") void opening?.then(() => session?.childSettled(message.notice));
+    // Model Routers (ADR 35): what every agent learned, and the Routers the Model Router tab saved.
+    if (message.type === "router.state") routerServiceOf(ctx)?.setShared(message.state);
+    if (message.type === "router.config") routerServiceOf(ctx)?.setRouters(message.routers);
     if (message.type === "query")
       void (async () => {
         await opening;
@@ -156,6 +159,14 @@ export function apply(ctx: Context): void {
   ctx.on("llm-pi-ai/request-headers", (request, _headers, next) => markProxyRoute(request.provider, next()));
   const loader = ctx.get("loader") as { await?: () => Promise<void> } | undefined;
   const settled = Promise.all([loader?.await?.().catch(() => undefined), proxies]);
+  // A Model Router shares what it learns about its Routes with every agent through the host.
+  const connectRouter = () =>
+    routerServiceOf(ctx)?.connect({
+      block: (block) => channel.send({ type: "router.block", block }),
+      reading: (reading) => channel.send({ type: "quota", reading }),
+    });
+  connectRouter();
+  void settled.then(connectRouter);
   void Promise.race([settled, new Promise((resolve) => setTimeout(resolve, SETTLE_TIMEOUT_MS).unref?.())]).then(() =>
     channel.send({ type: "ready", protocol: HARNESS_PROTOCOL_VERSION, bundleVersion: packageJson.version }),
   );

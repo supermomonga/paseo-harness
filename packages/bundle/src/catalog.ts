@@ -1,7 +1,9 @@
 import type { Context } from "@deepseek-ai/cordis";
 import type { LlmResolvedModelInfo, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import type { ProviderCatalog, ProviderModel, ProviderThinkingOption } from "@getpaseo/plugin/server/provider";
+import { ROUTER_PROVIDER } from "../../provider/server/protocol.js";
 import { DEFAULT_MODE, MODES } from "./modes.js";
+import type { RouterService } from "./router.js";
 
 /** A Route as Paseo names it: `<dsh provider>/<dsh model>`. Paseo splits a model ID at its first slash only. */
 export interface Route {
@@ -50,6 +52,15 @@ export function thinkingOptionsOf(info: LlmResolvedModelInfo | undefined): Provi
   ];
 }
 
+/** The Model Routers of this dsh process (ADR 35), when its router row runs. */
+export const routerServiceOf = (ctx: Context): RouterService | undefined => ctx.get("paseoHarnessRouter" as never) as RouterService | undefined;
+
+/** The thinking options Paseo shows for a Route: a Router offers Router Default and its first Route's levels. */
+export async function thinkingOptionsFor(ctx: Context, route: Route, info: LlmResolvedModelInfo | undefined): Promise<ProviderThinkingOption[]> {
+  if (route.provider !== ROUTER_PROVIDER) return thinkingOptionsOf(info);
+  return (await routerServiceOf(ctx)?.thinkingOptions(route.model).catch(() => undefined)) ?? [];
+}
+
 export function reasoningEffortOf(thinkingOption: string | undefined | null): ReasoningEffortId | undefined {
   return !thinkingOption || thinkingOption === DEFAULT_THINKING ? undefined : (thinkingOption as ReasoningEffortId);
 }
@@ -61,7 +72,9 @@ export function reasoningEffortOf(thinkingOption: string | undefined | null): Re
 export async function listRoutes(ctx: Context, options: { resolve?: boolean } = {}): Promise<RouteDetails[]> {
   const resolve = options.resolve ?? true;
   const routes: RouteDetails[] = [];
-  for (const provider of ctx.llm.listProviders()) {
+  // Model Routers come first in the picker (ADR 35).
+  const providers = ctx.llm.listProviders().sort((a, b) => Number(b.id === ROUTER_PROVIDER) - Number(a.id === ROUTER_PROVIDER));
+  for (const provider of providers) {
     let models: Awaited<ReturnType<Context["llm"]["listModels"]>>;
     try {
       models = await ctx.llm.listModels(provider.id);
@@ -72,7 +85,7 @@ export async function listRoutes(ctx: Context, options: { resolve?: boolean } = 
       models.map(async (entry) => {
         const route = { provider: provider.id, model: entry.id };
         const info = resolve ? await resolveInfo(ctx, route) : undefined;
-        const thinkingOptions = thinkingOptionsOf(info);
+        const thinkingOptions = resolve ? await thinkingOptionsFor(ctx, route, info) : [];
         const model: ProviderModel = {
           id: routeId(route),
           label: `${entry.name} (${provider.name})`,
@@ -89,11 +102,11 @@ export async function listRoutes(ctx: Context, options: { resolve?: boolean } = 
   return routes;
 }
 
-/** The Route a session uses when Paseo names none: dsh's own default when it is listed. */
+/** The Route a session uses when Paseo names none: dsh's own default when it is listed, else the first model that is not a Router. */
 export function defaultRoute(routes: readonly RouteDetails[], preferred?: Route): string | undefined {
   const ids = routes.map((route) => route.model.id);
   if (preferred && ids.includes(routeId(preferred))) return routeId(preferred);
-  return ids[0];
+  return ids.find((id) => parseRouteId(id)?.provider !== ROUTER_PROVIDER) ?? ids[0];
 }
 
 export async function buildCatalog(ctx: Context, preferred?: Route): Promise<ProviderCatalog> {

@@ -22,15 +22,16 @@ Paseo Harness 是专为 Paseo 打造的智能体运行框架。使用它的智�
 ## 设置页面
 
 - **Models**：密钥、接口地址、模型列表、推理级别和重试策略，与 dsh Web 的 Models 页面相同。每个提供方都可以设置自己的 HTTP 或 HTTPS 代理。对于 OpenCode Go、Command Code 和 Experiential Labs，该标签页和 Paseo 的用量视图会显示套餐额度的使用情况。
+- **Model Router**：可作为智能体模型选择的、带名称的 Model Router。每个 Router 按优先级列出你的提供方中的模型，每个请求都会发送给第一个能够处理它的模型。当某个套餐的额度或余额用完，或某个模型在重试后仍然失败时，会在同一个请求内由下一个模型接替；第一个模型恢复后，Router 会切换回去。一个智能体得知的情况会应用到所有智能体，该标签页会显示每个模型的状态和用量。
 - **Plugins**：dsh 自带插件的设置：shell 超时和输出上限、并行工具调用数、网页搜索和抓取提供方的顺序及其 API 密钥、子智能体的深度和数量、目标的轮数上限、系统提示词中的人设文本，以及会话日志上传。
 - **Runtime**：安装、修复或删除运行时。
 
 ## 数据与访问
 
-- 提示词、对话、智能体读取的文件以及工具结果会发送给所选模型的提供方；如果为该提供方设置了代理，则经由该代理发送。在 Read only、Workspace write 和 Ask 模式下，dsh 在沙箱中运行命令；Full access 和 Auto review 模式不使用沙箱。
+- 提示词、对话、智能体读取的文件以及工具结果会发送给所选模型的提供方；如果为该提供方设置了代理，则经由该代理发送。使用 Model Router 时，它们会发送给处理每个请求的模型的提供方，该模型由插件在你的机器上选择。在 Read only、Workspace write 和 Ask 模式下，dsh 在沙箱中运行命令；Full access 和 Auto review 模式不使用沙箱。
 - dsh 的会话日志上传与 dsh 一样默认开启：在请求官方 DeepSeek API 时附带会话日志，用于帮助改进 DeepSeek 的模型。可在 Plugins 标签页关闭。dsh 的遥测处于默认的仅反馈模式：只有当你用 dsh 的 `/feedback` 命令发送反馈时才会上传该会话的日志。在守护进程的环境中将 `DSH_TELEMETRY_DISABLED` 设为任意非空值即可关闭。
 - `web_search` 和 `web_fetch` 工具无需密钥。它们会把搜索查询，以及 Direct fetch（从你的机器直接抓取）无法处理的 URL，按顺序发送给已开启的网页提供方，直到有一个返回结果。默认情况下，搜索依次使用 Exa、Parallel、Keenable 和 Firecrawl，抓取依次使用 Jina Reader、Exa、Parallel、Firecrawl 和 Keenable，均无需密钥。Keenable 会记录并保存它在无密钥情况下收到的查询和 URL。TinyFish、Tavily、Brave Search，以及 Exa、Parallel、Firecrawl、Keenable 和 Jina 的密钥版 API，在你添加相应密钥后才会使用；DeepSeek 的搜索和抓取服务默认关闭。你的机器或本地网络上的 URL 只会交给 Direct fetch。请求会以 paseo-harness 的名义标明自己。
-- 用量读取会使用已保存的密钥调用各提供方自己的用量 API：OpenCode Go、Command Code、Experiential Labs 以及 DeepSeek 的余额。会话使用该提供方期间，插件会在每次响应后几秒读取一次，其余时间每 10 分钟读取一次。插件还会读取 Command Code 和 Experiential Labs 的模型目录。
+- 用量读取会使用已保存的密钥调用各提供方自己的用量 API：OpenCode Go、Command Code、Experiential Labs 以及 DeepSeek 的余额。会话使用该提供方期间，插件会在每次响应后几秒读取一次，并在 Model Router 向该提供方发出的请求因额度或速率限制失败后立即读取一次；其余时间每 10 分钟读取一次。插件还会读取 Command Code 和 Experiential Labs 的模型目录。
 - 数据保存在守护进程用户的数据目录中（默认为 `~/.local/share/paseo-harness`，Windows 上为 `%LOCALAPPDATA%\paseo-harness`）：包括运行时，以及包含配置文件、凭据和会话的 dsh 主目录。你自己的 `~/.dsh` 不会被读取或写入。插件更新后，插件会在下一个会话开始前用自带的副本重写配置文件中的 Bundle，你的设置文件会被保留。
 
 ## 限制

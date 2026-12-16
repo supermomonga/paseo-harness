@@ -46,6 +46,10 @@
     # Experiential Labs' gateway as the "explabs" route, through dsh's pi-ai adapter (ADR 27).
     - id: llm-explabs
       name: '@supermomonga/paseo-harness-bundle/explabs'
+    # Model Routers as the "router" route: named lists of Routes that take over from one another as
+    # quotas and credit run out (ADR 35). The Model Router tab edits its `routers`.
+    - id: paseo-harness-router
+      name: '@supermomonga/paseo-harness-bundle/router'
     - id: auto-review
       name: '@deepseek-ai/dsh-experimental-auto-review'
     - id: tool-ask-user

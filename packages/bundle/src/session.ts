@@ -17,18 +17,21 @@ import type {
   ProviderTimelineItem,
   ProviderUsage,
 } from "@getpaseo/plugin/server/provider";
-import type {
-  ChildSettledNotice,
-  HarnessQueryCall,
-  HarnessSessionContext,
-  HarnessState,
+import {
+  ROUTER_PROVIDER,
+  type AgentRouterState,
+  type ChildSettledNotice,
+  type HarnessQueryCall,
+  type HarnessSessionContext,
+  type HarnessState,
 } from "../../provider/server/protocol.js";
+import { routeKey, waitText } from "../../provider/shared/router-rules.js";
 import { GoalController } from "./goal.js";
 import { JobsController } from "./jobs.js";
 import { fetchQuota, quotaSupported } from "./quota.js";
 import { rewindBoundary } from "./rewind.js";
 import { buildTrajectory, trajectoryDetail, type TrajectoryEvent } from "./trajectory.js";
-import { listRoutes, parseRouteId, reasoningEffortOf, routeId, thinkingOptionsOf, type Route, type RouteDetails } from "./catalog.js";
+import { listRoutes, parseRouteId, reasoningEffortOf, routeId, routerServiceOf, thinkingOptionsFor, type Route, type RouteDetails } from "./catalog.js";
 import type { HostChannel } from "./channel.js";
 import { promptText, toDshContent } from "./content.js";
 import { withSubagentLimits } from "./plugin-settings.js";
@@ -37,6 +40,7 @@ import { Permissions, type PermissionState } from "./permissions.js";
 import { paseoSystemPrompt, PASEO_SECTION_ORDER, subagentGuidance } from "./prompts.js";
 import { ChildDirectory, registerSubagentTools, settledNoticeText } from "./subagent-tools.js";
 import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
+import type { RouterEvent } from "./router.js";
 
 declare module "@deepseek-ai/dsh-llm" {
   interface MessageSourceMap {
@@ -109,6 +113,9 @@ export class HarnessSession {
   private syncStructuredTool: () => void = () => {};
   private readonly disposers: Array<() => void> = [];
   private closed = false;
+  /** The Model Router this agent uses, as its pill shows it (ADR 35). */
+  private routerState: AgentRouterState | null = null;
+  private routerNotices = 0;
 
   constructor(
     private readonly ctx: Context,
@@ -236,7 +243,15 @@ export class HarnessSession {
           ? `This turn must end with a structured answer. When you are done, call structured_output once with a value that matches this JSON schema:\n${JSON.stringify(this.structured.schema)}`
           : "",
     });
-    registerSubagentTools(agentCtx, { channel: this.channel, children: this.children, context: this.context, cwd: config.cwd });
+    const router = routerServiceOf(this.ctx);
+    registerSubagentTools(agentCtx, {
+      channel: this.channel,
+      children: this.children,
+      context: this.context,
+      cwd: config.cwd,
+      ...(router ? { routers: router.routers().map((entry) => ({ id: entry.id, name: entry.name })) } : {}),
+    });
+    if (router) this.disposers.push(router.on((event) => this.onRouterEvent(event)));
     const structuredOutput = defineTool({
       name: "structured_output",
       description: "Deliver this turn's final answer as JSON that matches the schema in your instructions. Ends the turn.",
@@ -286,7 +301,8 @@ export class HarnessSession {
     if (route) info = await this.ctx.llm.resolveModelInfo(route.provider, route.model, AbortSignal.timeout(8_000)).catch(() => undefined);
     const models = this.routes.map((entry) => entry.model);
     if (id && !models.some((model) => model.id === id)) models.push({ id, label: id });
-    const thinkingOptions = thinkingOptionsOf(info);
+    const thinkingOptions = route ? await thinkingOptionsFor(this.ctx, route, info) : [];
+    this.refreshRouterState();
     this.channel.emit({
       type: "session.config",
       sessionId: this.sessionId,
@@ -525,6 +541,7 @@ export class HarnessSession {
       this.channel.log("warn", `Closing the dsh session failed: ${error instanceof Error ? error.message : String(error)}`);
     }
     for (const dispose of this.disposers) dispose();
+    routerServiceOf(this.ctx)?.forget(this.routerKey());
     for (const timer of this.quotaTimers.values()) clearTimeout(timer);
     this.quotaTimers.clear();
     this.channel.emit({ type: "request.completed", requestId });
@@ -552,6 +569,65 @@ export class HarnessSession {
     this.quotaTimers.set(provider, timer);
   }
 
+  // --- Model Routers (ADR 35) ---------------------------------------------------------------
+
+  /** The key a Model Router knows this session by: dsh's session ID, which requests carry. */
+  private routerKey(): string {
+    return String(this.agent.session.id);
+  }
+
+  /** The Route that answered last when this agent uses a Model Router. */
+  private servedRoute(): Route | undefined {
+    if (this.currentRoute()?.provider !== ROUTER_PROVIDER) return undefined;
+    return routerServiceOf(this.ctx)?.served(this.routerKey());
+  }
+
+  private onRouterEvent(event: RouterEvent): void {
+    if (this.closed) return;
+    if (event.type !== "changed") {
+      if (event.session !== this.routerKey()) return;
+      void this.routerNotice(event).catch((error: unknown) => this.channel.log("warn", `A Model Router notice failed: ${error instanceof Error ? error.message : String(error)}`));
+    }
+    this.refreshRouterState();
+  }
+
+  /** Tells the timeline when a Model Router changes Routes or waits for one to recover. */
+  private async routerNotice(event: Exclude<RouterEvent, { type: "changed" }>): Promise<void> {
+    const router = routerServiceOf(this.ctx);
+    if (router === undefined) return;
+    const label = (route: Route) => router.label(route);
+    const passed = async () => (await Promise.all(event.passed.map(async (note) => `${await label(note.route)}: ${note.reason}`))).join("; ");
+    let level: "info" | "warning" = "info";
+    let message: string | undefined;
+    if (event.type === "waiting") {
+      level = "warning";
+      message = `${event.router.name}: no Route can serve now; waiting ${waitText(event.until - Date.now())} for one to recover (${await passed()})`;
+    } else if (event.previous !== undefined && routeKey(event.previous) !== routeKey(event.route)) {
+      const order = event.router.routes.map(routeKey);
+      const back = order.indexOf(routeKey(event.route)) < order.indexOf(routeKey(event.previous));
+      const why = event.passed.length > 0 ? ` (${await passed()})` : "";
+      message = back ? `${event.router.name}: back to ${await label(event.route)}${why}` : `${event.router.name}: switched to ${await label(event.route)}${why}`;
+    } else if (event.waited) message = `${event.router.name}: resumed with ${await label(event.route)}`;
+    else if (event.previous === undefined && event.passed.length > 0) message = `${event.router.name}: using ${await label(event.route)} (${await passed()})`;
+    if (message === undefined || this.closed) return;
+    this.emitItem({ type: "notification", id: `router:${Date.now()}:${++this.routerNotices}`, level, message });
+  }
+
+  /** Reads the Model Router this agent uses again, for its pill. */
+  private refreshRouterState(): void {
+    const route = this.agent ? this.currentRoute() : undefined;
+    const router = routerServiceOf(this.ctx);
+    const next = route?.provider === ROUTER_PROVIDER && router ? router.agentState(route.model, this.routerKey()) : Promise.resolve(null);
+    void next.then(
+      (state) => {
+        if (JSON.stringify(state) === JSON.stringify(this.routerState)) return;
+        this.routerState = state;
+        this.scheduleState();
+      },
+      (error: unknown) => this.channel.log("warn", `Reading the Model Router's state failed: ${error instanceof Error ? error.message : String(error)}`),
+    );
+  }
+
   // --- plugin UI state and queries ----------------------------------------------------------
 
   /** Sends the goal and jobs to the host soon, coalescing bursts of changes. */
@@ -564,7 +640,7 @@ export class HarnessSession {
 
   sendState(): void {
     if (this.closed) return;
-    const state: HarnessState = { goal: this.goal.current(), jobs: this.jobs.list() };
+    const state: HarnessState = { goal: this.goal.current(), jobs: this.jobs.list(), router: this.routerState };
     this.channel.send({ type: "state", state });
   }
 
@@ -624,6 +700,7 @@ export class HarnessSession {
           this.emitItem({ type: "todo", id: `todo:clear:${event.seq}`, items: [] });
         }
         if (replay) return;
+        routerServiceOf(this.ctx)?.turnStarted(this.routerKey());
         const id = this.turnQueue.shift() ?? randomUUID();
         this.turn = { id, dshTurn: data.turn as number, startedAt: Date.now(), usage: { input: 0, cached: 0, output: 0 } };
         this.channel.emit({ type: "session.turn", sessionId: this.sessionId, turnId: id, state: "started" });
@@ -661,7 +738,9 @@ export class HarnessSession {
         });
         if (!replay && data.usage) this.recordUsage(data.usage as TokenUsage);
         if (!replay) {
-          const provider = (data.message as { source?: { provider?: unknown } }).source?.provider ?? this.currentRoute()?.provider;
+          // A Model Router's answer counts against the Route that gave it.
+          const source = (data.message as { source?: { provider?: unknown } }).source?.provider ?? this.currentRoute()?.provider;
+          const provider = source === ROUTER_PROVIDER ? this.servedRoute()?.provider : source;
           if (typeof provider === "string" && quotaSupported(provider)) this.refreshQuota(provider);
         }
         return;
@@ -763,7 +842,12 @@ export class HarnessSession {
   private turnMetrics(turn: TurnState): ProviderMetric[] {
     const route = this.currentRoute();
     const metrics: ProviderMetric[] = [];
-    if (route) metrics.push({ label: "Model", value: routeId(route) });
+    if (route?.provider === ROUTER_PROVIDER) {
+      // A Model Router shows the Route that answered, and itself.
+      const served = this.servedRoute();
+      metrics.push({ label: "Model", value: served ? routeId(served) : routeId(route) });
+      metrics.push({ label: "Router", value: routerServiceOf(this.ctx)?.router(route.model)?.name ?? route.model });
+    } else if (route) metrics.push({ label: "Model", value: routeId(route) });
     metrics.push({ label: "Elapsed", value: `${((Date.now() - turn.startedAt) / 1000).toFixed(1)}s` });
     if (turn.usage.input + turn.usage.output > 0)
       metrics.push({ label: "Tokens", value: `${formatTokens(turn.usage.input)} ↑ · ${formatTokens(turn.usage.output)} ↓` });

@@ -6,6 +6,7 @@ import { catalogRevision } from "./server/catalog-revision.js";
 import { registerAgentUi } from "./server/agent-ui.js";
 import { ChildAgents } from "./server/children.js";
 import { QuotaStore, registerQuota } from "./server/quota.js";
+import { agentsUsingRouters, RouterHub } from "./server/router.js";
 import { createModelsHandlers } from "./server/models.js";
 import { createUsageSource } from "./server/usage.js";
 import { SessionDirectory } from "./server/connection.js";
@@ -20,6 +21,7 @@ import { provisionProfile } from "./server/runtime/profile.js";
 import { goalSettingsApplyRpc, goalSettingsRpc, pluginSettingsApplyRpc, pluginSettingsRpc, systemPromptApplyRpc, webSettingsApplyRpc } from "./shared/plugin-settings.js";
 import { modelsApplyRpc, modelsDiscoverRpc, modelsViewRpc, routeModelsRpc } from "./shared/models.js";
 import { runtimeInstallRpc, runtimeRemoveRpc, runtimeStatusRpc } from "./shared/runtime.js";
+import { routerApplyRpc, routerSettingsRpc, routerStatusRpc } from "./shared/router.js";
 
 const log = (level: "info" | "warn" | "error", message: string) =>
   (level === "error" ? console.error : level === "warn" ? console.warn : console.log)(`[paseo-harness] ${message}`);
@@ -30,6 +32,7 @@ export default function contribute(server: PluginServerContext): () => void {
   const directory = new SessionDirectory();
   const states = new AgentStateStore();
   const quotas = new QuotaStore();
+  const router = new RouterHub(quotas);
   const children = new ChildAgents(api, (parentId, notice) => {
     if (!directory.deliver(parentId, notice))
       log("warn", `Subagent ${notice.name} settled, but its parent ${parentId} has no open session.`);
@@ -71,6 +74,7 @@ export default function contribute(server: PluginServerContext): () => void {
       directory,
       states,
       quotas,
+      router,
       log,
       environment,
       catalogRevision: () => catalogRevision(harnessHome(environment), BUNDLE_VERSION),
@@ -114,9 +118,22 @@ export default function contribute(server: PluginServerContext): () => void {
     ),
   );
   server.handle(systemPromptApplyRpc, (input) => runAdminAction({ kind: "systemPrompt.apply", changes: input.changes, version: input.version }, environment));
+  // Model Routers (ADR 35): saved Routers reach running sessions at once, and Paseo lists them again.
+  server.handle(routerSettingsRpc, () => runAdminAction({ kind: "router.settings" }, environment));
+  server.handle(routerApplyRpc, async (input, { paseo }) => {
+    const result = await runAdminAction({ kind: "router.apply", routers: input.routers, version: input.version }, environment);
+    router.config(result.routers);
+    void paseo.providers.refresh({ providers: [PROVIDER_ID] }).catch((error: unknown) => log("warn", `Refreshing the model list failed: ${errorMessage(error)}`));
+    return result;
+  });
+  server.handle(routerStatusRpc, async (_input, { paseo }) => {
+    const inUse = await agentsUsingRouters(paseo, router).catch(() => Object.fromEntries(router.running()));
+    return { ...router.state(), inUse };
+  });
   server.registerUsageSource(createUsageSource(environment));
 
   return () => {
     stopQuota();
+    router.dispose();
   };
 }
