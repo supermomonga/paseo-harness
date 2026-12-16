@@ -1,5 +1,13 @@
-import type { PaseoApi } from "@getpaseo/client";
+import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { HarnessError } from "./errors.js";
+
+/**
+ * Paseo's API as the plugin SDK hands it to handlers. The types come through `@getpaseo/plugin`
+ * because Paseo only lets a plugin import types from packages it installs, and `@getpaseo/client`
+ * is a development dependency.
+ */
+export type PaseoApi = PluginHandlerContext["paseo"];
+export type PaseoAgentHandle = ReturnType<PaseoApi["agents"]["ref"]>;
 
 /**
  * Paseo hands its API to hook and RPC handlers, not to provider connections (ADR 7). The plugin

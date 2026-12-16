@@ -1,4 +1,4 @@
-import type { PaseoApi } from "@getpaseo/client";
+import type { PaseoApi } from "./paseo-api.js";
 import { PROVIDER_ID, ROUTER_PROVIDER, type HostMessage, type RouteBlock, type RouterConfig, type RouterSharedState } from "./protocol.js";
 import { mergeBlocks } from "../shared/router-rules.js";
 import type { QuotaStore } from "./quota.js";

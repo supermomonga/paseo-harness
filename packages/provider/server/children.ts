@@ -1,4 +1,3 @@
-import type { PaseoAgentHandle } from "@getpaseo/client";
 import type { ProviderMcpServerConfig } from "@getpaseo/plugin/server/provider";
 import {
   CHILD_LABELS,
@@ -10,7 +9,7 @@ import {
 } from "./protocol.js";
 import { errorMessage, HarnessError } from "./errors.js";
 import { callMcpTool } from "./mcp-call.js";
-import type { PaseoApiHolder } from "./paseo-api.js";
+import type { PaseoAgentHandle, PaseoApiHolder } from "./paseo-api.js";
 
 /** The parent session as the child-agent service needs it. */
 export interface ChildParent {
