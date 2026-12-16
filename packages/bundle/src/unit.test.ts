@@ -476,3 +476,71 @@ describe("Experiential Labs", () => {
     expect(explabsUsage({ data: { total_credits: 5, total_usage: 1, plan: null } })).toEqual({ windows: [], balances: [{ id: "credits", label: "Credits", remaining: 4, unit: "usd" }] });
   });
 });
+
+describe("Sakura AI Engine", () => {
+  const list = {
+    object: "list",
+    data: [
+      { id: "whisper-large-v3-turbo", object: "model", owned_by: "sakura" },
+      { id: "preview/Qwen3-VL-30B-A3B-Instruct", object: "model", owned_by: "sakura" },
+      { id: "preview/GLM-5.3-Flash", object: "model", owned_by: "sakura" },
+      { id: "gpt-oss-120b", object: "model", owned_by: "sakura" },
+      { id: "llm-jp-3.1-8x13b-instruct4", object: "model", owned_by: "sakura" },
+      { id: "preview/Qwen3-0.6B-cpu", object: "model", owned_by: "sakura" },
+      { id: "preview/Phi-4-mini-instruct-cpu", object: "model", owned_by: "sakura" },
+      { id: "preview/Qwen3-Embedding-4B-FP16", object: "model", owned_by: "sakura" },
+      { id: "preview/gemma-4-31B-it", object: "model", owned_by: "sakura" },
+      { id: "preview/Qwen3.6-35B-A3B", object: "model", owned_by: "sakura" },
+      { id: "preview/DeepSeek-V4.1-Flash-1017", object: "model", owned_by: "sakura" },
+      { id: "preview/Kimi-K2.7-Code", object: "model", owned_by: "sakura" },
+      { id: "multilingual-e5-large", object: "model", owned_by: "sakura" },
+    ],
+  };
+
+  test("lists the documented free-plan models that support tool calls, in the manual's order", async () => {
+    const { KNOWN_MODELS, availableModels, parseSakuraCatalog } = await import("./sakura-ai-engine.js");
+    expect(KNOWN_MODELS.map((model) => [model.id, model.name])).toEqual([
+      ["gpt-oss-120b", "GPT-OSS 120B"],
+      ["preview/gemma-4-31B-it", "Gemma 4 31B IT"],
+      ["preview/Qwen3.6-35B-A3B", "Qwen3.6 35B-A3B"],
+      ["preview/Kimi-K2.7-Code", "Kimi K2.7 Code"],
+      ["preview/GLM-5.3-Flash", "GLM-5.3 Flash"],
+      ["preview/DeepSeek-V4.1-Flash-1017", "DeepSeek V4.1 Flash 1017"],
+    ]);
+    const catalog = parseSakuraCatalog(list, "UUID:secret", 1);
+    expect(catalog.key).not.toContain("UUID");
+    expect(catalog.ids).toEqual(KNOWN_MODELS.map((model) => model.id));
+    expect(availableModels(catalog).map((model) => model.id)).toEqual(KNOWN_MODELS.map((model) => model.id));
+    expect(availableModels({ format: 1, key: "k", fetchedAt: 1, ids: ["preview/GLM-5.3-Flash"] }).map((model) => model.id)).toEqual(["preview/GLM-5.3-Flash"]);
+    // Without a key or a readable list, the documented free-plan models still serve.
+    expect(availableModels(undefined)).toBe(KNOWN_MODELS);
+    expect(() => parseSakuraCatalog({ object: "list" }, "k")).toThrow(/no data array/);
+  });
+
+  test("builds Chat Completions models with max_tokens, the manual's limits, and each reasoning control", async () => {
+    const { KNOWN_MODELS, parseSakuraCatalog, sakuraPiModel, sakuraThinkingLevelMap } = await import("./sakura-ai-engine.js");
+    const piModels = parseSakuraCatalog(list, "k", 1).ids.map((id) => sakuraPiModel(KNOWN_MODELS.find((model) => model.id === id)!));
+    expect(piModels.every((model) => model.api === "openai-completions" && model.baseUrl === "https://api.ai.sakura.ad.jp/v1")).toBe(true);
+    expect(piModels.map((model) => [model.id, model.input.join(","), model.contextWindow, model.maxTokens])).toEqual([
+      ["gpt-oss-120b", "text", 131_072, 32_000],
+      ["preview/gemma-4-31B-it", "text,image", 262_144, 32_000],
+      ["preview/Qwen3.6-35B-A3B", "text,image", 262_144, 32_000],
+      ["preview/Kimi-K2.7-Code", "text,image", 262_144, 32_000],
+      ["preview/GLM-5.3-Flash", "text,image", 1_048_575, 32_000],
+      ["preview/DeepSeek-V4.1-Flash-1017", "text,image", 1_048_575, 32_000],
+    ]);
+    const byId = new Map(piModels.map((model) => [model.id, model]));
+    expect(byId.get("gpt-oss-120b")?.thinkingLevelMap).toEqual({ off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: null, max: null });
+    expect(byId.get("preview/Qwen3.6-35B-A3B")?.thinkingLevelMap).toEqual({ off: "none", minimal: null, low: "low", medium: "medium", high: "high", xhigh: null, max: null });
+    expect(byId.get("preview/DeepSeek-V4.1-Flash-1017")?.thinkingLevelMap).toEqual({ off: "none", minimal: null, low: "low", medium: "medium", high: "high", xhigh: null, max: null });
+    expect(byId.get("preview/gemma-4-31B-it")?.thinkingLevelMap).toEqual({ off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: null, max: null });
+    expect(byId.get("preview/GLM-5.3-Flash")?.thinkingLevelMap).toEqual({ off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: null, max: null });
+    // Kimi K2.7 Code takes no reasoning_effort at all, so no level is sent and none is offered.
+    expect(byId.get("preview/Kimi-K2.7-Code")?.thinkingLevelMap).toEqual({ off: null, minimal: null, low: null, medium: null, high: null, xhigh: null, max: null });
+    expect(byId.get("preview/Kimi-K2.7-Code")?.compat).toMatchObject({ supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" });
+    expect(byId.get("gpt-oss-120b")?.compat).toMatchObject({ supportsReasoningEffort: true, maxTokensField: "max_tokens" });
+    expect(sakuraThinkingLevelMap(KNOWN_MODELS[2]!)).toEqual({ off: "none", minimal: null, low: "low", medium: "medium", high: "high", xhigh: null, max: null });
+    expect(piModels.every((model) => model.reasoning)).toBe(true);
+    expect(piModels.every((model) => model.cost.input === 0 && model.cost.output === 0)).toBe(true);
+  });
+});

@@ -2,25 +2,33 @@ import type { Context } from "@deepseek-ai/cordis";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import type {} from "@deepseek-ai/dsh-settings";
 import { DEEPSEEK_API_KEY_REF, type AdminAction, type AdminResults, type CredentialSummary } from "../../provider/server/protocol.js";
-import { commandCodeModels, explabsModels } from "./commandcode-models.js";
+import { commandCodeModels, explabsModels, sakuraModels } from "./commandcode-models.js";
 import { applyGoalSettings, goalSettings } from "./goal-settings.js";
 import { applyPluginSettings, pluginSettings } from "./plugin-settings.js";
 import { applySystemPromptSettings } from "./system-prompt-settings.js";
 import { applyModels, discoverModels, modelsSnapshot } from "./models-settings.js";
 import { fetchQuota } from "./quota.js";
 import { applyRouterSettings, routerSettings } from "./router-settings.js";
+import { KEY_REFS as SAKURA_KEY_REFS, ROUTE as SAKURA_ROUTE } from "./sakura-catalog.js";
 import { applyWebSettings } from "./web-settings.js";
 
 const DEEPSEEK_API = "https://api.deepseek.com";
 
-async function describeKey(ctx: Context): Promise<CredentialSummary> {
-  const info = await ctx.credentials.describe(credentialRef(DEEPSEEK_API_KEY_REF));
+async function describeCredential(ctx: Context, ref: string): Promise<CredentialSummary> {
+  const info = await ctx.credentials.describe(credentialRef(ref));
   return {
     configured: info.configured,
     writable: info.writable,
     ...(info.source ? { source: info.source } : {}),
     ...(info.masked ? { masked: info.masked } : {}),
   };
+}
+
+/** The credential reference the Sakura AI Engine route resolves its account token from. */
+function sakuraKeyRef(ctx: Context): string {
+  const descriptor = ctx.settings.describe({ redactSecrets: true }).find((candidate) => String(candidate.ns) === "llm-sakura-ai-engine");
+  const profile = descriptor?.value as { apiKeyEnv?: unknown } | undefined;
+  return typeof profile?.apiKeyEnv === "string" && profile.apiKeyEnv !== "" ? profile.apiKeyEnv : SAKURA_KEY_REFS[0]!;
 }
 
 /** The API root that answers `/user/balance`: the official one, or the origin of DEEPSEEK_BASE_URL. */
@@ -45,12 +53,16 @@ export async function runAdmin<K extends AdminAction["kind"]>(ctx: Context, acti
 export async function runAdmin(ctx: Context, action: AdminAction): Promise<AdminResults[AdminAction["kind"]]> {
   switch (action.kind) {
     case "credentials.describe":
-      return { deepseek: await describeKey(ctx) };
+      return {
+        deepseek: await describeCredential(ctx, DEEPSEEK_API_KEY_REF),
+        sakura: await describeCredential(ctx, sakuraKeyRef(ctx)),
+      };
     case "quota.fetch":
       return fetchQuota(ctx, action.provider);
     case "route.models":
       if (action.provider === "explabs") return explabsModels(ctx, action.apiKey);
       if (action.provider === "commandcode") return commandCodeModels(ctx, action.apiKey);
+      if (action.provider === SAKURA_ROUTE) return sakuraModels(ctx, action.apiKey);
       throw new Error(`paseo-harness has no model list for ${action.provider}`);
     case "goals.settings":
       return goalSettings(ctx);

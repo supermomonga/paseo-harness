@@ -148,7 +148,15 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       {
         role,
         cwd: workspace,
-        env: { ...baseEnv, DSH_TELEMETRY_MODE: "DISABLED", DEEPSEEK_API_KEY: "mock-key", DEEPSEEK_BASE_URL: `${baseURL}/v1`, PASEO_HARNESS_COMMANDCODE_CATALOG: "off", PASEO_HARNESS_EXPLABS_CATALOG: "off" },
+        env: {
+          ...baseEnv,
+          DSH_TELEMETRY_MODE: "DISABLED",
+          DEEPSEEK_API_KEY: "mock-key",
+          DEEPSEEK_BASE_URL: `${baseURL}/v1`,
+          PASEO_HARNESS_COMMANDCODE_CATALOG: "off",
+          PASEO_HARNESS_EXPLABS_CATALOG: "off",
+          PASEO_HARNESS_SAKURA_CATALOG: "off",
+        },
       },
     );
 
@@ -232,12 +240,31 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
   test("manages providers like dsh Web's Models page: keys, a custom API, and its removal", async () => {
     const before = await admin({ kind: "models.snapshot" });
     expect(before.ok).toBe(true);
+    const credentials = await admin({ kind: "credentials.describe" });
+    expect(credentials.ok).toBe(true);
+    expect(credentials.value.sakura).toHaveProperty("configured");
+    expect(credentials.value.sakura).toHaveProperty("writable");
     const official = before.value.rows.find((row: { provider: string }) => row.provider === "deepseek-official");
     expect(official).toMatchObject({ settingsNs: "llm-deepseek", configured: true });
     const piAi = before.value.namespaces["llm-pi-ai"];
     expect(piAi.protocols).toContain("openai-completions");
     expect(piAi.reasoningLevels).toContain("high");
     expect(piAi.retryModes.map((mode: { mode: string }) => mode.mode)).toEqual(["normal", "always"]);
+    expect(before.value.rows.find((row: { provider: string }) => row.provider === "sakura-ai-engine")).toMatchObject({
+      displayName: "Sakura AI Engine",
+      settingsNs: "llm-sakura-ai-engine",
+      active: true,
+    });
+    const sakuraModels = await admin({ kind: "route.models", provider: "sakura-ai-engine" });
+    expect(sakuraModels.ok).toBe(true);
+    expect(sakuraModels.value.models.map((model: { id: string }) => model.id)).toEqual([
+      "gpt-oss-120b",
+      "preview/gemma-4-31B-it",
+      "preview/Qwen3.6-35B-A3B",
+      "preview/Kimi-K2.7-Code",
+      "preview/GLM-5.3-Flash",
+      "preview/DeepSeek-V4.1-Flash-1017",
+    ]);
 
     const keyed = await admin({ kind: "models.apply", steps: [{ kind: "credential.set", ref: "DEEPSEEK_API_KEY", value: "sk-test-123456" }], versions: {} });
     expect(keyed.ok).toBe(true);

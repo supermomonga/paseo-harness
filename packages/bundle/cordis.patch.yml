@@ -50,6 +50,9 @@
     # Experiential Labs' gateway as the "explabs" route, through dsh's pi-ai adapter (ADR 27).
     - id: llm-explabs
       name: '@supermomonga/paseo-harness-bundle/explabs'
+    # Sakura AI Engine's Foundation Model Free Plan as the "sakura-ai-engine" route (ADR 39).
+    - id: llm-sakura-ai-engine
+      name: '@supermomonga/paseo-harness-bundle/sakura-ai-engine'
     # Model Routers as the "router" route: named lists of Routes that take over from one another as
     # quotas and credit run out (ADR 35). The Model Router tab edits its `routers`.
     - id: paseo-harness-router

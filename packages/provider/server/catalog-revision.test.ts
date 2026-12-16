@@ -31,4 +31,23 @@ describe("the catalog revision", () => {
     await write("individual-pro", 4, 4, ["a", "b"]);
     expect(await catalogRevision(home, "1")).not.toBe(upgraded);
   });
+
+  test("follows Sakura AI Engine's key and available models, not when they were read", async () => {
+    home = await mkdtemp(join(tmpdir(), "ph-revision-"));
+    const cache = join(home, "cache", "paseo-harness");
+    await mkdir(cache, { recursive: true });
+    const write = (key: string, fetchedAt: number, ids: string[]) =>
+      writeFile(join(cache, "sakura-ai-engine-catalog.json"), JSON.stringify({ format: 1, key, fetchedAt, ids }));
+    const none = await catalogRevision(home, "1");
+    await write("k1", 1, ["a"]);
+    const first = await catalogRevision(home, "1");
+    expect(first).not.toBe(none);
+    await write("k1", 2, ["a"]);
+    expect(await catalogRevision(home, "1")).toBe(first);
+    await write("k1", 3, ["a", "b"]);
+    const more = await catalogRevision(home, "1");
+    expect(more).not.toBe(first);
+    await write("k2", 4, ["a", "b"]);
+    expect(await catalogRevision(home, "1")).not.toBe(more);
+  });
 });

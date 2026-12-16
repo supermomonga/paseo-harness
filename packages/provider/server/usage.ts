@@ -62,3 +62,40 @@ export function createUsageSource(environment: NodeJS.ProcessEnv = process.env):
     },
   };
 }
+
+/** Sakura AI Engine's Foundation Model Free Plan report for Paseo's usage screen. */
+export function sakuraUsageReport(): UsageReport {
+  return {
+    status: "available",
+    planLabel: "Free",
+    windows: [],
+    details: [{ id: "monthly-chat-requests", label: "Monthly chat requests", value: "3,000 included per month · check usage in Sakura's control panel" }],
+  };
+}
+
+/**
+ * Shows Sakura AI Engine's plan label and free monthly allowance in Paseo's usage screen. The
+ * service reports no remaining request count, so no window is invented.
+ */
+export function createSakuraUsageSource(environment: NodeJS.ProcessEnv = process.env): UsageSourceRegistration {
+  return {
+    id: "sakura-ai-engine-plan",
+    label: "Sakura AI Engine",
+    icon: "icon.svg",
+    providers: [PROVIDER_ID],
+    input: z.object({}),
+    async discover() {
+      try {
+        const { sakura } = await runAdminAction({ kind: "credentials.describe" }, environment);
+        return sakura.configured
+          ? [{ key: "sakura-ai-engine-free", label: "Foundation Model Free Plan", harness: "Paseo Harness", provider: PROVIDER_ID, input: {} }]
+          : [];
+      } catch {
+        return [];
+      }
+    },
+    async fetch() {
+      return sakuraUsageReport();
+    },
+  };
+}

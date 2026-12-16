@@ -4,6 +4,7 @@ import {
   addableProvider,
   adoptChosen,
   adoptPicked,
+  catalogLayout,
   chosenPicked,
   chosenProblem,
   commandCodeCandidates,
@@ -13,6 +14,7 @@ import {
   formatCapacity,
   initialEfforts,
   keyView,
+  layoutOf,
   listedProvider,
   modelFailure,
   nextLevel,
@@ -276,6 +278,13 @@ describe("Command Code's model choice", () => {
     expect(chosenProblem("c", models, false)).toBe("Not listed: needs the Pro plan or higher");
     expect(chosenProblem("x", models, false)).toBe("Not in Command Code's catalog");
     expect(chosenProblem("x", undefined, false)).toBeUndefined();
+    expect(chosenProblem("x", models, false, "sakura-ai-engine")).toBe("Not in Sakura AI Engine's model list");
+  });
+
+  test("recognizes the bundled Sakura AI Engine route as a catalog route", () => {
+    const layout = layoutOf("llm-sakura-ai-engine");
+    expect(layout).toBe("sakura-ai-engine");
+    expect(catalogLayout(layout)).toBe(true);
   });
 });
 

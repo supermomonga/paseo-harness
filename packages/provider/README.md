@@ -16,7 +16,7 @@ Paseo Harness is a [Paseo](https://paseo.sh) plugin that adds an agent provider 
 - **Child agents are Paseo agents**, archived with their parent.
 - **Paseo's tools in every session**: Paseo's MCP servers, including tools from other Paseo plugins.
 - **Permission modes and plan mode**, with Paseo's approvals and plan review.
-- **Any model provider**: DeepSeek's API, dsh's provider catalog, Command Code, Experiential Labs, or any compatible endpoint.
+- **Any model provider**: DeepSeek's API, dsh's provider catalog, Command Code, Experiential Labs, Sakura AI Engine, or any compatible endpoint.
 - **Plan limits at a glance** in Paseo's Usage view.
 - **One-click setup** of its own pinned Node.js and dsh.
 

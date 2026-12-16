@@ -10,9 +10,9 @@ import { Field, IconButton, Line, MONO } from "./kit";
 import { ModelPicker, type PickerState } from "./ModelListEditor";
 
 /**
- * Which of a bundled route's models Paseo lists (ADR 20, ADR 27): every model the key may use, or
- * the ones the user chose, in order. Command Code's models outside the plan are offered nowhere;
- * Experiential Labs lists only what the key may call.
+ * Which of a bundled route's models Paseo lists (ADR 20, ADR 27, ADR 39): every model the key may
+ * use, or the ones the user chose, in order. Command Code's models outside the plan are offered
+ * nowhere; Experiential Labs and Sakura AI Engine list only what the key may call.
  */
 export function RouteModelList({
   provider,
@@ -23,7 +23,7 @@ export function RouteModelList({
   disabled,
   theme,
 }: {
-  /** The route: commandcode or explabs. */
+  /** The route: commandcode, explabs, or sakura-ai-engine. */
   provider: string;
   /** The chosen model IDs; empty lists every model the plan includes. */
   chosen: readonly string[];
@@ -40,6 +40,10 @@ export function RouteModelList({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picker, setPicker] = useState<PickerState | null>(null);
+  const gated = provider === "commandcode";
+  const sakura = provider === "sakura-ai-engine";
+  const label = gated ? "Command Code" : sakura ? "Sakura AI Engine" : "Experiential Labs";
+  const possessive = `${label}${label.endsWith("s") ? "'" : "'s"}`;
 
   const load = async (key: string): Promise<RouteModelsView | undefined> => {
     setLoading(true);
@@ -49,7 +53,7 @@ export function RouteModelList({
       setData({ view, key });
       return view;
     } catch (cause) {
-      setError(describeError(cause, `${provider === "commandcode" ? "Command Code" : "Experiential Labs"}'s models could not be read.`));
+      setError(describeError(cause, `${possessive} models could not be read.`));
       return undefined;
     } finally {
       setLoading(false);
@@ -71,7 +75,7 @@ export function RouteModelList({
     const current = data && data.key === typedKey ? data.view : await load(typedKey);
     if (!current) return;
     const offered = commandCodeCandidates(current.models, zdrOnly);
-    if (offered.length === 0) setError(provider === "commandcode" ? "Command Code listed no models for this plan." : "Experiential Labs listed no models for this key.");
+    if (offered.length === 0) setError(`${label} listed no models for ${gated ? "this plan" : "this key"}.`);
     else setPicker({ candidates: offered, picked: chosenPicked(chosen, offered), search: "" });
   };
 
@@ -83,16 +87,14 @@ export function RouteModelList({
     onChange(next);
   };
 
-  // Command Code's plans gate its models; Experiential Labs lists only what the key may call.
-  const gated = provider === "commandcode";
-  const label = gated ? "Command Code" : "Experiential Labs";
   const planLine = (() => {
-    if (!view) return loading ? (gated ? "Reading your plan…" : "Reading the models your key may call…") : undefined;
+    if (!view)
+      return loading ? (gated ? "Reading your plan…" : sakura ? `Loading ${possessive} models…` : "Reading the models your key may call…") : undefined;
     if (!view.catalog)
       return gated
         ? "Command Code's model catalog could not be read; the list follows it once it can."
-        : "Experiential Labs' model list could not be read. Enter or check the API key; the list follows it once it can.";
-    if (!gated) return `Your key may call ${view.models.length} models.`;
+        : `${possessive} model list could not be read. Enter or check the API key; the list follows it once it can.`;
+    if (!gated) return sakura ? `${label} lists ${view.models.length} models.` : `Your key may call ${view.models.length} models.`;
     if (view.plan === undefined) return "The plan could not be read, so every model is listed. Enter or check the API key.";
     if (view.plan === null) return "No plan is active, so every model is listed.";
     const left = view.models.length - included;
@@ -105,7 +107,9 @@ export function RouteModelList({
       info={
         gated
           ? "Paseo's model list shows the models your Command Code plan includes. Choose models to list only those, in the order shown here. Models your plan does not include are left out of both."
-          : `Paseo's model list shows every model your ${label} key may call. Choose models to list only those, in the order shown here.`
+          : sakura
+            ? `Paseo's model list shows the ${label} models that support tool calls. Choose models to list only those, in the order shown here.`
+            : `Paseo's model list shows every model your ${label} key may call. Choose models to list only those, in the order shown here.`
       }
       theme={theme}
     >
@@ -120,7 +124,13 @@ export function RouteModelList({
           <ModelPicker
             picker={picker}
             wouldEmpty={picker.candidates.every((candidate) => !picker.picked.has(candidate.id))}
-            note={gated ? "These are the models your plan includes. Checked models make up Paseo's list." : "These are the models your key may call. Checked models make up Paseo's list."}
+            note={
+              gated
+                ? "These are the models your plan includes. Checked models make up Paseo's list."
+                : sakura
+                  ? `These are the ${label} models. Checked models make up Paseo's list.`
+                  : "These are the models your key may call. Checked models make up Paseo's list."
+            }
             onChange={setPicker}
             onAdopt={() => {
               onChange(adoptChosen(chosen, picker.candidates, picker.picked));
@@ -131,13 +141,17 @@ export function RouteModelList({
         ) : null}
         {chosen.length === 0 ? (
           <Line
-            text={`Paseo lists every model your ${gated ? "plan includes" : "key may call"}${zdrOnly ? " that supports zero data retention" : ""}${view?.catalog ? ` (${candidates.length})` : ""}.`}
+            text={
+              sakura
+                ? `Paseo lists every ${label} model${view?.catalog ? ` (${candidates.length})` : ""}.`
+                : `Paseo lists every model your ${gated ? "plan includes" : "key may call"}${zdrOnly ? " that supports zero data retention" : ""}${view?.catalog ? ` (${candidates.length})` : ""}.`
+            }
             theme={theme}
           />
         ) : (
           <View style={{ gap: 4 }}>
             {chosen.map((id, index) => {
-              const problem = chosenProblem(id, view?.catalog ? view.models : undefined, zdrOnly);
+              const problem = chosenProblem(id, view?.catalog ? view.models : undefined, zdrOnly, provider);
               const name = nameOf(id);
               return (
                 <View

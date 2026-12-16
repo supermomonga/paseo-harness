@@ -19,7 +19,7 @@
 
 Paseo Harness is a [Paseo](https://paseo.sh) plugin that adds an agent provider made to run inside Paseo. Its agents work through Paseo itself: their steps are Paseo's timeline cards, their subagents are Paseo agents, and their approvals, plans, tools, and usage go through Paseo's own UI.
 
-Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh), so you can use DeepSeek's API, providers from dsh's catalog, Command Code, Experiential Labs, or any OpenAI-, Anthropic-, or Gemini-compatible endpoint.
+Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh), so you can use DeepSeek's API, providers from dsh's catalog, Command Code, Experiential Labs, Sakura AI Engine, or any OpenAI-, Anthropic-, or Gemini-compatible endpoint.
 
 ## Features
 
@@ -30,7 +30,7 @@ Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepse
 - **Goals, background jobs, and the trajectory**: pills above the composer and panels to follow long-running work, and "Rewind to this message".
 - **Any model provider**: add providers, keys, endpoints, model lists, reasoning levels, retry policies, and per-provider proxies on the plugin's **Models** tab.
 - **Model Routers**: pick a named list of models as the agent's model. When one plan's quota or credit runs out, the next model takes over within the same request, and the Router goes back when the plan recovers.
-- **Plan limits at a glance**: OpenCode Go, Command Code, and Experiential Labs usage, and your DeepSeek balance, in Paseo's Usage view.
+- **Plan limits at a glance**: OpenCode Go, Command Code, and Experiential Labs usage, your DeepSeek balance, and Sakura AI Engine's **Free** plan label, in Paseo's Usage view.
 - **One-click setup**: the plugin installs its own pinned Node.js and dsh. Your own `~/.dsh` is never read or written.
 
 <details>
@@ -108,7 +108,7 @@ The **Models** tab works like the Models page of dsh's web app:
 
 - **Add provider** adds a provider from dsh's catalog (OpenAI, Anthropic, OpenRouter, Groq, and others), the official DeepSeek API, or a custom endpoint that speaks the OpenAI, Anthropic, or Gemini API.
 - **Edit** sets or clears the key, and under **Customized settings** the base URL, the retry policy, the model list, and an HTTP or HTTPS proxy for that provider only.
-- **Command Code** and **Experiential Labs** are built in. Enter the key on the tab, or set `COMMANDCODE_API_KEY` or `EXPLABS_API_KEY` in the daemon's environment. Paseo lists only the models your plan or key can use, and you can choose which of them to list.
+- **Command Code**, **Experiential Labs**, and **Sakura AI Engine** are built in. Enter the key or account token on the tab, or set `COMMANDCODE_API_KEY`, `EXPLABS_API_KEY`, or `SAKURA_AI_ENGINE_API_KEY` in the daemon's environment. Paseo lists only the models your plan or key can use, and you can choose which of them to list. Sakura AI Engine is set up for its Foundation Model Free Plan: models without tool calls are left out. Paseo's Usage view shows its **Free** plan label and the 3,000 monthly chat requests; the used count is shown in Sakura's control panel rather than through its API.
 - For **OpenCode Go**, **Command Code**, and **Experiential Labs**, the tab and Paseo's Usage view show how much of the plan's limits is used.
 
 Keys are kept in dsh's own credentials file and are only shown masked. Other settings are saved to a settings file, whose path the tab shows, and new sessions use them.

@@ -2,7 +2,8 @@ import type { Context } from "@deepseek-ai/cordis";
 import type { RouteModels } from "../../provider/server/protocol.js";
 import { fetchPlan, loadCatalog, loadPlan, planIncludes, planName, type PlanReading } from "./commandcode-catalog.js";
 import { loadExplabsCatalog } from "./explabs-catalog.js";
-import { providerKey } from "./quota.js";
+import { providerKey, profileKey } from "./quota.js";
+import { availableModels, KEY_REFS as SAKURA_KEY_REFS, loadSakuraCatalog } from "./sakura-catalog.js";
 
 /**
  * Command Code's visible models with the key's plan, for the Models tab's model picker (ADR 20).
@@ -48,5 +49,21 @@ export async function explabsModels(ctx: Context, typedKey: string | undefined):
   return {
     catalog: catalog !== undefined,
     models: (catalog?.models ?? []).map((model) => ({ id: model.id, name: model.name, zdr: model.zdr, included: true })),
+  };
+}
+
+/**
+ * Sakura AI Engine's documented tool-capable models, narrowed to what the key may call when its
+ * model list can be read (ADR 39). Without a key or a list, the manual's free-plan models serve.
+ */
+export async function sakuraModels(ctx: Context, typedKey: string | undefined): Promise<RouteModels> {
+  const log = (message: string) => ctx.logger.warn(`route.models: ${message}`);
+  const typed = typedKey?.trim() || undefined;
+  const key = typed ?? (await profileKey(ctx, "llm-sakura-ai-engine", [], SAKURA_KEY_REFS));
+  const catalog = key === undefined ? undefined : await loadSakuraCatalog(key, log, { fresh: typed !== undefined });
+  return {
+    // The manual's list always exists, even when the key's own list could not be read.
+    catalog: true,
+    models: availableModels(catalog).map((model) => ({ id: model.id, name: model.name, zdr: true, included: true })),
   };
 }

@@ -36,3 +36,4 @@
 * [36. Let a Model Router hide its Routes from the model picker](0036-let-a-model-router-hide-its-routes-from-the-model-picker.md)
 * [37. Show background job completions as synthetic tool calls](0037-show-background-job-completions-as-synthetic-tool-calls.md)
 * [38. Keep the session log upload off by default](0038-keep-the-session-log-upload-off-by-default.md)
+* [39. Bundle a Sakura AI Engine provider for its Foundation Model Free Plan](0039-bundle-a-sakura-ai-engine-provider-for-its-foundation-model-free-plan.md)

@@ -252,23 +252,28 @@ export function commandCodeUsage(creditsBody: unknown, subscriptionBody: unknown
 export const quotaSupported = (provider: string): boolean => provider in SOURCES;
 
 /** The credential reference a provider's profile names, else its fallbacks. */
-function keyRefs(ctx: Context, _provider: string, source: QuotaSource): string[] {
-  const descriptor = ctx.settings.describe({ redactSecrets: true }).find((candidate) => String(candidate.ns) === source.profile.ns);
+function keyRefs(ctx: Context, ns: string, path: readonly string[], fallbackRefs: readonly string[]): string[] {
+  const descriptor = ctx.settings.describe({ redactSecrets: true }).find((candidate) => String(candidate.ns) === ns);
   let profile = descriptor?.value as { apiKeyEnv?: unknown } | undefined;
-  for (const key of source.profile.path) profile = (profile as Record<string, unknown> | undefined)?.[key] as { apiKeyEnv?: unknown } | undefined;
+  for (const key of path) profile = (profile as Record<string, unknown> | undefined)?.[key] as { apiKeyEnv?: unknown } | undefined;
   const named = typeof profile?.apiKeyEnv === "string" && profile.apiKeyEnv !== "" ? [profile.apiKeyEnv] : [];
-  return [...named, ...source.fallbackRefs.filter((ref) => !named.includes(ref))];
+  return [...named, ...fallbackRefs.filter((ref) => !named.includes(ref))];
+}
+
+/** The key dsh stores for a provider profile, trying its named reference and fallbacks. */
+export async function profileKey(ctx: Context, ns: string, path: readonly string[], fallbackRefs: readonly string[]): Promise<string | undefined> {
+  for (const ref of keyRefs(ctx, ns, path, fallbackRefs)) {
+    const key = (await ctx.credentials.resolve(credentialRef(ref)).catch(() => undefined))?.value;
+    if (key) return key;
+  }
+  return undefined;
 }
 
 /** The key dsh stores for a provider whose usage this harness reads. */
 export async function providerKey(ctx: Context, provider: string): Promise<string | undefined> {
   const source = SOURCES[provider];
   if (source === undefined) return undefined;
-  for (const ref of keyRefs(ctx, provider, source)) {
-    const key = (await ctx.credentials.resolve(credentialRef(ref)).catch(() => undefined))?.value;
-    if (key) return key;
-  }
-  return undefined;
+  return profileKey(ctx, source.profile.ns, source.profile.path, source.fallbackRefs);
 }
 
 /** Reads one provider's subscription usage with the key dsh stores for it. */

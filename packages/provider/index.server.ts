@@ -8,7 +8,7 @@ import { ChildAgents } from "./server/children.js";
 import { QuotaStore, registerQuota } from "./server/quota.js";
 import { agentsUsingRouters, RouterHub } from "./server/router.js";
 import { createModelsHandlers } from "./server/models.js";
-import { createUsageSource } from "./server/usage.js";
+import { createSakuraUsageSource, createUsageSource } from "./server/usage.js";
 import { SessionDirectory } from "./server/connection.js";
 import { errorMessage } from "./server/errors.js";
 import { BUNDLE_VERSION } from "./server/generated/bundle-files.js";
@@ -131,6 +131,7 @@ export default function contribute(server: PluginServerContext): () => void {
     return { ...router.state(), inUse };
   });
   server.registerUsageSource(createUsageSource(environment));
+  server.registerUsageSource(createSakuraUsageSource(environment));
 
   return () => {
     stopQuota();

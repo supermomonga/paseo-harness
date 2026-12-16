@@ -8,7 +8,7 @@ import type { CredentialState, ProviderRow, RetryFieldSpec, SettingsOp } from ".
 import { apiKeyFailure, deriveKeyRef, GEMINI, protocolNeedsKey } from "./provider-rules.js";
 
 export type JsonObject = Record<string, unknown>;
-export type Layout = "deepseek" | "pi-ai" | "commandcode" | "explabs" | "unknown";
+export type Layout = "deepseek" | "pi-ai" | "commandcode" | "explabs" | "sakura-ai-engine" | "unknown";
 
 export const isPlainObject = (value: unknown): value is JsonObject =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -21,10 +21,21 @@ export function stringAt(value: unknown, key: string): string | undefined {
 }
 
 export const layoutOf = (ns: string): Layout =>
-  ns === "llm-deepseek" ? "deepseek" : ns === "llm-pi-ai" ? "pi-ai" : ns === "llm-commandcode" ? "commandcode" : ns === "llm-explabs" ? "explabs" : "unknown";
+  ns === "llm-deepseek"
+    ? "deepseek"
+    : ns === "llm-pi-ai"
+      ? "pi-ai"
+      : ns === "llm-commandcode"
+        ? "commandcode"
+        : ns === "llm-explabs"
+          ? "explabs"
+          : ns === "llm-sakura-ai-engine"
+            ? "sakura-ai-engine"
+            : "unknown";
 
-/** Bundled routes whose models come from the provider's own catalog, chosen with the model picker (ADR 20, ADR 27). */
-export const catalogLayout = (layout: Layout): layout is "commandcode" | "explabs" => layout === "commandcode" || layout === "explabs";
+/** Bundled routes whose models come from the provider's own catalog, chosen with the model picker (ADR 20, ADR 27, ADR 39). */
+export const catalogLayout = (layout: Layout): layout is "commandcode" | "explabs" | "sakura-ai-engine" =>
+  layout === "commandcode" || layout === "explabs" || layout === "sakura-ai-engine";
 
 export const clone = <T>(value: T): T => (value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T));
 
@@ -572,10 +583,15 @@ export function adoptChosen(chosen: readonly string[], candidates: readonly Cand
 }
 
 /** Why a chosen model is not listed, or undefined when it is. */
-export function chosenProblem(id: string, models: readonly CommandCodeModelFacts[] | undefined, zdrOnly: boolean): string | undefined {
+export function chosenProblem(id: string, models: readonly CommandCodeModelFacts[] | undefined, zdrOnly: boolean, provider = "commandcode"): string | undefined {
   if (models === undefined) return undefined;
   const model = models.find((candidate) => candidate.id === id);
-  if (model === undefined) return "Not in Command Code's catalog";
+  if (model === undefined)
+    return provider === "commandcode"
+      ? "Not in Command Code's catalog"
+      : provider === "sakura-ai-engine"
+        ? "Not in Sakura AI Engine's model list"
+        : "Not in Experiential Labs' model list";
   if (!model.included) return model.needsPlan ? `Not listed: needs the ${model.needsPlan} plan or higher` : "Not listed: your plan does not include it";
   if (zdrOnly && !model.zdr) return "Not listed: no zero data retention";
   return undefined;
