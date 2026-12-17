@@ -3,7 +3,8 @@
 // set PASEO_HARNESS_NODE and PASEO_HARNESS_DSH, or install them with mise (see mise.toml).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { zstdDecompressSync } from "node:zlib";
 import { createServer as createHttpServer, request as httpRequest } from "node:http";
 import { connect as connectTcp } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
@@ -13,6 +14,7 @@ import type { ProviderEvent, ProviderInput } from "@getpaseo/plugin/server/provi
 import type { HarnessSessionContext, HarnessState } from "../../provider/server/protocol.js";
 import { HarnessProcess } from "../../provider/server/harness-process.js";
 import { profileDirectory, provisionProfile } from "../../provider/server/runtime/profile.js";
+import { resolveMemoryProject } from "../../provider/server/memory-store.js";
 
 const MISE = join(process.env.HOME ?? "", ".local", "share", "mise", "installs");
 const node = process.env.PASEO_HARNESS_NODE ?? join(MISE, "node", "24.22.3", "bin", "node");
@@ -754,7 +756,7 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
   test("asks before a shell command in the Ask mode and remembers 'allow for this session'", async () => {
     const shell = await startMockLlmServer({
       apiKey: "mock-key",
-      sequence: ["tool_call_success", "success", "tool_call_success", "success"],
+      sequence: ["tool_call_success", "success", "tool_call_success", "success", "tool_call_success", "success"],
       repeatLast: true,
       toolName: "bash",
       toolArguments: JSON.stringify({ command: "echo paseo-harness", description: "echo" }),
@@ -1115,4 +1117,249 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     expect(config.config.mode).toBe("auto-review");
     await session.process.close();
   }, 120_000);
+
+  const isolatedEnv = (home: string, cwd: string, baseURL: string) => ({
+    ...baseEnv,
+    DSH_TELEMETRY_MODE: "DISABLED",
+    DEEPSEEK_API_KEY: "mock-key",
+    DEEPSEEK_BASE_URL: `${baseURL}/v1`,
+    PASEO_HARNESS_COMMANDCODE_CATALOG: "off",
+    PASEO_HARNESS_EXPLABS_CATALOG: "off",
+    PASEO_HARNESS_SAKURA_CATALOG: "off",
+  });
+
+  const openIsolated = async (
+    session: Session,
+    cwd: string,
+    mode: string,
+  ) => {
+    await session.process.ready;
+    session.send(
+      {
+        type: "session.open",
+        requestId: "open",
+        sessionId: "s",
+        history: "skip",
+        config: { cwd, env: {}, mcpServers: {}, settings: {}, persist: true, mode, model: "deepseek-official/deepseek-flash" },
+      },
+      CONTEXT,
+    );
+    await session.next("session.ready");
+  };
+
+  const promptIsolated = async (session: Session, id: string, text: string) => {
+    session.send({
+      type: "session.prompt",
+      sessionId: "s",
+      prompt: { clientMessageId: id, delivery: "auto", input: { type: "message", content: [{ type: "text", text }] } },
+    });
+    const result = await session.next("session.prompt_result", (event) => event.clientMessageId === id);
+    return session.next("session.turn", (event) => event.turnId === (result.result as { turnId: string }).turnId && event.state !== "started", 90_000);
+  };
+
+  const waitFor = async (check: () => Promise<boolean>, message: string, timeoutMs = 20_000) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (await check()) return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error(`timed out waiting for ${message}`);
+  };
+
+  const decompressZstdFrames = (buffer: Buffer): string => {
+    const magic = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
+    const starts: number[] = [];
+    for (let offset = 0; offset < buffer.length; ) {
+      const found = buffer.indexOf(magic, offset);
+      if (found < 0) break;
+      starts.push(found);
+      offset = found + magic.length;
+    }
+    return starts
+      .map((start, index) => zstdDecompressSync(buffer.subarray(start, starts[index + 1] ?? buffer.length)).toString("utf8"))
+      .join("");
+  };
+
+  test("injects auto memory and runs an opt-in extraction that saves a topic", async () => {
+    const isolatedHome = await mkdtemp(join(tmpdir(), "ph-memory-e2e-home-"));
+    const isolatedWork = await mkdtemp(join(tmpdir(), "ph-memory-e2e-work-"));
+    const extractionResponse = {
+      memories: [
+        {
+          name: "feedback-testing",
+          title: "Use a real database in tests",
+          description: "Integration tests need a real database",
+          type: "feedback",
+          body: "Integration tests must hit a real database.\n\n**Why:** mocked tests missed a migration failure.\n**How to apply:** when adding database tests.",
+        },
+      ],
+    };
+    const memoryLlm = await startMockLlmServer({
+      apiKey: "mock-key",
+      sequence: ["success", "success"],
+      repeatLast: true,
+      successText: JSON.stringify(extractionResponse),
+      chunkSize: 4,
+    });
+    let session: Session | undefined;
+    try {
+      await provisionProfile({ home: isolatedHome, node, entry });
+      await mkdir(join(isolatedHome, "memory"), { recursive: true });
+      await writeFile(
+        join(isolatedHome, "memory", "settings.json"),
+        `${JSON.stringify({ autoMemoryEnabled: true, autoExtractEnabled: true }, null, 2)}\n`,
+      );
+      const harness = HarnessProcess.spawn(
+        { node, entry, home: isolatedHome },
+        { role: "session", cwd: isolatedWork, env: isolatedEnv(isolatedHome, isolatedWork, memoryLlm.baseURL) },
+      );
+      session = new Session(harness);
+      await openIsolated(session, isolatedWork, "workspace-write");
+      const state = await session.state((candidate) => candidate.memory?.projectKey !== undefined, 30_000);
+      const project = await resolveMemoryProject(isolatedHome, isolatedWork);
+      expect(state.memory?.projectKey).toBe(project.key);
+      const done = await promptIsolated(session, "m1", "Remember that integration tests need a real database.");
+      expect(done.state).toBe("completed");
+      await waitFor(
+        async () => existsSync(join(project.projectDir, "feedback-testing.md")),
+        "the extracted memory topic",
+      );
+      const topic = await readFile(join(project.projectDir, "feedback-testing.md"), "utf8");
+      expect(topic).toContain('name: "feedback-testing"');
+      expect(topic).toContain('type: "feedback"');
+      expect(topic).toContain("Integration tests must hit a real database.");
+      expect(await readFile(project.indexFile, "utf8")).toBe(
+        "- [Use a real database in tests](feedback-testing.md) — Integration tests need a real database",
+      );
+      await waitFor(
+        async () => {
+          try {
+            const state = JSON.parse(await readFile(project.stateFile, "utf8")) as { lastExtraction?: { outcome?: string; saved?: string[] } };
+            return state.lastExtraction?.outcome === "saved" && state.lastExtraction.saved?.includes("feedback-testing") === true;
+          } catch {
+            return false;
+          }
+        },
+        "the extraction state record",
+      );
+      expect(memoryLlm.requests.length).toBeGreaterThanOrEqual(2);
+      const firstRequest = JSON.stringify(memoryLlm.requests[0]!.body);
+      expect(firstRequest).toContain("Auto memory");
+      expect(firstRequest).toContain("memory_read");
+      expect(firstRequest).toContain("memory_save");
+      expect(memoryLlm.requests[0]!.attempt).toBe(1);
+      session.send({ type: "session.close", requestId: "close-memory", sessionId: "s" });
+      await session.next("request.completed", (event) => event.requestId === "close-memory", 60_000);
+      await session.process.close();
+      session = undefined;
+      const sessionRoot = join(isolatedHome, "sessions");
+      await waitFor(async () => existsSync(sessionRoot), "the persisted session log");
+      const logs = (await readdir(sessionRoot, { recursive: true })).filter((path) => path.endsWith(".jsonl.zstd"));
+      expect(logs.length).toBeGreaterThan(0);
+      const text = decompressZstdFrames(await readFile(join(sessionRoot, logs[0]!)));
+      expect(text).toContain("plugin:paseo-memory/extraction-request");
+      expect(text).toContain("plugin:paseo-memory/extraction-result");
+    } finally {
+      await session?.process.close().catch(() => {});
+      await memoryLlm.close();
+      await rm(isolatedHome, { recursive: true, force: true });
+      await rm(isolatedWork, { recursive: true, force: true });
+    }
+  }, 240_000);
+
+  test("saves a memory through a tool without an extra sandbox root and refuses it in Read Only mode", async () => {
+    const isolatedHome = await mkdtemp(join(tmpdir(), "ph-memory-tool-home-"));
+    const isolatedWork = await mkdtemp(join(tmpdir(), "ph-memory-tool-work-"));
+    const args = {
+      name: "user-role",
+      title: "Backend engineer",
+      description: "The user works on backend services",
+      type: "user",
+      body: "The user works on backend services.",
+    };
+    const toolLlm = await startMockLlmServer({
+      apiKey: "mock-key",
+      sequence: ["tool_call_success", "success", "tool_call_success", "success"],
+      repeatLast: true,
+      successText: "Saved.",
+      toolName: "memory_save",
+      toolArguments: JSON.stringify(args),
+      chunkSize: 4,
+    });
+    let session: Session | undefined;
+    try {
+      await provisionProfile({ home: isolatedHome, node, entry });
+      const harness = HarnessProcess.spawn(
+        { node, entry, home: isolatedHome },
+        { role: "session", cwd: isolatedWork, env: isolatedEnv(isolatedHome, isolatedWork, toolLlm.baseURL) },
+      );
+      session = new Session(harness);
+      await openIsolated(session, isolatedWork, "workspace-write");
+      const project = await resolveMemoryProject(isolatedHome, isolatedWork);
+      expect((await promptIsolated(session, "m1", "Remember that I work on backend services.")).state).toBe("completed");
+      await waitFor(async () => existsSync(join(project.projectDir, "user-role.md")), "the tool-created memory");
+      expect(await readFile(join(project.projectDir, "user-role.md"), "utf8")).toContain("The user works on backend services.");
+      expect(session.events.some((event) => event.type === "session.permission")).toBe(false);
+      await session.process.close();
+      session = undefined;
+
+      const readOnlyWork = await mkdtemp(join(tmpdir(), "ph-memory-readonly-work-"));
+      try {
+        await provisionProfile({ home: isolatedHome, node, entry });
+        const readOnlyHarness = HarnessProcess.spawn(
+          { node, entry, home: isolatedHome },
+          { role: "session", cwd: readOnlyWork, env: isolatedEnv(isolatedHome, readOnlyWork, toolLlm.baseURL) },
+        );
+        const readOnly = new Session(readOnlyHarness);
+        await openIsolated(readOnly, readOnlyWork, "read-only");
+        expect((await promptIsolated(readOnly, "m2", "Try to save this memory.")).state).toBe("completed");
+        const readOnlyProject = await resolveMemoryProject(isolatedHome, readOnlyWork);
+        expect(existsSync(join(readOnlyProject.projectDir, "user-role.md"))).toBe(false);
+        await readOnly.process.close();
+      } finally {
+        await rm(readOnlyWork, { recursive: true, force: true });
+      }
+
+      const askWork = await mkdtemp(join(tmpdir(), "ph-memory-ask-work-"));
+      const askLlm = await startMockLlmServer({
+        apiKey: "mock-key",
+        sequence: ["tool_call_success", "success"],
+        repeatLast: true,
+        successText: "Saved.",
+        toolName: "memory_save",
+        toolArguments: JSON.stringify(args),
+        chunkSize: 4,
+      });
+      try {
+        await provisionProfile({ home: isolatedHome, node, entry });
+        const askHarness = HarnessProcess.spawn(
+          { node, entry, home: isolatedHome },
+          { role: "session", cwd: askWork, env: isolatedEnv(isolatedHome, askWork, askLlm.baseURL) },
+        );
+        const ask = new Session(askHarness);
+        await openIsolated(ask, askWork, "ask");
+        const pending = promptIsolated(ask, "m3", "Remember that I work on backend services.");
+        const permission = await ask.next("session.permission", (event) => event.request.kind === "tool" && event.request.name === "memory_save", 60_000);
+        expect(permission.request.kind).toBe("tool");
+        ask.send({
+          type: "session.permission",
+          sessionId: "s",
+          permissionId: permission.request.id,
+          response: { behavior: "allow", selectedActionId: "allow_once" },
+        });
+        expect((await pending).state).toBe("completed");
+        const askProject = await resolveMemoryProject(isolatedHome, askWork);
+        await waitFor(async () => existsSync(join(askProject.projectDir, "user-role.md")), "the Ask-approved memory");
+        await ask.process.close();
+      } finally {
+        await askLlm.close();
+        await rm(askWork, { recursive: true, force: true });
+      }
+    } finally {
+      await session?.process.close().catch(() => {});
+      await toolLlm.close();
+      await rm(isolatedHome, { recursive: true, force: true });
+      await rm(isolatedWork, { recursive: true, force: true });
+    }
+  }, 240_000);
 });

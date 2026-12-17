@@ -596,6 +596,8 @@ export interface HarnessState {
   jobs: JobSummary[];
   /** The Model Router the agent uses, or null when it uses a Route directly (ADR 35). */
   router: AgentRouterState | null;
+  /** The project's auto memory key, reported so the Memory panel can locate the store offline. */
+  memory?: { projectKey: string };
 }
 
 export interface JobOutputChunk {

@@ -2,6 +2,7 @@ import type { PluginAgentCommandContext, PluginClientContext } from "@getpaseo/p
 import { followAgentStates } from "./client/agent-pills";
 import { GoalPopover } from "./client/goal";
 import { JobsPanel } from "./client/jobs";
+import { MemoryPanel } from "./client/memory";
 import { PluginsTab } from "./client/plugins-tab";
 import { RouterPopover } from "./client/router-pill";
 import { RouterTab } from "./client/router-tab";
@@ -12,7 +13,7 @@ import { TrajectoryPanel } from "./client/trajectory";
 const PROVIDER = "paseo-harness";
 
 /** Opens one of this plugin's agent panels, for paseo-harness agents only. */
-function opener(panel: "jobs" | "trajectory") {
+function opener(panel: "jobs" | "memory" | "trajectory") {
   return ({ agent, openPanel }: PluginAgentCommandContext) => {
     if (agent.provider !== PROVIDER) throw new Error("This works in paseo-harness agents only.");
     openPanel(panel, { location: "explorer" });
@@ -27,6 +28,7 @@ export default function contribute(client: PluginClientContext): () => void {
     client.addSettingsScreen({ id: "plugins", title: "Plugins", icon: "Puzzle", Component: PluginsTab }),
     client.addAgentPanel({ id: "trajectory", title: "Trajectory", icon: "ChartGantt", locations: ["explorer", "workspace"], Component: TrajectoryPanel }),
     client.addAgentPanel({ id: "jobs", title: "Background jobs", icon: "SquareTerminal", locations: ["explorer", "workspace"], Component: JobsPanel }),
+    client.addAgentPanel({ id: "memory", title: "Memory", icon: "Brain", locations: ["explorer", "workspace"], Component: MemoryPanel }),
     client.addCommandCenterItem({
       id: "open-trajectory",
       title: "Show the paseo-harness trajectory",
@@ -45,6 +47,15 @@ export default function contribute(client: PluginClientContext): () => void {
     }),
     client.addSlashCommand({ name: "trajectory", description: "Show the paseo-harness trajectory", argumentHint: "", context: "agent", onSubmit: opener("trajectory") }),
     client.addSlashCommand({ name: "jobs", description: "Show paseo-harness background jobs", argumentHint: "", context: "agent", onSubmit: opener("jobs") }),
+    client.addSlashCommand({ name: "memory", description: "View and edit paseo-harness auto memory", argumentHint: "", context: "agent", onSubmit: opener("memory") }),
+    client.addCommandCenterItem({
+      id: "open-memory",
+      title: "Show paseo-harness auto memory",
+      icon: "Brain",
+      keywords: ["memory", "memories", "auto memory", "dsh"],
+      context: "agent",
+      onSelect: opener("memory"),
+    }),
     followAgentStates(client, GoalPopover, RouterPopover),
   ];
   return () => {

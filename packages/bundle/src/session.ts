@@ -42,6 +42,7 @@ import { ChildDirectory, registerSubagentTools, settledNoticeText } from "./suba
 import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
 import { toolJobsNoticeItem } from "./tool-jobs-notice.js";
 import type { RouterEvent } from "./router.js";
+import { MemoryController } from "./memory.js";
 
 declare module "@deepseek-ai/dsh-llm" {
   interface MessageSourceMap {
@@ -119,6 +120,7 @@ export class HarnessSession {
   /** The Model Router this agent uses, as its pill shows it (ADR 35). */
   private routerState: AgentRouterState | null = null;
   private routerNotices = 0;
+  private memory: MemoryController | undefined;
 
   constructor(
     private readonly ctx: Context,
@@ -287,6 +289,20 @@ export class HarnessSession {
     agentCtx.on("agent/assistant-stream", ({ agent: streaming, frame }) => {
       if (streaming === agent) this.onStream(frame);
     });
+    if (this.context.depth === 0) {
+      const memory = new MemoryController({
+        ctx: this.ctx,
+        agentCtx,
+        agent,
+        cwd: agent.session.header.cwd ?? config.cwd,
+        depth: this.context.depth,
+        modeId: () => this.mode.id,
+        route: () => this.memoryRoute(),
+        log: (level, message) => this.channel.log(level, message),
+      });
+      this.memory = memory;
+      await memory.setup();
+    }
   }
 
   // --- configuration ------------------------------------------------------------------------
@@ -423,6 +439,7 @@ export class HarnessSession {
         this.structured = { schema: prompt.outputSchema };
         this.syncStructuredTool();
       }
+      await this.memory?.refresh();
       const message = createUserMessage({ content, source: { kind: "user" } }) as UserMessage;
       const running = this.agent.status === "running" && this.turn !== undefined;
       if (running && prompt.delivery === "steer") {
@@ -493,6 +510,7 @@ export class HarnessSession {
         sessionId: this.sessionId,
         persistence: { version: PERSISTENCE_VERSION, data: { dshSessionId: forkedId, allowed: [...this.permissionState.allowed] } },
       });
+      this.memory?.rewind();
       this.channel.emit({ type: "request.completed", requestId });
     } catch (error) {
       this.channel.emit({ type: "request.failed", requestId, error: { message: error instanceof Error ? error.message : String(error) } });
@@ -516,6 +534,7 @@ export class HarnessSession {
       this.permissions.pendingCount === 0 &&
       this.children.running() === 0 &&
       !this.jobs.hasRunning() &&
+      !(this.memory?.busy ?? false) &&
       !(goal?.phase === "active" && goal.activation === "armed");
     this.channel.emit({ type: "session.can_stop_runtime", requestId, sessionId: this.sessionId, canStop });
   }
@@ -540,6 +559,7 @@ export class HarnessSession {
     try {
       if (this.agent.status === "running") this.agent.cancel({ kind: "user" });
       await Promise.race([this.agent.whenIdle(), delay(10_000)]);
+      await this.memory?.close();
       await this.ctx.sessions.flush(this.agent.session);
       await this.handle.dispose();
     } catch (error) {
@@ -645,8 +665,22 @@ export class HarnessSession {
 
   sendState(): void {
     if (this.closed) return;
-    const state: HarnessState = { goal: this.goal.current(), jobs: this.jobs.list(), router: this.routerState };
+    const memory = this.memory?.agentState();
+    const state: HarnessState = {
+      goal: this.goal.current(),
+      jobs: this.jobs.list(),
+      router: this.routerState,
+      ...(memory !== undefined ? { memory } : {}),
+    };
     this.channel.send({ type: "state", state });
+  }
+
+  /** The concrete Route to reuse for auxiliary memory work: never the Router itself. */
+  private memoryRoute(): { provider: string; model: string } | undefined {
+    const route = this.currentRoute();
+    if (route === undefined) return undefined;
+    if (route.provider === ROUTER_PROVIDER) return this.servedRoute();
+    return route;
   }
 
   /** Answers a request from the host on behalf of the plugin's UI. */

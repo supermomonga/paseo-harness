@@ -9,6 +9,7 @@ Paseo Harness 是专为 Paseo 打造的智能体运行框架。使用它的智�
 - dsh 的 `subagent` 和 `workflow` 工具会创建 Paseo 子智能体。子智能体显示在 Paseo 中，并随父智能体一起归档。
 - Paseo 的 MCP 服务器（包括其他 Paseo 插件提供的工具）会连接到每个会话。
 - dsh 的目标（goal）、后台任务和轨迹（trajectory）有各自的输入框胶囊按钮和面板。"回退到此消息"会在该位置分叉 dsh 会话。
+- 自动记忆（Auto memory）为每个仓库提供一份生成的索引和 Markdown 主题文件，保存在 Harness Home 中。根智能体通过专用记忆工具读写；`/memory` 打开 Memory 面板，用于编辑主题并控制每轮完成后自动进行的记忆提取。
 
 模式对应 dsh 的权限预设：Read only、Workspace write（默认）、Ask、Full access 和 Auto review。Auto review 是 dsh 的实验性模式：每次工具调用前由智能体自身的模型进行审查，且不使用沙箱。Plan 是输入框中的独立开关，用于开启 dsh 的计划模式。
 
@@ -33,6 +34,7 @@ Paseo Harness 是专为 Paseo 打造的智能体运行框架。使用它的智�
 - `web_search` 和 `web_fetch` 工具无需密钥。它们会把搜索查询，以及 Direct fetch（从你的机器直接抓取）无法处理的 URL，按顺序发送给已开启的网页提供方，直到有一个返回结果。默认情况下，搜索依次使用 Exa、Parallel、Keenable 和 Firecrawl，抓取依次使用 Jina Reader、Exa、Parallel、Firecrawl 和 Keenable，均无需密钥。Keenable 会记录并保存它在无密钥情况下收到的查询和 URL。TinyFish、Tavily、Brave Search，以及 Exa、Parallel、Firecrawl、Keenable 和 Jina 的密钥版 API，在你添加相应密钥后才会使用；DeepSeek 的搜索和抓取服务默认关闭。你的机器或本地网络上的 URL 只会交给 Direct fetch。请求会以 paseo-harness 的名义标明自己。
 - 用量读取会使用已保存的密钥调用各提供方自己的用量 API：OpenCode Go、Command Code、Experiential Labs 以及 DeepSeek 的余额。会话使用该提供方期间，插件会在每次响应后几秒读取一次，并在 Model Router 向该提供方发出的请求因额度或速率限制失败后立即读取一次；其余时间每 10 分钟读取一次。Sakura AI Engine 会在 Paseo 的用量视图中显示 **Free** 套餐标签和每月 3,000 次聊天请求额度；该服务不提供已用次数，请在 Sakura 的控制面板中查看。插件还会读取 Command Code 和 Experiential Labs 的模型目录以及 Sakura AI Engine 的模型列表。
 - 数据保存在守护进程用户的数据目录中（默认为 `~/.local/share/paseo-harness`，Windows 上为 `%LOCALAPPDATA%\paseo-harness`）：包括运行时，以及包含配置文件、凭据和会话的 dsh 主目录。你自己的 `~/.dsh` 不会被读取或写入。插件更新后，插件会在下一个会话开始前用自带的副本重写配置文件中的 Bundle，你的设置文件会被保留。
+- 自动记忆以纯 Markdown 文件的形式保存在 dsh 主目录的 `memory/` 中。智能体使用的索引和主题会随提示词发送给所选模型提供方，并写入会话日志。开启自动保存记忆后，插件会把最近一轮对话和现有记忆作为额外请求发送给会话当前使用的 Route，消耗其额度；该功能默认关闭，并在 Ask 和 Read only 模式下跳过。记忆存储会拒绝明显的密钥，记忆不会被单独上传，也不与 Claude Code 共享。
 
 ## 限制
 
@@ -40,3 +42,4 @@ Paseo Harness 是专为 Paseo 打造的智能体运行框架。使用它的智�
 - 回退只恢复对话，不恢复文件。
 - 不显示费用，因为 dsh 不计算费用；会显示 token 数、缓存命中率和上下文用量。
 - 目标操作、后台任务输出和轨迹需要智能体的会话正在运行。
+- 自动记忆仅保存在本机：不支持导入 Claude Code 记忆、团队或云端同步、自动整理、外部编辑器以及子智能体专用记忆。子智能体不使用自动记忆；Memory 面板需要 Paseo 仍然知道该智能体。

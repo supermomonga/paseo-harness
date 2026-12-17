@@ -29,6 +29,7 @@ import type { ChildAgents, ChildParent } from "./children.js";
 import { errorMessage, HarnessError } from "./errors.js";
 import { describeExit, HarnessProcess, type HarnessLaunch } from "./harness-process.js";
 import type { PaseoApiHolder } from "./paseo-api.js";
+import type { MemoryProjectDirectory } from "./memory.js";
 
 /** What the Bundle implements. Paseo offers a subset; the negotiated set reaches the Bundle. */
 export const SUPPORTED_CAPABILITIES = [
@@ -56,6 +57,8 @@ export interface ConnectionDependencies {
   readonly quotas?: QuotaStore;
   /** Where Model Routers share what they learn about their Routes (ADR 35). */
   readonly router?: RouterHub;
+  /** The project key each session reported for the Memory panel. */
+  readonly memory?: MemoryProjectDirectory;
   /** Finds the Managed Runtime or its override; throws a HarnessError when there is none. */
   resolveLaunch(): Promise<HarnessLaunch>;
   readonly api: PaseoApiHolder;
@@ -270,7 +273,10 @@ export async function connectHarness(
         case "ready":
           return;
         case "state":
-          if (agentId !== undefined) dependencies.states?.update(agentId, message.state);
+          if (agentId !== undefined) {
+            if (message.state.memory?.projectKey !== undefined) dependencies.memory?.remember(agentId, message.state.memory.projectKey);
+            dependencies.states?.update(agentId, message.state);
+          }
           return;
         case "quota":
           dependencies.quotas?.update(message.reading);

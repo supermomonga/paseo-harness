@@ -9,6 +9,7 @@ For each Paseo session, the plugin starts dsh with its own profile and relays Pa
 - dsh's `subagent` and `workflow` tools create Paseo child agents, which appear in Paseo and are archived with their parent.
 - Paseo's MCP servers, including tools from other Paseo plugins, are connected to every session.
 - dsh's goal, background jobs, and trajectory get their own composer pills and panels. "Rewind to this message" forks the dsh session at that point.
+- Auto memory gives each repository a generated index and Markdown topic files in the Harness Home. Root agents read and save them through dedicated memory tools, and `/memory` opens a Memory panel to edit topics and control the automatic extraction that runs after completed turns.
 
 The modes are dsh's permission presets: Read only, Workspace write (the default), Ask, Full access, and Auto review. Auto review is dsh's experimental mode in which the agent's own model reviews each tool call before it runs, without a sandbox. Plan is a separate composer toggle for dsh's plan mode.
 
@@ -33,6 +34,7 @@ The modes are dsh's permission presets: Read only, Workspace write (the default)
 - The `web_search` and `web_fetch` tools need no key. They send search queries, and URLs that Direct fetch (which fetches from your machine) cannot serve, to the switched-on web providers in order until one answers. By default these are Exa, Parallel, Keenable, and Firecrawl for searches, and Jina Reader, Exa, Parallel, Firecrawl, and Keenable for fetches, all without a key. Keenable logs and stores the queries and URLs it receives without a key. TinyFish, Tavily, Brave Search, and the keyed APIs of Exa, Parallel, Firecrawl, Keenable, and Jina are used once you add their keys; DeepSeek's search and fetch services are off by default. URLs on your machine or local network go only to Direct fetch. Requests identify themselves as paseo-harness.
 - Usage readings call the provider's own usage API with the stored key: OpenCode Go, Command Code, Experiential Labs, and DeepSeek's balance. While a session uses the provider, the plugin reads it a few seconds after each response, and right after a Model Router's request to it fails for a quota or rate limit; otherwise it reads it every 10 minutes. Sakura AI Engine appears in Paseo's Usage view with its **Free** plan label and 3,000 monthly chat requests; the service reports no used count, which is shown in Sakura's control panel. The plugin also reads Command Code's and Experiential Labs' model catalogs and Sakura AI Engine's model list.
 - Data stays in the daemon user's data directory (`~/.local/share/paseo-harness` by default, or `%LOCALAPPDATA%\paseo-harness` on Windows): the runtime, and a dsh home with the profile, credentials, and sessions. Your own `~/.dsh` is never read or written. After a plugin update, the plugin rewrites the profile's Bundle from its own copy before the next session; it keeps your settings file.
+- Auto memory lives in the dsh home's `memory/` directory as plain Markdown files. The index and topics the agent uses are sent to the selected model provider with its prompts and appear in session logs. When auto-save memories is enabled, the plugin sends the recent turn and existing memory as an extra request to the session's current Route, using its quota; it is off by default and is skipped in Ask and Read only modes. Likely secrets are refused by the memory store, and memory is never uploaded separately or shared with Claude Code.
 
 ## Limitations
 
@@ -40,3 +42,4 @@ The modes are dsh's permission presets: Read only, Workspace write (the default)
 - Rewinding restores the conversation, not files.
 - Cost is not shown, because dsh does not compute it. Token counts, cache rate, and context use are.
 - Goal actions, job output, and the trajectory need the agent's session to be running.
+- Auto memory is local to one machine: importing Claude Code memories, team or cloud sync, automatic consolidation, external editors, and subagent-specific memory are not available. Child agents do not use auto memory, and the Memory panel needs an agent Paseo still knows.

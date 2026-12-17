@@ -28,6 +28,7 @@ Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepse
 - **Paseo's tools in every session**: Paseo's MCP servers, including tools from other Paseo plugins, are connected to every session. Paseo's system prompt and agent profiles apply too.
 - **Permission modes and plan mode**: five modes from Read only to Full access, approvals you can remember for the session, and a plan toggle with Paseo's plan review.
 - **Goals, background jobs, and the trajectory**: pills above the composer and panels to follow long-running work, and "Rewind to this message".
+- **Auto memory**: agents can save durable notes in a repository's own memory, and `/memory` opens a panel to review, edit, and clear them and to control automatic extraction.
 - **Any model provider**: add providers, keys, endpoints, model lists, reasoning levels, retry policies, and per-provider proxies on the plugin's **Models** tab.
 - **Model Routers**: pick a named list of models as the agent's model. When one plan's quota or credit runs out, the next model takes over within the same request, and the Router goes back when the plan recovers.
 - **Plan limits at a glance**: OpenCode Go, Command Code, and Experiential Labs usage, your DeepSeek balance, and Sakura AI Engine's **Free** plan label, in Paseo's Usage view.
@@ -102,6 +103,16 @@ In Read only and Workspace write, the agent may ask to retry a refused call with
 
 You can also open these panels from the Command Center (<kbd>⌘K</kbd> on macOS, <kbd>Ctrl+K</kbd> on Windows and Linux).
 
+### Auto memory
+
+Each repository has an auto memory for its paseo-harness agents: a generated index, `MEMORY.md`, and one Markdown topic file per memory. Agents read and save topics through their own tools instead of file tools in your checkout; the files live in the Harness Home under `memory/projects/`.
+
+- **`/memory`** opens the Memory panel for a paseo-harness agent. It lists topics, edits their title, description, type, and Markdown content, creates and deletes topics, shows the generated index and its 200-line / 25,000-byte limit, and toggles **Auto memory** and **Auto-save memories**.
+- **Auto memory** is on by default. Agents read existing memories and save new or updated topics when something durable comes up.
+- **Auto-save memories** is off by default. When on, after a completed turn the plugin asks the model to extract durable memories. That is an extra model request per eligible turn on the session's current Route and uses its quota; it is skipped in Ask and Read only modes. The panel shows the last extraction's outcome and token usage.
+- Both switches apply to all paseo-harness agents and projects on this machine. A repository's memory is shared by its linked worktrees; memories are local plaintext files and are not shared with Claude Code.
+- In Read only, agents can read memory but the save tools refuse; in Ask, `memory_save` and `memory_delete` go through the normal tool approval.
+
 ### Models and providers
 
 The **Models** tab works like the Models page of dsh's web app:
@@ -161,6 +172,7 @@ Set these in the daemon's environment and restart the daemon:
 - **Web search and fetch** send search queries, and URLs that Direct fetch cannot serve, to the switched-on providers in order until one answers. By default these are Exa, Parallel, Keenable, and Firecrawl for searches, and Jina, Exa, Parallel, Firecrawl, and Keenable for fetches, all without a key, followed by the keyed providers you have keys for. Keenable logs and stores the queries and URLs it receives without a key. URLs on your machine or local network go only to Direct fetch. Requests identify themselves as `paseo-harness`.
 - **Usage readings** call the provider's usage API with the stored key: a few seconds after each response while a session uses it, right after a Model Router's request to the provider fails for a quota or rate limit, and otherwise every 10 minutes.
 - **Local data** stays in `~/.local/share/paseo-harness` (or `%LOCALAPPDATA%\paseo-harness` on Windows): the runtime, and a dsh home with the profile, credentials, and sessions.
+- **Auto memory** is stored as plain Markdown files in the Harness Home's `memory/` directory (mode `0700` directories, `0600` files) and is included in prompts and session logs when the agent reads it. Auto-save memories sends the recent turn and existing memory contents as an extra request to the selected model Route. Likely secrets such as API keys and private keys are refused by the memory store. Memory is not sent anywhere else and is never uploaded separately from the session.
 
 > [!IMPORTANT]
 > **Upload Session Log when using the official model API** is off by default: the session log is not sent to the official DeepSeek API unless you turn the switch on in the **Plugins** tab to help improve DeepSeek's models. dsh's telemetry uploads a session's log only when you send feedback with `/feedback`; a non-empty `DSH_TELEMETRY_DISABLED` in the daemon's environment turns it off.
@@ -171,6 +183,7 @@ Set these in the daemon's environment and restart the daemon:
 - Rewinding restores the conversation, not files. A message sent as a dsh command, such as `/goal`, cannot be rewound.
 - Cost is not shown, because dsh does not compute it. Token counts, cache rate, and context use are.
 - Goal actions, job output, and the trajectory need the agent's session to be running. Send the agent a message to start it.
+- Auto memory is local to one machine's Harness Home: importing Claude Code memories, team or cloud sync, automatic consolidation, and subagent-specific memory are not available. The Memory panel requires an agent Paseo still knows, and child agents do not use auto memory.
 
 ## Development
 

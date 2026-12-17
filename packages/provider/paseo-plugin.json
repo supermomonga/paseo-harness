@@ -1,7 +1,7 @@
 {
   "id": "paseo-harness",
   "name": "Paseo Harness",
-  "description": "An agent harness built for Paseo, with Paseo child agents, approvals, plans, MCP tools, and usage. It runs on DeepSeek Harness (dsh).",
+  "description": "An agent harness built for Paseo, with Paseo child agents, approvals, plans, MCP tools, auto memory, and usage. It runs on DeepSeek Harness (dsh).",
   "icon": "assets/icon.png",
   "media": [
     "assets/listing/1-overview.webp",
@@ -17,7 +17,7 @@
   "translations": {
     "zh-CN": {
       "name": "Paseo Harness",
-      "description": "专为 Paseo 打造的智能体运行框架，支持 Paseo 子智能体、审批、计划、MCP 工具和用量。底层运行 DeepSeek Harness（dsh）。"
+      "description": "专为 Paseo 打造的智能体运行框架，支持 Paseo 子智能体、审批、计划、MCP 工具、自动记忆和用量。底层运行 DeepSeek Harness（dsh）。"
     }
   },
   "requirements": {

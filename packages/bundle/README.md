@@ -8,5 +8,6 @@ The patch layer (`cordis.patch.yml`) runs over `@deepseek-ai/dsh-base`. It:
 - disables dsh's in-process subagent tools and agent teams, and registers `subagent`, `send_message`, `interrupt_agent`, `list_agents`, and `wait_agent` backed by Paseo child agents;
 - registers the `paseo` subagent provider, so dsh's `workflow` runs its children as Paseo child agents;
 - adds `ask_user_question`, answered through Paseo's question UI.
+- adds auto memory for root agents: `memory_read`, `memory_save`, and `memory_delete` tools, the memory instructions and generated index in the system prompt, and opt-in logged extraction after completed turns.
 
 Requires dsh `>=0.3.0-rc.2 <0.3.1`. See the repository README and `docs/adr` for the design.

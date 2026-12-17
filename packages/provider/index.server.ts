@@ -22,6 +22,7 @@ import { goalSettingsApplyRpc, goalSettingsRpc, pluginSettingsApplyRpc, pluginSe
 import { modelsApplyRpc, modelsDiscoverRpc, modelsViewRpc, routeModelsRpc } from "./shared/models.js";
 import { runtimeInstallRpc, runtimeRemoveRpc, runtimeStatusRpc } from "./shared/runtime.js";
 import { routerApplyRpc, routerSettingsRpc, routerStatusRpc } from "./shared/router.js";
+import { MemoryProjectDirectory, registerMemoryUi } from "./server/memory.js";
 
 const log = (level: "info" | "warn" | "error", message: string) =>
   (level === "error" ? console.error : level === "warn" ? console.warn : console.log)(`[paseo-harness] ${message}`);
@@ -33,6 +34,7 @@ export default function contribute(server: PluginServerContext): () => void {
   const states = new AgentStateStore();
   const quotas = new QuotaStore();
   const router = new RouterHub(quotas);
+  const memory = new MemoryProjectDirectory();
   const children = new ChildAgents(api, (parentId, notice) => {
     if (!directory.deliver(parentId, notice))
       log("warn", `Subagent ${notice.name} settled, but its parent ${parentId} has no open session.`);
@@ -75,6 +77,7 @@ export default function contribute(server: PluginServerContext): () => void {
       states,
       quotas,
       router,
+      memory,
       log,
       environment,
       catalogRevision: () => catalogRevision(harnessHome(environment), BUNDLE_VERSION),
@@ -82,6 +85,7 @@ export default function contribute(server: PluginServerContext): () => void {
   );
 
   registerAgentUi(server, directory, states);
+  registerMemoryUi(server, memory, environment);
   const stopQuota = registerQuota(server, quotas, environment, (message) => log("warn", message));
 
   const setup = createRuntimeSetupHandlers(installer, environment);

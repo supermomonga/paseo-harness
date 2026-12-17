@@ -81,3 +81,17 @@ _Avoid_: ブロック（単独で使うこと）、BAN、クールダウン
 **戻るタイミング**:
 休止していた上位の Route が回復したとき、Model Router がその Route に戻る時点。次のリクエストか次のターンかを Router ごとに選ぶ。
 _Avoid_: 復帰モード、フェイルバック
+
+### Auto memory
+
+**Auto memory**:
+エージェントがリポジトリごとに残す、会話をまたぐ学びの保管場所。Harness Home の `memory/projects/<project-key>/` にトピックファイルと生成された索引 `MEMORY.md` を置き、モデルは専用の memory ツールだけで読み書きする。
+_Avoid_: メモリー機能、記憶、CLAUDE.md メモリー
+
+**Memory topic**:
+Auto memory の 1 ファイル。frontmatter の `name` / `title` / `description` / `metadata.type` / `metadata.modified` と Markdown 本文を持ち、`type` は `user`、`feedback`、`project`、`reference` のいずれか。
+_Avoid_: メモリーファイル（索引と区別しない呼び方）、ノート
+
+**Memory panel**:
+`/memory` で開く Provider Plugin のパネル。トピックの閲覧・作成・編集・削除、生成索引と使用量の表示、Auto memory と自動抽出の切り替えを行う。
+_Avoid_: `/memory` コマンド（パネルそのものを指す場合）、メモリー設定画面

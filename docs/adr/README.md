@@ -37,3 +37,4 @@
 * [37. Show background job completions as synthetic tool calls](0037-show-background-job-completions-as-synthetic-tool-calls.md)
 * [38. Keep the session log upload off by default](0038-keep-the-session-log-upload-off-by-default.md)
 * [39. Bundle a Sakura AI Engine provider for its Foundation Model Free Plan](0039-bundle-a-sakura-ai-engine-provider-for-its-foundation-model-free-plan.md)
+* [40. Add a file-based auto memory and a Memory panel](0040-add-a-file-based-auto-memory-and-a-memory-panel.md)

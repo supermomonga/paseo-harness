@@ -147,4 +147,5 @@ export const READ_ONLY_TOOLS = new Set([
   "read_mcp_resource",
   "working_directory",
   "structured_output",
+  "memory_read",
 ]);
