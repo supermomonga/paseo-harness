@@ -1,11 +1,14 @@
 import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
 import {
   memoryDeleteRpc,
+  memoryGlobalSettingsApplyRpc,
+  memoryGlobalSettingsRpc,
   memoryReadRpc,
   memorySaveRpc,
   memorySettingsRpc,
   memoryViewRpc,
   type MemoryView,
+  type MemorySettingsStateView,
 } from "../shared/memory.js";
 import { CHILD_LABELS, PROVIDER_ID } from "./protocol.js";
 import { harnessHome } from "./runtime/layout.js";
@@ -90,11 +93,7 @@ async function viewOf(project: MemoryProject): Promise<MemoryView> {
   return {
     projectKey: project.key,
     memoryPath: project.projectDir,
-    settings: {
-      values: settings.values,
-      revision: settings.revision,
-      ...(settings.warning !== undefined ? { warning: settings.warning } : {}),
-    },
+    settings: settingsViewOf(settings),
     topics,
     index: {
       text: index.text,
@@ -105,6 +104,14 @@ async function viewOf(project: MemoryProject): Promise<MemoryView> {
       truncated: index.truncated,
     },
     state: { lastExtraction: state.lastExtraction ?? null },
+  };
+}
+
+function settingsViewOf(settings: Awaited<ReturnType<typeof readMemorySettings>>): MemorySettingsStateView {
+  return {
+    values: settings.values,
+    revision: settings.revision,
+    ...(settings.warning !== undefined ? { warning: settings.warning } : {}),
   };
 }
 
@@ -149,5 +156,19 @@ export function registerMemoryUi(server: PluginServerContext, directory: MemoryP
       input.expectedRevision,
     );
     return viewOf(current);
+  });
+
+  server.handle(memoryGlobalSettingsRpc, async () => settingsViewOf(await readMemorySettings(home)));
+
+  server.handle(memoryGlobalSettingsApplyRpc, async (input) => {
+    const settings = await writeMemorySettings(
+      home,
+      {
+        ...(input.autoMemoryEnabled !== undefined ? { autoMemoryEnabled: input.autoMemoryEnabled } : {}),
+        ...(input.autoExtractEnabled !== undefined ? { autoExtractEnabled: input.autoExtractEnabled } : {}),
+      },
+      input.expectedRevision,
+    );
+    return settingsViewOf(settings);
   });
 }

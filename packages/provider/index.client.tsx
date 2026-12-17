@@ -3,6 +3,7 @@ import { followAgentStates } from "./client/agent-pills";
 import { GoalPopover } from "./client/goal";
 import { JobsPanel } from "./client/jobs";
 import { MemoryPanel } from "./client/memory";
+import { MemorySettingsTab } from "./client/memory-settings";
 import { PluginsTab } from "./client/plugins-tab";
 import { RouterPopover } from "./client/router-pill";
 import { RouterTab } from "./client/router-tab";
@@ -26,6 +27,7 @@ export default function contribute(client: PluginClientContext): () => void {
     client.addSettingsScreen({ id: "models", title: "Models", icon: "KeyRound", Component: ModelsTab }),
     client.addSettingsScreen({ id: "router", title: "Model Router", icon: "Route", Component: RouterTab }),
     client.addSettingsScreen({ id: "plugins", title: "Plugins", icon: "Puzzle", Component: PluginsTab }),
+    client.addSettingsScreen({ id: "memory", title: "Memory", icon: "Brain", Component: MemorySettingsTab }),
     client.addAgentPanel({ id: "trajectory", title: "Trajectory", icon: "ChartGantt", locations: ["explorer", "workspace"], Component: TrajectoryPanel }),
     client.addAgentPanel({ id: "jobs", title: "Background jobs", icon: "SquareTerminal", locations: ["explorer", "workspace"], Component: JobsPanel }),
     client.addAgentPanel({ id: "memory", title: "Memory", icon: "Brain", locations: ["explorer", "workspace"], Component: MemoryPanel }),

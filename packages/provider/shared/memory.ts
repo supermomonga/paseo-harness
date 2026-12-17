@@ -15,11 +15,13 @@ export const MemorySettingsValuesSchema = z.object({
   autoExtractEnabled: z.boolean(),
 });
 
-const MemorySettingsViewSchema = z.object({
+export const MemorySettingsStateSchema = z.object({
   values: MemorySettingsValuesSchema,
   revision: z.string(),
   warning: z.string().optional(),
 });
+
+export type MemorySettingsStateView = z.infer<typeof MemorySettingsStateSchema>;
 
 export const MemoryTopicSummarySchema = z.object({
   name: z.string(),
@@ -65,7 +67,7 @@ const MemoryStateViewSchema = z.object({
 export const MemoryViewSchema = z.object({
   projectKey: z.string(),
   memoryPath: z.string(),
-  settings: MemorySettingsViewSchema,
+  settings: MemorySettingsStateSchema,
   topics: z.array(MemoryTopicSummarySchema),
   index: MemoryIndexViewSchema,
   state: MemoryStateViewSchema,
@@ -123,4 +125,25 @@ export const memorySettingsRpc = defineRpc({
     message: "Give autoMemoryEnabled or autoExtractEnabled.",
   }),
   output: MemoryViewSchema,
+});
+
+/** Global memory switches for the Settings tab; these do not depend on a particular agent. */
+export const memoryGlobalSettingsRpc = defineRpc({
+  name: "memory.global.settings",
+  input: z.object({}),
+  output: MemorySettingsStateSchema,
+});
+
+export const memoryGlobalSettingsApplyRpc = defineRpc({
+  name: "memory.global.apply",
+  input: z
+    .object({
+      autoMemoryEnabled: z.boolean().optional(),
+      autoExtractEnabled: z.boolean().optional(),
+      expectedRevision: z.string().max(256),
+    })
+    .refine((value) => value.autoMemoryEnabled !== undefined || value.autoExtractEnabled !== undefined, {
+      message: "Give autoMemoryEnabled or autoExtractEnabled.",
+    }),
+  output: MemorySettingsStateSchema,
 });

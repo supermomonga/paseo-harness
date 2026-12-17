@@ -348,5 +348,17 @@ describe("memory RPC", () => {
       call("memory.view", { agentId: "agent-1" }, { ...agent, labels: { "paseo-harness.depth": "1" } }),
     ).rejects.toThrow(/child agents/u);
     await expect(call("memory.save", { agentId: "agent-1", ...sample, name: "../escape", expectedVersion: null }, agent)).rejects.toThrow();
+
+    const global = await call("memory.global.settings", {}, agent);
+    expect(global.values).toEqual({ autoMemoryEnabled: true, autoExtractEnabled: true });
+    const globalSaved = await call(
+      "memory.global.apply",
+      { autoMemoryEnabled: false, expectedRevision: global.revision },
+      agent,
+    );
+    expect(globalSaved.values).toEqual({ autoMemoryEnabled: false, autoExtractEnabled: true });
+    await expect(
+      call("memory.global.apply", { autoExtractEnabled: false, expectedRevision: global.revision }, agent),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
   });
 });
