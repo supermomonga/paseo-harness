@@ -79,6 +79,8 @@ interface StreamBlock {
 }
 
 const STREAM_FLUSH_MS = 60;
+/** Watchers can report several skill changes at once; send Paseo one updated command catalog. */
+const COMMANDS_REFRESH_MS = 100;
 
 /** dsh's todo tool; its list arrives as a todo/write event. */
 const TODO_TOOL = "todo_write";
@@ -97,6 +99,9 @@ export class HarnessSession {
   private readonly streams = new Map<string, { turn: number; step: number; blocks: Map<number, StreamBlock> }>();
   private readonly dirty = new Set<string>();
   private flushTimer: NodeJS.Timeout | undefined;
+  private commandsTimer: NodeJS.Timeout | undefined;
+  private commandsRefresh: Promise<void> = Promise.resolve();
+  private commandsSignature: string | undefined;
   private readonly toolCalls = new Map<string, { name: string; args: Record<string, unknown> }>();
   /** Synthetic `tool_call`s for job completion notices that arrived before their turn started. */
   private readonly pendingToolJobItems: ProviderTimelineItem[] = [];
@@ -201,7 +206,9 @@ export class HarnessSession {
     });
     if (persisted && this.input.history === "replay") this.replay();
     await this.emitConfig();
-    await this.emitCommands();
+    this.disposers.push(this.ctx.on("skills/change", () => this.scheduleCommandsRefresh()));
+    this.disposers.push(this.ctx.on("commands/change", () => this.scheduleCommandsRefresh()));
+    await this.refreshCommands();
     this.channel.emit({ type: "session.ready", requestId: this.input.requestId, sessionId: this.sessionId });
     this.sendState();
   }
@@ -361,7 +368,29 @@ export class HarnessSession {
     } catch (error) {
       this.channel.log("warn", `Could not list skills: ${error instanceof Error ? error.message : String(error)}`);
     }
+    if (this.closed) return;
+    const signature = JSON.stringify(commands);
+    if (signature === this.commandsSignature) return;
+    this.commandsSignature = signature;
     this.channel.emit({ type: "session.commands", sessionId: this.sessionId, commands });
+  }
+
+  private refreshCommands(): Promise<void> {
+    const next = this.commandsRefresh.then(() => this.emitCommands());
+    this.commandsRefresh = next.catch((error) => {
+      this.channel.log("warn", `Could not update commands: ${error instanceof Error ? error.message : String(error)}`);
+    });
+    return next;
+  }
+
+  private scheduleCommandsRefresh(): void {
+    if (this.closed || this.commandsTimer !== undefined) return;
+    this.commandsTimer = setTimeout(() => {
+      this.commandsTimer = undefined;
+      if (this.closed) return;
+      void this.refreshCommands().catch(() => {});
+    }, COMMANDS_REFRESH_MS);
+    this.commandsTimer.unref?.();
   }
 
   private applyMode(mode: ModeDefinition): void {
@@ -555,6 +584,10 @@ export class HarnessSession {
   async close(requestId: string): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    if (this.commandsTimer !== undefined) {
+      clearTimeout(this.commandsTimer);
+      this.commandsTimer = undefined;
+    }
     this.permissions.cancelAll();
     try {
       if (this.agent.status === "running") this.agent.cancel({ kind: "user" });

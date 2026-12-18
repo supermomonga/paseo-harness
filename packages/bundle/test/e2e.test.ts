@@ -930,6 +930,31 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     await session.process.close();
   }, 120_000);
 
+  test("publishes a skill added to an open session as a Paseo command", async () => {
+    const skill = "paseo-e2e-late-skill";
+    const directory = join(workspace, ".agents", "skills", skill);
+    const session = new Session(spawn("session"));
+    try {
+      await openSession(session, "ask");
+      const initial = await session.next("session.commands");
+      expect(initial.commands.some((command) => command.name === skill)).toBe(false);
+      await mkdir(directory, { recursive: true });
+      await writeFile(
+        join(directory, "SKILL.md"),
+        `---\nname: ${skill}\ndescription: Added after the session opened.\n---\n\nUse this skill.\n`,
+      );
+      const update = await session.next("session.commands", (event) => event.commands.some((command) => command.name === skill), 60_000);
+      expect(update.commands.find((command) => command.name === skill)).toMatchObject({
+        name: skill,
+        description: "Added after the session opened.",
+        kind: "skill",
+      });
+    } finally {
+      await session.process.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   test("keeps plan mode as a toggle that leaves the permission mode alone", async () => {
     const session = new Session(spawn("session"));
     await session.process.ready;
