@@ -2,6 +2,11 @@ import type { Context } from "@deepseek-ai/cordis";
 import type { RouteModels } from "../../provider/server/protocol.js";
 import { fetchPlan, loadCatalog, loadPlan, planIncludes, planName, type PlanReading } from "./commandcode-catalog.js";
 import { loadExplabsCatalog } from "./explabs-catalog.js";
+import {
+  availableModels as availableVibeModels,
+  KEY_REFS as MISTRAL_VIBE_KEY_REFS,
+  loadMistralVibeCatalog,
+} from "./mistral-vibe-catalog.js";
 import { providerKey, profileKey } from "./quota.js";
 import { availableModels, KEY_REFS as SAKURA_KEY_REFS, loadSakuraCatalog } from "./sakura-catalog.js";
 
@@ -65,5 +70,20 @@ export async function sakuraModels(ctx: Context, typedKey: string | undefined): 
     // The manual's list always exists, even when the key's own list could not be read.
     catalog: true,
     models: availableModels(catalog).map((model) => ({ id: model.id, name: model.name, zdr: true, included: true })),
+  };
+}
+
+/**
+ * Mistral Vibe's Vibe Code models for the picker (ADR 41); the catalog snapshot serves without a
+ * key or when the catalog cannot be read.
+ */
+export async function mistralVibeModels(ctx: Context, typedKey: string | undefined): Promise<RouteModels> {
+  const log = (message: string) => ctx.logger.warn(`route.models: ${message}`);
+  const typed = typedKey?.trim() || undefined;
+  const key = typed ?? (await profileKey(ctx, "llm-mistral-vibe", [], MISTRAL_VIBE_KEY_REFS));
+  const catalog = key === undefined ? undefined : await loadMistralVibeCatalog(key, log, { fresh: typed !== undefined });
+  return {
+    catalog: true,
+    models: availableVibeModels(catalog).map((model) => ({ id: model.id, name: model.name, zdr: true, included: true })),
   };
 }

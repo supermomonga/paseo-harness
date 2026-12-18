@@ -8,7 +8,7 @@ import type { CredentialState, ProviderRow, RetryFieldSpec, SettingsOp } from ".
 import { apiKeyFailure, deriveKeyRef, GEMINI, protocolNeedsKey } from "./provider-rules.js";
 
 export type JsonObject = Record<string, unknown>;
-export type Layout = "deepseek" | "pi-ai" | "commandcode" | "explabs" | "sakura-ai-engine" | "unknown";
+export type Layout = "deepseek" | "pi-ai" | "commandcode" | "explabs" | "sakura-ai-engine" | "mistral-vibe" | "unknown";
 
 export const isPlainObject = (value: unknown): value is JsonObject =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -31,11 +31,13 @@ export const layoutOf = (ns: string): Layout =>
           ? "explabs"
           : ns === "llm-sakura-ai-engine"
             ? "sakura-ai-engine"
-            : "unknown";
+            : ns === "llm-mistral-vibe"
+              ? "mistral-vibe"
+              : "unknown";
 
-/** Bundled routes whose models come from the provider's own catalog, chosen with the model picker (ADR 20, ADR 27, ADR 39). */
-export const catalogLayout = (layout: Layout): layout is "commandcode" | "explabs" | "sakura-ai-engine" =>
-  layout === "commandcode" || layout === "explabs" || layout === "sakura-ai-engine";
+/** Bundled routes whose models come from the provider's own catalog, chosen with the model picker (ADR 20, ADR 27, ADR 39, ADR 41). */
+export const catalogLayout = (layout: Layout): layout is "commandcode" | "explabs" | "sakura-ai-engine" | "mistral-vibe" =>
+  layout === "commandcode" || layout === "explabs" || layout === "sakura-ai-engine" || layout === "mistral-vibe";
 
 export const clone = <T>(value: T): T => (value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T));
 
@@ -591,7 +593,9 @@ export function chosenProblem(id: string, models: readonly CommandCodeModelFacts
       ? "Not in Command Code's catalog"
       : provider === "sakura-ai-engine"
         ? "Not in Sakura AI Engine's model list"
-        : "Not in Experiential Labs' model list";
+        : provider === "mistral-vibe"
+          ? "Not in Mistral Vibe's model list"
+          : "Not in Experiential Labs' model list";
   if (!model.included) return model.needsPlan ? `Not listed: needs the ${model.needsPlan} plan or higher` : "Not listed: your plan does not include it";
   if (zdrOnly && !model.zdr) return "Not listed: no zero data retention";
   return undefined;

@@ -88,6 +88,8 @@ const SOURCES: Record<string, QuotaSource> = {
       return { status: "available", windows: openCodeGoWindows(JSON.parse(text)) };
     },
   },
+  mistral: mistralSource("mistral", "api"),
+  "mistral-vibe": mistralSource("mistral-vibe", "vibe"),
   commandcode: {
     profile: { ns: "llm-commandcode", path: [] },
     fallbackRefs: KEY_REFS,
@@ -122,6 +124,45 @@ const SOURCES: Record<string, QuotaSource> = {
     },
   },
 };
+
+type MistralScope = "vibe" | "api";
+
+const MISTRAL_BUDGET_URL = "https://api.mistral.ai/v1/billing/budget";
+const MISTRAL_SUBSCRIPTION_URL = "https://api.mistral.ai/v1/billing/subscription";
+const MISTRAL_PLAN_LABELS: Record<string, string> = { FREE: "Free", INDIVIDUAL: "Pro", EDU: "Student", TEAM: "Team" };
+
+/** One Mistral route's monthly budget, read with the key its profile stores for it. */
+function mistralSource(route: string, scope: MistralScope): QuotaSource {
+  return {
+    profile: scope === "vibe" ? { ns: "llm-mistral-vibe", path: [] } : { ns: "llm-pi-ai", path: ["providers", "mistral"] },
+    fallbackRefs: scope === "vibe" ? ["MISTRAL_VIBE_API_KEY"] : ["MISTRAL_API_KEY"],
+    async read(key, signal) {
+      const label = scope === "vibe" ? "Mistral Vibe" : "Mistral";
+      const get = async (url: string): Promise<{ status: number; body: unknown }> => {
+        const response = await fetch(url, {
+          headers: { authorization: `Bearer ${key}`, accept: "application/json", "user-agent": USER_AGENT, ...proxyRouteHeaders(route) },
+          signal,
+        });
+        const text = await response.text();
+        let body: unknown;
+        try {
+          body = JSON.parse(text);
+        } catch {
+          body = undefined;
+        }
+        return { status: response.status, body };
+      };
+      const [budget, subscription] = await Promise.all([get(MISTRAL_BUDGET_URL), get(MISTRAL_SUBSCRIPTION_URL).catch(() => undefined)]);
+      if (budget.status === 401 || budget.status === 403)
+        return { status: "rejected", httpStatus: budget.status, message: errorMessageOf(budget.body) ?? `${label} answered ${budget.status}` };
+      if (budget.status !== 200) return { status: "error", message: errorMessageOf(budget.body) ?? `${label} answered ${budget.status}` };
+      if (!budget.body || typeof budget.body !== "object" || Array.isArray(budget.body))
+        return { status: "error", message: `${label} answered without a budget object` };
+      const subscriptionBody = subscription?.status === 200 ? subscription.body : undefined;
+      return { status: "available", ...mistralUsage(budget.body, subscriptionBody, scope) };
+    },
+  };
+}
 
 /** How long each of Experiential Labs' token windows lasts, and its names. */
 const EXPLABS_WINDOWS: Record<string, { label: string; short: string; seconds?: number }> = {
@@ -202,7 +243,9 @@ function errorMessageOf(body: unknown): string | undefined {
   const error = (body as { error?: unknown } | undefined)?.error;
   if (typeof error === "string") return error;
   const message = (error as { message?: unknown } | undefined)?.message ?? (body as { message?: unknown } | undefined)?.message;
-  return typeof message === "string" ? message : undefined;
+  if (typeof message === "string") return message;
+  const detail = (body as { detail?: unknown } | undefined)?.detail;
+  return typeof detail === "string" ? detail : undefined;
 }
 
 /** A reset time as seconds, milliseconds, or ISO text, in ISO 8601. */
@@ -246,6 +289,87 @@ export function commandCodeUsage(creditsBody: unknown, subscriptionBody: unknown
     ...(plan !== null ? { planLabel: planName(plan) } : {}),
     ...(amounts.length > 0 ? { balances: [{ id: "credits", label: "Credits", remaining: amounts.reduce((sum, amount) => sum + amount, 0), unit: "usd" as const }] } : {}),
   };
+}
+
+const mistralNum = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
+
+function mistralPercent(listed: unknown, used: unknown, limit: number | undefined): number | undefined {
+  const percent = mistralNum(listed);
+  if (percent !== undefined) return percent;
+  const spent = mistralNum(used);
+  return spent !== undefined && limit !== undefined && limit > 0 ? (spent / limit) * 100 : undefined;
+}
+
+function mistralWindow(name: string, percent: number, resetsAt: string | undefined, payg: boolean, scopeLabel: string): QuotaWindowState {
+  const period = name === "day" ? "daily" : name === "week" ? "weekly" : name === "month" ? "monthly" : name;
+  const shortLabel = name === "day" ? "day" : name === "week" ? "wk" : name === "month" ? "mo" : name;
+  const durationSeconds = name === "day" ? 86400 : name === "week" ? 7 * 86400 : undefined;
+  return {
+    id: name,
+    label: `${scopeLabel} ${period} budget`,
+    shortLabel,
+    usedPct: Math.max(0, Math.min(100, percent)),
+    // Pay-as-you-go bills what goes past the budget instead of stopping requests.
+    limited: percent >= 100 && !payg,
+    ...(resetsAt ? { resetsAt } : {}),
+    ...(durationSeconds !== undefined ? { durationSeconds } : {}),
+  };
+}
+
+/** A Mistral subscription's plan label, as Vibe titles its plans. */
+function mistralPlanLabel(body: unknown): string | undefined {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return undefined;
+  const record = body as Record<string, unknown>;
+  if (record.enterprise === true) return "Enterprise";
+  const raw = typeof record.plan_name === "string" ? record.plan_name.trim() : "";
+  if (raw === "") return undefined;
+  const name = raw.toUpperCase();
+  return MISTRAL_PLAN_LABELS[name] ?? `${name.charAt(0)}${name.slice(1).toLowerCase()}`;
+}
+
+/**
+ * Mistral's `/v1/billing/budget` as one route's usage (ADR 41): the `api_budget` for the built-in
+ * `mistral` route, or the `vibe_budget` for the `mistral-vibe` route, with its monthly windows
+ * and reset times. `usage_percentage` is already a percentage (2.01 means 2.01%).
+ */
+export function mistralUsage(
+  budgetBody: unknown,
+  subscriptionBody: unknown,
+  scope: MistralScope,
+): { windows: QuotaWindowState[]; planLabel?: string } {
+  const root = (budgetBody ?? {}) as Record<string, unknown>;
+  const raw = scope === "vibe" ? root.vibe_budget : (root.api_budget ?? root);
+  const planLabel = mistralPlanLabel(subscriptionBody);
+  const windows: QuotaWindowState[] = [];
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { windows, ...(planLabel ? { planLabel } : {}) };
+  const detail = raw as Record<string, unknown>;
+  const subscription = (subscriptionBody && typeof subscriptionBody === "object" && !Array.isArray(subscriptionBody) ? subscriptionBody : {}) as Record<string, unknown>;
+  const payg =
+    typeof detail.payg_enabled === "boolean"
+      ? detail.payg_enabled
+      : scope === "vibe"
+        ? subscription.vibe_payg_enabled === true
+        : subscription.payg_enabled === true;
+  const scopeLabel = scope === "vibe" ? "Vibe" : "API";
+  const entries = Array.isArray(detail.windows) ? detail.windows : [];
+  const parsed: QuotaWindowState[] = [];
+  for (const rawEntry of entries) {
+    if (!rawEntry || typeof rawEntry !== "object" || Array.isArray(rawEntry)) continue;
+    const entry = rawEntry as Record<string, unknown>;
+    const name = typeof entry.name === "string" && entry.name.trim() !== "" ? entry.name.trim() : "month";
+    const amount = mistralNum(entry.amount);
+    if (amount !== undefined && amount <= 0) continue;
+    const percent = mistralPercent(entry.usage_percentage, entry.used, amount);
+    if (percent === undefined) continue;
+    parsed.push(mistralWindow(name, percent, resetIso(entry.resets_at ?? detail.reset_at), payg, scopeLabel));
+  }
+  if (parsed.length > 0) windows.push(...parsed);
+  else {
+    const initial = mistralNum(detail.initial_budget);
+    const percent = mistralPercent(detail.usage_percentage, detail.used, initial);
+    if (initial !== undefined && initial > 0 && percent !== undefined) windows.push(mistralWindow("month", percent, resetIso(detail.reset_at), payg, scopeLabel));
+  }
+  return { windows, ...(planLabel ? { planLabel } : {}) };
 }
 
 /** Whether this harness can read a provider's subscription usage. */

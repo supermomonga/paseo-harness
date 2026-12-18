@@ -50,6 +50,9 @@
     # Experiential Labs' gateway as the "explabs" route, through dsh's pi-ai adapter (ADR 27).
     - id: llm-explabs
       name: '@supermomonga/paseo-harness-bundle/explabs'
+    # Mistral Vibe's Vibe-scope monthly budget as the "mistral-vibe" route, through dsh's pi-ai adapter (ADR 41).
+    - id: llm-mistral-vibe
+      name: '@supermomonga/paseo-harness-bundle/mistral-vibe'
     # Sakura AI Engine's Foundation Model Free Plan as the "sakura-ai-engine" route (ADR 39).
     - id: llm-sakura-ai-engine
       name: '@supermomonga/paseo-harness-bundle/sakura-ai-engine'

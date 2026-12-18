@@ -38,3 +38,4 @@
 * [38. Keep the session log upload off by default](0038-keep-the-session-log-upload-off-by-default.md)
 * [39. Bundle a Sakura AI Engine provider for its Foundation Model Free Plan](0039-bundle-a-sakura-ai-engine-provider-for-its-foundation-model-free-plan.md)
 * [40. Add a file-based auto memory and a Memory panel](0040-add-a-file-based-auto-memory-and-a-memory-panel.md)
+* [41. Bundle a Mistral Vibe route for its Vibe budget and read Mistral's monthly budgets](0041-bundle-a-mistral-vibe-route-for-its-vibe-budget-and-read-mistral-s-monthly-budgets.md)

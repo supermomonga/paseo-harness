@@ -279,12 +279,14 @@ describe("Command Code's model choice", () => {
     expect(chosenProblem("x", models, false)).toBe("Not in Command Code's catalog");
     expect(chosenProblem("x", undefined, false)).toBeUndefined();
     expect(chosenProblem("x", models, false, "sakura-ai-engine")).toBe("Not in Sakura AI Engine's model list");
+    expect(chosenProblem("x", models, false, "mistral-vibe")).toBe("Not in Mistral Vibe's model list");
   });
 
-  test("recognizes the bundled Sakura AI Engine route as a catalog route", () => {
-    const layout = layoutOf("llm-sakura-ai-engine");
-    expect(layout).toBe("sakura-ai-engine");
-    expect(catalogLayout(layout)).toBe(true);
+  test("recognizes the bundled catalog routes", () => {
+    expect(layoutOf("llm-sakura-ai-engine")).toBe("sakura-ai-engine");
+    expect(catalogLayout("sakura-ai-engine")).toBe(true);
+    expect(layoutOf("llm-mistral-vibe")).toBe("mistral-vibe");
+    expect(catalogLayout("mistral-vibe")).toBe(true);
   });
 });
 
@@ -327,6 +329,12 @@ describe("subscription usage", () => {
         result: { status: "available", windows: [{ id: "rolling", label: "5-hour limit", shortLabel: "5h", usedPct: 12.4, limited: false }] },
       }),
     ).toBe("5h 12%");
+  });
+
+  test("registers Mistral and Mistral Vibe as quota providers", async () => {
+    const { QUOTA_PROVIDERS } = await import("../shared/quota.js");
+    expect(QUOTA_PROVIDERS.mistral).toEqual({ label: "Mistral", defaultIntervalMinutes: 10 });
+    expect(QUOTA_PROVIDERS["mistral-vibe"]).toEqual({ label: "Mistral Vibe", defaultIntervalMinutes: 10 });
   });
 });
 

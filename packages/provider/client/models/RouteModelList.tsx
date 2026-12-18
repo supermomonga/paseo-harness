@@ -23,7 +23,7 @@ export function RouteModelList({
   disabled,
   theme,
 }: {
-  /** The route: commandcode, explabs, or sakura-ai-engine. */
+  /** The route: commandcode, explabs, sakura-ai-engine, or mistral-vibe. */
   provider: string;
   /** The chosen model IDs; empty lists every model the plan includes. */
   chosen: readonly string[];
@@ -42,7 +42,9 @@ export function RouteModelList({
   const [picker, setPicker] = useState<PickerState | null>(null);
   const gated = provider === "commandcode";
   const sakura = provider === "sakura-ai-engine";
-  const label = gated ? "Command Code" : sakura ? "Sakura AI Engine" : "Experiential Labs";
+  const vibe = provider === "mistral-vibe";
+  const listed = sakura || vibe;
+  const label = gated ? "Command Code" : sakura ? "Sakura AI Engine" : vibe ? "Mistral Vibe" : "Experiential Labs";
   const possessive = `${label}${label.endsWith("s") ? "'" : "'s"}`;
 
   const load = async (key: string): Promise<RouteModelsView | undefined> => {
@@ -89,12 +91,12 @@ export function RouteModelList({
 
   const planLine = (() => {
     if (!view)
-      return loading ? (gated ? "Reading your plan…" : sakura ? `Loading ${possessive} models…` : "Reading the models your key may call…") : undefined;
+      return loading ? (gated ? "Reading your plan…" : listed ? `Loading ${possessive} models…` : "Reading the models your key may call…") : undefined;
     if (!view.catalog)
       return gated
         ? "Command Code's model catalog could not be read; the list follows it once it can."
         : `${possessive} model list could not be read. Enter or check the API key; the list follows it once it can.`;
-    if (!gated) return sakura ? `${label} lists ${view.models.length} models.` : `Your key may call ${view.models.length} models.`;
+    if (!gated) return listed ? `${label} lists ${view.models.length} models.` : `Your key may call ${view.models.length} models.`;
     if (view.plan === undefined) return "The plan could not be read, so every model is listed. Enter or check the API key.";
     if (view.plan === null) return "No plan is active, so every model is listed.";
     const left = view.models.length - included;
@@ -109,7 +111,9 @@ export function RouteModelList({
           ? "Paseo's model list shows the models your Command Code plan includes. Choose models to list only those, in the order shown here. Models your plan does not include are left out of both."
           : sakura
             ? `Paseo's model list shows the ${label} models that support tool calls. Choose models to list only those, in the order shown here.`
-            : `Paseo's model list shows every model your ${label} key may call. Choose models to list only those, in the order shown here.`
+            : vibe
+              ? `Paseo's model list shows the models in Mistral Vibe's catalog. Choose models to list only those, in the order shown here.`
+              : `Paseo's model list shows every model your ${label} key may call. Choose models to list only those, in the order shown here.`
       }
       theme={theme}
     >
@@ -129,7 +133,9 @@ export function RouteModelList({
                 ? "These are the models your plan includes. Checked models make up Paseo's list."
                 : sakura
                   ? `These are the ${label} models. Checked models make up Paseo's list.`
-                  : "These are the models your key may call. Checked models make up Paseo's list."
+                  : vibe
+                    ? "These are the Mistral Vibe models. Checked models make up Paseo's list."
+                    : "These are the models your key may call. Checked models make up Paseo's list."
             }
             onChange={setPicker}
             onAdopt={() => {
@@ -142,7 +148,7 @@ export function RouteModelList({
         {chosen.length === 0 ? (
           <Line
             text={
-              sakura
+              listed
                 ? `Paseo lists every ${label} model${view?.catalog ? ` (${candidates.length})` : ""}.`
                 : `Paseo lists every model your ${gated ? "plan includes" : "key may call"}${zdrOnly ? " that supports zero data retention" : ""}${view?.catalog ? ` (${candidates.length})` : ""}.`
             }

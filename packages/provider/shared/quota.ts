@@ -9,6 +9,8 @@ export const QUOTA_PROVIDERS: Readonly<Record<string, { label: string; defaultIn
   "opencode-go": { label: "OpenCode Go", defaultIntervalMinutes: 10 },
   commandcode: { label: "Command Code", defaultIntervalMinutes: 10 },
   explabs: { label: "Experiential Labs", defaultIntervalMinutes: 10 },
+  mistral: { label: "Mistral", defaultIntervalMinutes: 10 },
+  "mistral-vibe": { label: "Mistral Vibe", defaultIntervalMinutes: 10 },
 };
 
 export const quotaSupported = (provider: string): boolean => Object.hasOwn(QUOTA_PROVIDERS, provider);

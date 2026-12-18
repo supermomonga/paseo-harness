@@ -10,17 +10,18 @@ const readJson = (file: string): Promise<Record<string, unknown> | undefined> =>
   );
 
 /**
- * Command Code's plan and the catalog facts that decide which of its models the route lists
- * (ADR 20), from the Bundle's cache in the Harness Home. A new catalog with the same models, or
- * a plan read again unchanged, leaves it as it was.
+ * The provider catalog facts that decide which models the bundled routes list (ADR 20, ADR 27,
+ * ADR 39, ADR 41), from the Bundle's cache in the Harness Home. A new catalog with the same models,
+ * or a plan read again unchanged, leaves it as it was.
  */
-async function commandCodeFacts(home: string): Promise<string> {
+async function catalogFacts(home: string): Promise<string> {
   const cache = join(home, "cache", "paseo-harness");
-  const [plan, catalog, explabs, sakura] = await Promise.all([
+  const [plan, catalog, explabs, sakura, vibe] = await Promise.all([
     readJson(join(cache, "commandcode-plan.json")),
     readJson(join(cache, "commandcode-catalog.json")),
     readJson(join(cache, "explabs-catalog.json")),
     readJson(join(cache, "sakura-ai-engine-catalog.json")),
+    readJson(join(cache, "mistral-vibe-catalog.json")),
   ]);
   const models = Array.isArray(catalog?.models)
     ? (catalog.models as Array<Record<string, unknown>>).map((model) => [model.id, model.name, model.hidden, model.zdr, model.minimumPlan, model.category])
@@ -36,6 +37,11 @@ async function commandCodeFacts(home: string): Promise<string> {
         // Sakura AI Engine's models follow the key's list (ADR 39).
         sakura?.key ?? null,
         Array.isArray(sakura?.ids) ? sakura.ids : [],
+        // Mistral Vibe's models follow the key's Vibe Code catalog (ADR 41).
+        vibe?.key ?? null,
+        Array.isArray(vibe?.models)
+          ? (vibe.models as Array<Record<string, unknown>>).map((model) => [model.id, model.name, model.contextWindow, model.input, model.efforts])
+          : [],
       ]),
     )
     .digest("hex")
@@ -49,6 +55,6 @@ async function commandCodeFacts(home: string): Promise<string> {
  */
 export async function catalogRevision(home: string, bundleVersion: string): Promise<string> {
   const files = [join(profileDirectory(home), "cordis.patch.yml"), join(home, "cordis.patch.yml"), join(home, ".credentials.yaml"), join(home, ".env")];
-  const [stamps, commandCode] = await Promise.all([Promise.all(files.map((file) => stat(file).then((s) => s.mtimeMs, () => 0))), commandCodeFacts(home)]);
-  return `${bundleVersion}:${stamps.join(",")}:${commandCode}`;
+  const [stamps, catalog] = await Promise.all([Promise.all(files.map((file) => stat(file).then((s) => s.mtimeMs, () => 0))), catalogFacts(home)]);
+  return `${bundleVersion}:${stamps.join(",")}:${catalog}`;
 }

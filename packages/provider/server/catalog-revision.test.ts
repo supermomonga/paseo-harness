@@ -50,4 +50,34 @@ describe("the catalog revision", () => {
     await write("k2", 4, ["a", "b"]);
     expect(await catalogRevision(home, "1")).not.toBe(more);
   });
+
+  test("follows Mistral Vibe's key and Vibe catalog models, not when they were read", async () => {
+    home = await mkdtemp(join(tmpdir(), "ph-revision-"));
+    const cache = join(home, "cache", "paseo-harness");
+    await mkdir(cache, { recursive: true });
+    const write = (key: string, fetchedAt: number, name: string, contextWindow: number) =>
+      writeFile(
+        join(cache, "mistral-vibe-catalog.json"),
+        JSON.stringify({
+          format: 1,
+          key,
+          fetchedAt,
+          models: [{ id: "mistral-large-4-0", name, contextWindow, input: ["text", "image"], efforts: ["low", "high"], reasoning: true }],
+        }),
+      );
+    const none = await catalogRevision(home, "1");
+    await write("k1", 1, "Mistral Large 4", 1_048_576);
+    const first = await catalogRevision(home, "1");
+    expect(first).not.toBe(none);
+    await write("k1", 2, "Mistral Large 4", 1_048_576);
+    expect(await catalogRevision(home, "1")).toBe(first);
+    await write("k1", 3, "Mistral Large 4 (new)", 1_048_576);
+    const renamed = await catalogRevision(home, "1");
+    expect(renamed).not.toBe(first);
+    await write("k1", 4, "Mistral Large 4", 262_144);
+    const resized = await catalogRevision(home, "1");
+    expect(resized).not.toBe(renamed);
+    await write("k2", 5, "Mistral Large 4", 262_144);
+    expect(await catalogRevision(home, "1")).not.toBe(resized);
+  });
 });

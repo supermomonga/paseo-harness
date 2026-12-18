@@ -16,6 +16,7 @@
     "./commandcode": "./dist/commandcode.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./explabs": "./dist/explabs.js",
+    "./mistral-vibe": "./dist/mistral-vibe.js",
     "./package.json": "./package.json",
     "./router": "./dist/router.js",
     "./sakura-ai-engine": "./dist/sakura-ai-engine.js",
@@ -36,7 +37,7 @@
     }
   },
   "scripts": {
-    "build": "rm -rf dist && bun build src/index.ts src/startup.ts src/commandcode.ts src/explabs.ts src/sakura-ai-engine.ts src/web.ts src/router.ts --outdir dist --target node --format esm --external '@deepseek-ai/*' --external '@earendil-works/*' --external commander --external undici",
+    "build": "rm -rf dist && bun build src/index.ts src/startup.ts src/commandcode.ts src/explabs.ts src/mistral-vibe.ts src/sakura-ai-engine.ts src/web.ts src/router.ts --outdir dist --target node --format esm --external '@deepseek-ai/*' --external '@earendil-works/*' --external commander --external undici",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "peerDependencies": {

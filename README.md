@@ -19,7 +19,7 @@
 
 Paseo Harness is a [Paseo](https://paseo.sh) plugin that adds an agent provider made to run inside Paseo. Its agents work through Paseo itself: their steps are Paseo's timeline cards, their subagents are Paseo agents, and their approvals, plans, tools, and usage go through Paseo's own UI.
 
-Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh), so you can use DeepSeek's API, providers from dsh's catalog, Command Code, Experiential Labs, Sakura AI Engine, or any OpenAI-, Anthropic-, or Gemini-compatible endpoint.
+Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh), so you can use DeepSeek's API, providers from dsh's catalog, Command Code, Experiential Labs, Mistral Vibe, Sakura AI Engine, or any OpenAI-, Anthropic-, or Gemini-compatible endpoint.
 
 ## Features
 
@@ -31,7 +31,7 @@ Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepse
 - **Auto memory**: agents can save durable notes in a repository's own memory, and `/memory` opens a panel to review, edit, and clear them and to control automatic extraction.
 - **Any model provider**: add providers, keys, endpoints, model lists, reasoning levels, retry policies, and per-provider proxies on the plugin's **Models** tab.
 - **Model Routers**: pick a named list of models as the agent's model. When one plan's quota or credit runs out, the next model takes over within the same request, and the Router goes back when the plan recovers.
-- **Plan limits at a glance**: OpenCode Go, Command Code, and Experiential Labs usage, your DeepSeek balance, and Sakura AI Engine's **Free** plan label, in Paseo's Usage view.
+- **Plan limits at a glance**: OpenCode Go, Command Code, Experiential Labs, Mistral, and Mistral Vibe usage, your DeepSeek balance, and Sakura AI Engine's **Free** plan label, in Paseo's Usage view.
 - **One-click setup**: the plugin installs its own pinned Node.js and dsh. Your own `~/.dsh` is never read or written.
 
 <details>
@@ -119,8 +119,8 @@ The **Models** tab works like the Models page of dsh's web app:
 
 - **Add provider** adds a provider from dsh's catalog (OpenAI, Anthropic, OpenRouter, Groq, and others), the official DeepSeek API, or a custom endpoint that speaks the OpenAI, Anthropic, or Gemini API.
 - **Edit** sets or clears the key, and under **Customized settings** the base URL, the retry policy, the model list, and an HTTP or HTTPS proxy for that provider only.
-- **Command Code**, **Experiential Labs**, and **Sakura AI Engine** are built in. Enter the key or account token on the tab, or set `COMMANDCODE_API_KEY`, `EXPLABS_API_KEY`, or `SAKURA_AI_ENGINE_API_KEY` in the daemon's environment. Paseo lists only the models your plan or key can use, and you can choose which of them to list. Sakura AI Engine is set up for its Foundation Model Free Plan: models without tool calls are left out. Paseo's Usage view shows its **Free** plan label and the 3,000 monthly chat requests; the used count is shown in Sakura's control panel rather than through its API.
-- For **OpenCode Go**, **Command Code**, and **Experiential Labs**, the tab and Paseo's Usage view show how much of the plan's limits is used.
+- **Command Code**, **Experiential Labs**, **Mistral Vibe**, and **Sakura AI Engine** are built in. Enter the key or account token on the tab, or set `COMMANDCODE_API_KEY`, `EXPLABS_API_KEY`, `MISTRAL_VIBE_API_KEY`, or `SAKURA_AI_ENGINE_API_KEY` in the daemon's environment. Paseo lists only the models your plan or key can use, and you can choose which of them to list. Mistral Vibe lists the models in Mistral's Vibe Code catalog and sends requests to the plan's Vibe monthly budget; it uses its own key reference, `MISTRAL_VIBE_API_KEY`, so the built-in **Mistral** provider keeps `MISTRAL_API_KEY` for requests billed to the API monthly budget. Sakura AI Engine is set up for its Foundation Model Free Plan: models without tool calls are left out. Paseo's Usage view shows its **Free** plan label and the 3,000 monthly chat requests; the used count is shown in Sakura's control panel rather than through its API.
+- For **OpenCode Go**, **Command Code**, **Experiential Labs**, **Mistral**, and **Mistral Vibe**, the tab and Paseo's Usage view show how much of the plan's limits is used. Mistral's reading follows the API monthly budget and Mistral Vibe's the Vibe monthly budget.
 
 Keys are kept in dsh's own credentials file and are only shown masked. Other settings are saved to a settings file, whose path the tab shows, and new sessions use them.
 
@@ -131,7 +131,7 @@ A Model Router is a model you can pick for an agent, made of several Routes (a p
 Create routers on the **Model Router** tab. Each has a name, an ID that cannot be changed later, and Routes that you switch on or off, reorder, and give a reasoning level. The model picker lists routers first, as "Name (Router)". Check **Hide this Router's Routes from the model picker** to list the router without its Routes as models of their own; they still serve the router, and an agent already using one keeps it.
 
 - **When it switches**: when a Route reports a used-up quota or credit, when its provider's usage reading shows a reached limit, or when a temporary failure, such as a rate limit or a server error, outlasts the Route's retry policy. An authentication error is shown to you instead.
-- **How long a Route rests**: until the limit resets, when the provider reports it or its usage can be read (OpenCode Go, Command Code, and Experiential Labs). Otherwise 10 minutes after a used-up quota, and 1 minute after a temporary failure. What one agent learns applies to every agent.
+- **How long a Route rests**: until the limit resets, when the provider reports it or its usage can be read (OpenCode Go, Command Code, Experiential Labs, Mistral, and Mistral Vibe). Otherwise 10 minutes after a used-up quota, and 1 minute after a temporary failure. What one agent learns applies to every agent.
 - **Going back**: when a Route above the serving one recovers, the agent goes back to it at its next request, or, if you choose, at its next turn.
 - **When every Route rests**: the request waits for the first one to recover. Stop the agent to cancel the wait.
 - **Reasoning level**: **Router Default** gives each Route the level set for it on the tab. A level you pick goes to each Route that takes it; the others get their own level.

@@ -158,6 +158,7 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
           PASEO_HARNESS_COMMANDCODE_CATALOG: "off",
           PASEO_HARNESS_EXPLABS_CATALOG: "off",
           PASEO_HARNESS_SAKURA_CATALOG: "off",
+          PASEO_HARNESS_MISTRAL_VIBE_CATALOG: "off",
         },
       },
     );
@@ -257,6 +258,12 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       settingsNs: "llm-sakura-ai-engine",
       active: true,
     });
+    expect(before.value.rows.find((row: { provider: string }) => row.provider === "mistral-vibe")).toMatchObject({
+      displayName: "Mistral Vibe",
+      settingsNs: "llm-mistral-vibe",
+      active: true,
+      apiKeyEnv: "MISTRAL_VIBE_API_KEY",
+    });
     const sakuraModels = await admin({ kind: "route.models", provider: "sakura-ai-engine" });
     expect(sakuraModels.ok).toBe(true);
     expect(sakuraModels.value.models.map((model: { id: string }) => model.id)).toEqual([
@@ -266,6 +273,18 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       "preview/Kimi-K2.7-Code",
       "preview/GLM-5.3-Flash",
       "preview/DeepSeek-V4.1-Flash-1017",
+    ]);
+    const vibeModels = await admin({ kind: "route.models", provider: "mistral-vibe" });
+    expect(vibeModels.ok).toBe(true);
+    expect(vibeModels.value.models.map((model: { id: string }) => model.id)).toEqual([
+      "mistral-large-4-0",
+      "mistral-5-0-flash",
+      "mistral-5-0-nano",
+      "mistral-medium-latest",
+      "zai-glm-5-3",
+      "zai-glm-5-3-flash",
+      "zai-glm-5-3-flash-vibe-free",
+      "deepseek-v4-1-flash-1017",
     ]);
 
     const keyed = await admin({ kind: "models.apply", steps: [{ kind: "credential.set", ref: "DEEPSEEK_API_KEY", value: "sk-test-123456" }], versions: {} });
@@ -1151,6 +1170,7 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     PASEO_HARNESS_COMMANDCODE_CATALOG: "off",
     PASEO_HARNESS_EXPLABS_CATALOG: "off",
     PASEO_HARNESS_SAKURA_CATALOG: "off",
+    PASEO_HARNESS_MISTRAL_VIBE_CATALOG: "off",
   });
 
   const openIsolated = async (

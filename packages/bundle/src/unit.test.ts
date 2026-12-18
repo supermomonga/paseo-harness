@@ -549,3 +549,133 @@ describe("Sakura AI Engine", () => {
     expect(piModels.every((model) => model.cost.input === 0 && model.cost.output === 0)).toBe(true);
   });
 });
+
+describe("Mistral Vibe", () => {
+  const catalog = {
+    models: [
+      {
+        id: "mistral-large-4-0",
+        label: "Mistral Large 4",
+        max_context_length: 1_048_576,
+        parameters: { reasoning: ["low", "medium", "high"] },
+        capabilities: { completion_chat: true, function_calling: true, vision: true },
+      },
+      {
+        id: "zai-glm-5-3",
+        label: "GLM 5.3 (Mistral Hosted)",
+        max_context_length: 1_048_576,
+        parameters: { reasoning: ["low", "high", "max"] },
+        capabilities: { completion_chat: true, function_calling: true, vision: false },
+      },
+      {
+        id: "no-tools",
+        label: "No tools",
+        max_context_length: 1000,
+        parameters: { reasoning: [] },
+        capabilities: { completion_chat: true, function_calling: false, vision: true },
+      },
+    ],
+  };
+
+  test("lists the Vibe Code catalog's chat models with tools, labels, limits, vision, and reasoning", async () => {
+    const { KNOWN_MODELS, availableModels, parseMistralVibeCatalog } = await import("./mistral-vibe.js");
+    expect(KNOWN_MODELS.map((model) => model.id)).toEqual([
+      "mistral-large-4-0",
+      "mistral-5-0-flash",
+      "mistral-5-0-nano",
+      "mistral-medium-latest",
+      "zai-glm-5-3",
+      "zai-glm-5-3-flash",
+      "zai-glm-5-3-flash-vibe-free",
+      "deepseek-v4-1-flash-1017",
+    ]);
+    const parsed = parseMistralVibeCatalog(catalog, "vibe-key", 1);
+    expect(parsed.key).not.toContain("vibe-key");
+    expect(parsed.models).toEqual([
+      { id: "mistral-large-4-0", name: "Mistral Large 4", contextWindow: 1_048_576, input: ["text", "image"], efforts: ["low", "medium", "high"], reasoning: true },
+      { id: "zai-glm-5-3", name: "GLM 5.3 (Mistral Hosted)", contextWindow: 1_048_576, input: ["text"], efforts: ["low", "high", "max"], reasoning: true },
+    ]);
+    expect(availableModels(parsed)).toBe(parsed.models);
+    // Without a key or a readable catalog, the Vibe Code snapshot still serves.
+    expect(availableModels(undefined)).toBe(KNOWN_MODELS);
+    expect(() => parseMistralVibeCatalog({}, "k")).toThrow(/no models array/);
+  });
+
+  test("builds Chat Completions models with the Vibe metadata header and each model's levels", async () => {
+    const { mistralVibePiModel, mistralVibeThinkingLevelMap, parseMistralVibeCatalog } = await import("./mistral-vibe.js");
+    const [large, glm] = parseMistralVibeCatalog(catalog, "k", 1).models.map(mistralVibePiModel);
+    expect(large).toMatchObject({
+      api: "openai-completions",
+      baseUrl: "https://api.mistral.ai/v1",
+      contextWindow: 1_048_576,
+      maxTokens: 128_000,
+      input: ["text", "image"],
+      reasoning: true,
+      compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: true, maxTokensField: "max_tokens", supportsStrictMode: false },
+    });
+    expect(large?.headers).toEqual({ "x-metadata": JSON.stringify({ call_source: "vibe_code", call_type: "main_call" }) });
+    expect(large?.thinkingLevelMap).toEqual({ off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: null, max: null });
+    expect(glm?.thinkingLevelMap).toEqual({ off: null, minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: "max" });
+    expect(glm?.input).toEqual(["text"]);
+    const plain = mistralVibePiModel({ id: "plain", name: "Plain", contextWindow: 4096, input: ["text"], efforts: [], reasoning: false });
+    expect(plain).toMatchObject({ reasoning: false, compat: { supportsReasoningEffort: false } });
+    expect(plain).not.toHaveProperty("thinkingLevelMap");
+    expect(mistralVibeThinkingLevelMap({ id: "x", name: "X", contextWindow: 1, input: ["text"], efforts: ["none", "high"], reasoning: true })).toEqual({
+      off: "none",
+      minimal: null,
+      low: null,
+      medium: null,
+      high: "high",
+      xhigh: null,
+      max: null,
+    });
+  });
+
+  test("reads the API and Vibe monthly budgets separately, with plan labels and reset times", async () => {
+    const { mistralUsage, quotaSupported } = await import("./quota.js");
+    const budget = {
+      vibe_budget: {
+        usage_percentage: 2.0057,
+        initial_budget: 150,
+        currency: "USD",
+        reset_at: "2027-01-05T00:00:00Z",
+        payg_enabled: false,
+        windows: [{ name: "month", counts_for: "customer", amount: 150, used: 3.00855, usage_percentage: 2.0057, resets_at: "2027-01-05T00:00:00Z" }],
+      },
+      api_budget: {
+        usage_percentage: 46.4633,
+        initial_budget: 15,
+        currency: "USD",
+        reset_at: "2026-12-05T00:00:00Z",
+        payg_enabled: false,
+        windows: [{ name: "month", counts_for: "customer", amount: 15, used: 6.9695, usage_percentage: 46.4633, resets_at: "2026-12-05T00:00:00Z" }],
+      },
+    };
+    const subscription = { plan_name: "EDU", payg_enabled: false, vibe_payg_enabled: false, enterprise: false };
+    expect(mistralUsage(budget, subscription, "vibe")).toEqual({
+      planLabel: "Student",
+      windows: [
+        { id: "month", label: "Vibe monthly budget", shortLabel: "mo", usedPct: 2.0057, limited: false, resetsAt: "2027-01-05T00:00:00.000Z" },
+      ],
+    });
+    expect(mistralUsage(budget, subscription, "api")).toEqual({
+      planLabel: "Student",
+      windows: [
+        { id: "month", label: "API monthly budget", shortLabel: "mo", usedPct: 46.4633, limited: false, resetsAt: "2026-12-05T00:00:00.000Z" },
+      ],
+    });
+    expect(quotaSupported("mistral")).toBe(true);
+    expect(quotaSupported("mistral-vibe")).toBe(true);
+    // A reached budget stops requests unless pay-as-you-go bills past it.
+    const spent = { api_budget: { usage_percentage: 100, initial_budget: 15, payg_enabled: false } };
+    expect(mistralUsage(spent, subscription, "api").windows[0]).toMatchObject({ usedPct: 100, limited: true });
+    expect(mistralUsage({ api_budget: { ...spent.api_budget, payg_enabled: true } }, subscription, "api").windows[0]).toMatchObject({ limited: false });
+    expect(mistralUsage({ api_budget: { usage_percentage: 100, initial_budget: 15 } }, { ...subscription, payg_enabled: true }, "api").windows[0]).toMatchObject({ limited: false });
+    // An older budget answer without windows still yields the month; a missing budget yields none.
+    expect(mistralUsage({ api_budget: { usage_percentage: 12.5, initial_budget: 10, reset_at: 1795999999 } }, undefined, "api").windows).toEqual([
+      { id: "month", label: "API monthly budget", shortLabel: "mo", usedPct: 12.5, limited: false, resetsAt: new Date(1795999999000).toISOString() },
+    ]);
+    expect(mistralUsage({ api_budget: { initial_budget: 10 } }, subscription, "vibe")).toEqual({ planLabel: "Student", windows: [] });
+    expect(mistralUsage({ api_budget: { usage_percentage: 10, initial_budget: 10 } }, { plan_name: "TEAM", enterprise: true }, "api").planLabel).toBe("Enterprise");
+  });
+});
