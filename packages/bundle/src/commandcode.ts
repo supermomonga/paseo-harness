@@ -82,13 +82,17 @@ export function piModel(entry: CatalogModel, options: { zdr: boolean }): Model<A
       ...base,
       api: "anthropic-messages",
       baseUrl: ANTHROPIC_BASE,
-      compat: { supportsEagerToolInputStreaming: false, supportsLongCacheRetention: false, supportsCacheControlOnTools: false, ...(reasoning ? { forceAdaptiveThinking: true } : {}) },
+      // Command Code requires a session id per conversation on /v1/messages too; pi-ai's
+      // affinity header is one of the headers it accepts as the fallback (Provider API docs).
+      compat: { supportsEagerToolInputStreaming: false, supportsLongCacheRetention: false, supportsCacheControlOnTools: false, sendSessionAffinityHeaders: true, ...(reasoning ? { forceAdaptiveThinking: true } : {}) },
     } as Model<Api>;
   return {
     ...base,
     api: "openai-completions",
     baseUrl: OPENAI_BASE,
-    compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: reasoning, maxTokensField: "max_tokens" },
+    // Command Code requires a session id per conversation and reads the body's prompt_cache_key,
+    // which pi-ai sends with this mode (the "auto" default never fires for this base URL).
+    compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: reasoning, maxTokensField: "max_tokens", promptCacheKeyMode: "enabled" },
   } as Model<Api>;
 }
 

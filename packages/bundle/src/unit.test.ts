@@ -296,6 +296,11 @@ describe("Command Code", () => {
     ]);
     expect(models[1]).toMatchObject({ reasoning: true, maxTokens: 384000, input: ["text", "image"] });
     expect(models[2]).toMatchObject({ reasoning: false, maxTokens: 65536 });
+    // Command Code requires a session id: the body's prompt_cache_key over Chat Completions,
+    // the x-session-affinity header over Anthropic Messages.
+    expect(models[0]).toMatchObject({ compat: { sendSessionAffinityHeaders: true } });
+    expect(models[1]).toMatchObject({ compat: { promptCacheKeyMode: "enabled" } });
+    expect(models[2]).toMatchObject({ compat: { promptCacheKeyMode: "enabled" } });
     expect(thinkingLevelMap(["off", "low", "high"])).toEqual({ minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: null });
     expect(routeModels(catalog, { zdr: true, zdrOnly: true }).map((model) => model.id)).toEqual(["claude-sonnet-5-5", "deepseek/deepseek-v4.1-flash"]);
     expect(routeModels(catalog, { zdr: false, zdrOnly: false }).every((model) => model.headers === undefined)).toBe(true);
