@@ -96,7 +96,7 @@ In Read only and Workspace write, the agent may ask to retry a refused call with
 
 ### Goals, background jobs, and the trajectory
 
-- **Goal**: `/goal <objective>` sets a goal that the agent pursues over several rounds. The **Goal** pill shows its state, and its popover pauses, resumes, edits, completes, or clears it.
+- **Goal**: `/goal <objective>` sets a goal that the agent pursues over several rounds. The **Goal** pill summarizes its state and opens a panel in the sidebar where you can pause, resume, edit, complete, or clear it.
 - **Background jobs**: while the agent runs background jobs, a pill opens a panel that follows their output and stops them. `/jobs` opens it at any time. A finished job appears in the timeline as a tool row, not as a notification.
 - **Trajectory**: `/trajectory` shows every prompt, model request, and tool call by turn, with durations, tokens, and cache use.
 - **Rewind**: "Rewind to this message" on one of your messages rewinds the conversation to before it, and puts the message back in the composer. Files are not restored.

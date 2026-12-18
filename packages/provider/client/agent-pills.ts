@@ -1,7 +1,7 @@
 import type { PluginButtonContentProps, PluginButtonRegistration, PluginClientContext } from "@getpaseo/plugin/client";
 import type { ComponentType } from "react";
 import { agentStatesSubscription, type AgentUiState } from "../shared/agent-ui";
-import { goalIcon, goalPhaseLabel } from "./goal";
+import { goalIcon, goalPhaseLabel, goalPillLabel } from "./goal-view";
 import { jobRunning } from "./jobs";
 import { routerShown } from "./router-pill";
 
@@ -27,7 +27,6 @@ interface Pill {
  */
 export function followAgentStates(
   client: Host,
-  GoalContent: ComponentType<PluginButtonContentProps>,
   RouterContent: ComponentType<PluginButtonContentProps>,
 ): () => void {
   const agents = new Map<string, string>();
@@ -74,15 +73,16 @@ export function followAgentStates(
     for (const state of states) {
       const workspaceId = agents.get(state.agentId);
       if (workspaceId === undefined) continue;
+      const agentId = state.agentId;
       if (state.goal) {
-        withGoal.add(state.agentId);
+        withGoal.add(agentId);
         place(
           goalPills,
           "goal",
-          state.agentId,
+          agentId,
           workspaceId,
-          { title: goalPhaseLabel(state.goal), icon: goalIcon(state.goal), label: state.goal.phase === "complete" ? "Goal done" : `Goal ${state.goal.roundsStarted}/${state.goal.maxGoalRounds}` },
-          { kind: "popover", Content: GoalContent },
+          { title: goalPhaseLabel(state.goal), icon: goalIcon(state.goal), label: goalPillLabel(state.goal) },
+          { kind: "action", onPress: () => client.openPanel("goal", { workspaceId, agentId, location: "explorer" }) },
         );
       }
       if (state.router && state.live) {
@@ -91,8 +91,7 @@ export function followAgentStates(
       }
       const running = state.jobs.filter(jobRunning).length;
       if (running > 0) {
-        withJobs.add(state.agentId);
-        const agentId = state.agentId;
+        withJobs.add(agentId);
         place(
           jobPills,
           "jobs",
