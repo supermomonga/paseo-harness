@@ -51,9 +51,9 @@
         "@deepseek-ai/dsh-web": "0.3.0-rc.2",
         "@deepseek-ai/schemastery": "3.20.0",
         "@earendil-works/pi-ai": "1.10.0",
-        "@getpaseo/client": "0.21.2",
-        "@getpaseo/plugin": "0.21.2",
-        "@getpaseo/protocol": "0.21.2",
+        "@getpaseo/client": "0.21.3",
+        "@getpaseo/plugin": "0.21.3",
+        "@getpaseo/protocol": "0.21.3",
         "commander": "^15.0.0",
         "undici": "8.12.4",
         "zod": "4.6.7",
@@ -96,9 +96,9 @@
       "name": "@supermomonga/paseo-harness-provider",
       "version": "0.4.3",
       "devDependencies": {
-        "@getpaseo/client": "0.21.2",
-        "@getpaseo/plugin": "0.21.2",
-        "@getpaseo/protocol": "0.21.2",
+        "@getpaseo/client": "0.21.3",
+        "@getpaseo/plugin": "0.21.3",
+        "@getpaseo/protocol": "0.21.3",
         "@tanstack/react-query": "5.108.4",
         "@types/react": "19.3.3",
         "react": "19.3.1",
@@ -352,13 +352,13 @@
 
     "@eslint-community/regexpp": ["@eslint-community/regexpp@4.12.4", "", {}, "sha512-1qH3WeISXHFS8P3QI0lntHlMrlfTh1OarxlRbPNDEkSCqoyXC3apBE7MDyRKOL8HpuW48aQtff30wvEFww/4ww=="],
 
-    "@getpaseo/client": ["@getpaseo/client@0.21.2", "", { "dependencies": { "@getpaseo/protocol": "0.21.2", "@getpaseo/relay": "0.21.2", "ws": "8.23.2", "zod": "4.6.7" } }, "sha512-6lD/SCJjr54tQNSXwNHDiabCLfIWLdlen3otQQj+p9klszAs7/NulxUMmI8d+/6M4cGovpgWEkSCLn5QzeVg9A=="],
+    "@getpaseo/client": ["@getpaseo/client@0.21.3", "", { "dependencies": { "@getpaseo/protocol": "0.21.3", "@getpaseo/relay": "0.21.3", "ws": "8.23.2", "zod": "4.6.7" } }, "sha512-wGud75Vz4V17odtVDaveQ242WMarQBppzJo9sH2MusuwD0lcdJ985LOWB0ztZltmgONrA8/06D086fVA8TNvlQ=="],
 
-    "@getpaseo/plugin": ["@getpaseo/plugin@0.21.2", "", { "dependencies": { "@agentclientprotocol/sdk": "1.4.0", "i18next": "26.3.0", "use-sync-external-store": "1.6.0" }, "peerDependencies": { "@getpaseo/client": "0.21.2", "@getpaseo/protocol": "0.21.2", "react": ">=19.1.0 <20", "react-native": ">=0.81.5", "zod": "4.6.7" }, "optionalPeers": ["react-native"] }, "sha512-msKvMHOGkycZ03RPXOyDvbbuR3g8c59d52saU3R5G2bKx6rUWpHoJ95NoxKDG7D7ByqgzD+8nl7dUlzzuFCizA=="],
+    "@getpaseo/plugin": ["@getpaseo/plugin@0.21.3", "", { "dependencies": { "@agentclientprotocol/sdk": "1.4.0", "i18next": "26.3.0", "use-sync-external-store": "1.6.0" }, "peerDependencies": { "@getpaseo/client": "0.21.3", "@getpaseo/protocol": "0.21.3", "react": ">=19.1.0 <20", "react-native": ">=0.81.5", "zod": "4.6.7" }, "optionalPeers": ["react-native"] }, "sha512-pFzCp76gUyAdImqaCKO+K+IIN6QwYf/HGIg5GGQZBdLc8RhrpOxYynp1uaXKbI/mjPkuocTQ0CuIPnrRjW8TCg=="],
 
-    "@getpaseo/protocol": ["@getpaseo/protocol@0.21.2", "", { "dependencies": { "semver": "7.8.5", "zod": "4.6.7" } }, "sha512-oBOylPbhvpFYOeZtPtmiqn1uK71PcGS79/Sp6B12KZLupSODDGqHSPLqDHoOPuubp3vY0QyaxvpcJU6fo6CU6A=="],
+    "@getpaseo/protocol": ["@getpaseo/protocol@0.21.3", "", { "dependencies": { "semver": "7.8.5", "zod": "4.6.7" } }, "sha512-rk7B8MQkCbdybJZuKXjp7rVkdZouziMzt9kO+/1B7P+pMYZKmdIrIygpUgM4y7SmvDVOnFb2LUp5kz2yHaT8fw=="],
 
-    "@getpaseo/relay": ["@getpaseo/relay@0.21.2", "", { "dependencies": { "@noble/ciphers": "2.4.0", "@noble/curves": "2.4.0", "@noble/hashes": "2.4.0", "base64-js": "1.5.1", "tweetnacl": "1.0.3", "ws": "8.23.2" } }, "sha512-wzdOIWPhepLUQcArG+0R62XpDlvZKBwxGydFMvZjwy+dzr35+hALBbqhFJnB5SbnnEHvIcZFmqP78r3gYt74gg=="],
+    "@getpaseo/relay": ["@getpaseo/relay@0.21.3", "", { "dependencies": { "@noble/ciphers": "2.4.0", "@noble/curves": "2.4.0", "@noble/hashes": "2.4.0", "base64-js": "1.5.1", "tweetnacl": "1.0.3", "ws": "8.23.2" } }, "sha512-54ff/r1b6Lksdbar1VhNcIShB5PXNfIFVoUZw9A8DGbVHJ6REejz699rL41VWyiX7SKPa2Gm+dUkSwx0/4IfZw=="],
 
     "@google/genai": ["@google/genai@3.6.1", "", { "dependencies": { "google-auth-library": "^10.3.0", "p-retry": "^4.6.2", "protobufjs": "^7.6.5", "ws": "^8.21.0" }, "peerDependencies": { "@modelcontextprotocol/sdk": "^1.25.2" }, "optionalPeers": ["@modelcontextprotocol/sdk"] }, "sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg=="],
 
