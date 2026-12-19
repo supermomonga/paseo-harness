@@ -14,7 +14,8 @@ import type { ProviderEvent, ProviderInput } from "@getpaseo/plugin/server/provi
 import type { HarnessSessionContext, HarnessState } from "../../provider/server/protocol.js";
 import { HarnessProcess } from "../../provider/server/harness-process.js";
 import { profileDirectory, provisionProfile } from "../../provider/server/runtime/profile.js";
-import { resolveMemoryProject } from "../../provider/server/memory-store.js";
+import { resolveMemoryProject, saveMemoryTopic } from "../../provider/server/memory-store.js";
+import { MEMORY_EXTRACTION_CONFLICT_MESSAGE } from "../../provider/shared/memory-rules.js";
 
 const MISE = join(process.env.HOME ?? "", ".local", "share", "mise", "installs");
 const node = process.env.PASEO_HARNESS_NODE ?? join(MISE, "node", "24.22.3", "bin", "node");
@@ -867,6 +868,127 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     }
   }, 180_000);
 
+  test("names MCP tool calls and approvals and honors MCP preapproval in Ask mode", async () => {
+    const mcpDir = await mkdtemp(join(tmpdir(), "ph-mcp-"));
+    const mcpScript = join(mcpDir, "server.mjs");
+    await writeFile(
+      mcpScript,
+      `
+import readline from "node:readline";
+const rl = readline.createInterface({ input: process.stdin });
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+rl.on("line", (line) => {
+  if (!line.trim()) return;
+  let message;
+  try { message = JSON.parse(line); } catch { return; }
+  if (message.id === undefined) return;
+  if (message.method === "initialize") {
+    send({ jsonrpc: "2.0", id: message.id, result: {
+      protocolVersion: message.params?.protocolVersion ?? "2025-03-26",
+      capabilities: { tools: {} },
+      serverInfo: { name: "test-mcp", version: "1.0.0" },
+    } });
+  } else if (message.method === "tools/list") {
+    send({ jsonrpc: "2.0", id: message.id, result: { tools: [{
+      name: "echo_ping",
+      description: "Echo a message",
+      inputSchema: { type: "object", properties: { message: { type: "string" } }, required: ["message"] },
+    }] } });
+  } else if (message.method === "tools/call") {
+    send({ jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text: "pong: " + (message.params?.arguments?.message ?? "") }] } });
+  } else if (message.method === "ping") {
+    send({ jsonrpc: "2.0", id: message.id, result: {} });
+  } else {
+    send({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Method not found" } });
+  }
+});
+`,
+    );
+    const mcpLlm = await startMockLlmServer({
+      apiKey: "mock-key",
+      sequence: ["tool_call_success", "success", "tool_call_success", "success"],
+      repeatLast: true,
+      successText: "Pong done.",
+      toolName: "mcp__test_mcp__echo_ping",
+      toolArguments: JSON.stringify({ message: "hello" }),
+      chunkSize: 32,
+    });
+    const mcpServers = { test_mcp: { type: "stdio" as const, command: process.execPath, args: [mcpScript], env: {} } };
+    try {
+      const session = new Session(spawn("session", mcpLlm.baseURL));
+      await session.process.ready;
+      session.send(
+        {
+          type: "session.open",
+          requestId: "open",
+          sessionId: "s",
+          history: "skip",
+          config: { cwd: workspace, env: {}, mcpServers, settings: {}, persist: true, mode: "ask", model: "deepseek-official/deepseek-flash" },
+        },
+        CONTEXT,
+      );
+      await session.next("session.ready");
+      const first = promptAndWait(session, "mcp-1", "Ping through MCP");
+      const permission = await session.next(
+        "session.permission",
+        (event) => event.request.name === "mcp__test_mcp__echo_ping",
+        60_000,
+      );
+      expect(permission.request.mcp).toEqual({ server: "test_mcp", tool: "echo_ping" });
+      session.send({
+        type: "session.permission",
+        sessionId: "s",
+        permissionId: permission.request.id,
+        response: { behavior: "allow", selectedActionId: "allow_once" },
+      });
+      expect((await first).state).toBe("completed");
+      const calls = session.events.flatMap((event) =>
+        event.type === "timeline.item" && event.item.type === "tool_call" && event.item.name === "mcp__test_mcp__echo_ping"
+          ? [event.item]
+          : [],
+      );
+      expect(calls.some((item) => item.status === "completed")).toBe(true);
+      expect(calls.every((item) => item.mcp?.server === "test_mcp" && item.mcp.tool === "echo_ping")).toBe(true);
+      await session.process.close();
+
+      const preapproved = new Session(spawn("session", mcpLlm.baseURL));
+      await preapproved.process.ready;
+      preapproved.send(
+        {
+          type: "session.open",
+          requestId: "open",
+          sessionId: "s",
+          history: "skip",
+          config: {
+            cwd: workspace,
+            env: {},
+            mcpServers,
+            toolPolicy: { preapproved: [{ kind: "mcp", server: "test_mcp", tool: "echo_ping" }] },
+            settings: {},
+            persist: true,
+            mode: "ask",
+            model: "deepseek-official/deepseek-flash",
+          },
+        },
+        CONTEXT,
+      );
+      await preapproved.next("session.ready");
+      expect((await promptAndWait(preapproved, "mcp-2", "Ping through MCP again")).state).toBe("completed");
+      expect(preapproved.events.some((event) => event.type === "session.permission")).toBe(false);
+      const preapprovedCalls = preapproved.events.flatMap((event) =>
+        event.type === "timeline.item" && event.item.type === "tool_call" && event.item.name === "mcp__test_mcp__echo_ping"
+          ? [event.item]
+          : [],
+      );
+      expect(preapprovedCalls.some((item) => item.status === "completed")).toBe(true);
+      expect(preapprovedCalls.every((item) => item.mcp?.server === "test_mcp" && item.mcp.tool === "echo_ping")).toBe(true);
+      await preapproved.process.close();
+    } finally {
+      await mcpLlm.close();
+      await rm(mcpDir, { recursive: true, force: true });
+    }
+  }, 240_000);
+
   test("asks before a write leaves the Read Only sandbox, and opens an agent saved as Auto in Workspace Write", async () => {
     const writer = await startMockLlmServer({
       apiKey: "mock-key",
@@ -1369,7 +1491,7 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     };
     const memoryLlm = await startMockLlmServer({
       apiKey: "mock-key",
-      sequence: ["success", "success"],
+      sequence: ["success", "slow_success"],
       repeatLast: true,
       successText: JSON.stringify(extractionResponse),
       chunkSize: 4,
@@ -1388,6 +1510,7 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       expect(state.memory?.projectKey).toBe(project.key);
       const done = await promptIsolated(session, "m1", "Remember that integration tests need a real database.");
       expect(done.state).toBe("completed");
+      expect((await session.state((candidate) => candidate.memory?.extraction?.running === true, 30_000)).memory?.extraction?.running).toBe(true);
       await waitFor(
         async () => existsSync(join(project.projectDir, "feedback-testing.md")),
         "the extracted memory topic",
@@ -1410,6 +1533,14 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
         },
         "the extraction state record",
       );
+      const savedState = await session.state(
+        (candidate) =>
+          candidate.memory?.extraction?.running === false &&
+          candidate.memory.extraction.last?.outcome === "saved" &&
+          candidate.memory.extraction.last.saved?.includes("feedback-testing") === true,
+        30_000,
+      );
+      expect(savedState.memory?.extraction?.error).toBeUndefined();
       expect(memoryLlm.requests.length).toBeGreaterThanOrEqual(2);
       const firstRequest = JSON.stringify(memoryLlm.requests[0]!.body);
       expect(firstRequest).toContain("Auto memory");
@@ -1430,6 +1561,102 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     } finally {
       await session?.process.close().catch(() => {});
       await memoryLlm.close();
+      await rm(isolatedHome, { recursive: true, force: true });
+      await rm(isolatedWork, { recursive: true, force: true });
+    }
+  }, 240_000);
+
+  test("reports a failed auto memory extraction in session state", async () => {
+    const isolatedHome = await mkdtemp(join(tmpdir(), "ph-memory-fail-home-"));
+    const isolatedWork = await mkdtemp(join(tmpdir(), "ph-memory-fail-work-"));
+    const failLlm = await startMockLlmServer({
+      apiKey: "mock-key",
+      sequence: ["success", "success"],
+      repeatLast: true,
+      successText: "This is not valid JSON.",
+      chunkSize: 64,
+      chunkDelayMs: 5,
+    });
+    let session: Session | undefined;
+    try {
+      await provisionProfile({ home: isolatedHome, node, entry });
+      const harness = HarnessProcess.spawn(
+        { node, entry, home: isolatedHome },
+        { role: "session", cwd: isolatedWork, env: isolatedEnv(isolatedHome, isolatedWork, failLlm.baseURL) },
+      );
+      session = new Session(harness);
+      await openIsolated(session, isolatedWork, "workspace-write");
+      expect((await promptIsolated(session, "m1", "Remember this if you can.")).state).toBe("completed");
+      const failed = await session.state(
+        (candidate) => candidate.memory?.extraction?.running === false && candidate.memory.extraction.error !== undefined,
+        60_000,
+      );
+      expect(failed.memory?.extraction?.last?.outcome).toBe("error");
+      expect(failed.memory?.extraction?.error).toMatch(/not valid JSON|extraction response/iu);
+      await session.process.close();
+      session = undefined;
+    } finally {
+      await session?.process.close().catch(() => {});
+      await failLlm.close();
+      await rm(isolatedHome, { recursive: true, force: true });
+      await rm(isolatedWork, { recursive: true, force: true });
+    }
+  }, 240_000);
+
+  test("reports a conflicting auto memory extraction in session state", async () => {
+    const isolatedHome = await mkdtemp(join(tmpdir(), "ph-memory-conflict-home-"));
+    const isolatedWork = await mkdtemp(join(tmpdir(), "ph-memory-conflict-work-"));
+    const response = {
+      memories: [
+        {
+          name: "feedback-testing",
+          title: "Use a real database",
+          description: "Integration tests need a real database",
+          type: "user",
+          body: "Use the real database in integration tests. " + "Extra detail. ".repeat(30),
+        },
+      ],
+    };
+    const conflictLlm = await startMockLlmServer({
+      apiKey: "mock-key",
+      sequence: ["success", "slow_success"],
+      repeatLast: true,
+      successText: JSON.stringify(response),
+      chunkSize: 8,
+      chunkDelayMs: 25,
+    });
+    let session: Session | undefined;
+    try {
+      await provisionProfile({ home: isolatedHome, node, entry });
+      const harness = HarnessProcess.spawn(
+        { node, entry, home: isolatedHome },
+        { role: "session", cwd: isolatedWork, env: isolatedEnv(isolatedHome, isolatedWork, conflictLlm.baseURL) },
+      );
+      session = new Session(harness);
+      await openIsolated(session, isolatedWork, "workspace-write");
+      const project = await resolveMemoryProject(isolatedHome, isolatedWork);
+      expect((await promptIsolated(session, "m1", "Remember that we use a real database.")).state).toBe("completed");
+      await session.state((candidate) => candidate.memory?.extraction?.running === true, 30_000);
+      await saveMemoryTopic(project, {
+        name: "user-role",
+        description: "The user works on backend services",
+        type: "user",
+        body: "The user works on backend services.",
+        expectedVersion: null,
+      });
+      const conflict = await session.state(
+        (candidate) =>
+          candidate.memory?.extraction?.running === false &&
+          candidate.memory.extraction.last?.outcome === "skipped" &&
+          candidate.memory.extraction.last.message === MEMORY_EXTRACTION_CONFLICT_MESSAGE,
+        60_000,
+      );
+      expect(conflict.memory?.extraction?.error).toBe(MEMORY_EXTRACTION_CONFLICT_MESSAGE);
+      await session.process.close();
+      session = undefined;
+    } finally {
+      await session?.process.close().catch(() => {});
+      await conflictLlm.close();
       await rm(isolatedHome, { recursive: true, force: true });
       await rm(isolatedWork, { recursive: true, force: true });
     }

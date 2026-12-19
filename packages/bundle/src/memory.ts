@@ -8,9 +8,11 @@ import {
   DEFAULT_MEMORY_SETTINGS,
   EXTRACTION_MAX_EXISTING_BODY_BYTES,
   EXTRACTION_MAX_OUTPUT_TOKENS,
+  MEMORY_EXTRACTION_CONFLICT_MESSAGE,
   MEMORY_TYPES,
   truncateUtf8,
   utf8ByteLength,
+  type AgentMemoryState,
   type MemoryExtractionOutcome,
   type MemoryExtractionUsage,
   type MemoryProjectState,
@@ -73,6 +75,8 @@ export interface MemoryControllerOptions {
   readonly modeId: () => string;
   readonly route: () => { provider: string; model: string } | undefined;
   readonly log: (level: "debug" | "info" | "warn" | "error", message: string) => void;
+  /** Called whenever the state reported to the plugin's UI changes. */
+  readonly onStateChange?: () => void;
 }
 
 function delay(ms: number): Promise<void> {
@@ -109,7 +113,14 @@ function turnReasonKind(reason: unknown): string {
   return "unknown";
 }
 
-/** Owns one root agent's memory tools, prompt sections, cache, and opt-in extraction. */
+function extractionErrorOf(outcome: MemoryExtractionOutcome | undefined): string | undefined {
+  if (outcome === undefined) return undefined;
+  if (outcome.outcome === "error") return outcome.message ?? "Auto memory extraction failed.";
+  if (outcome.outcome === "skipped" && outcome.message === MEMORY_EXTRACTION_CONFLICT_MESSAGE) return outcome.message;
+  return undefined;
+}
+
+/** Owns one root agent's memory tools, prompt sections, cache, and background extraction. */
 export class MemoryController {
   private readonly home: string;
   private project: MemoryProject | undefined;
@@ -123,6 +134,8 @@ export class MemoryController {
   private extracting = false;
   private extractionAbort: AbortController | undefined;
   private extractionPromise: Promise<void> | undefined;
+  private lastOutcome: MemoryExtractionOutcome | undefined;
+  private extractionError: string | undefined;
   private lastWarning = 0;
 
   constructor(private readonly options: MemoryControllerOptions) {
@@ -133,8 +146,28 @@ export class MemoryController {
     return this.extracting || this.extractionPromise !== undefined;
   }
 
-  agentState(): { projectKey: string } | undefined {
-    return this.project === undefined ? undefined : { projectKey: this.project.key };
+  agentState(): AgentMemoryState | undefined {
+    if (this.project === undefined) return undefined;
+    return {
+      projectKey: this.project.key,
+      extraction: {
+        running: this.extracting,
+        ...(this.lastOutcome !== undefined ? { last: this.lastOutcome } : {}),
+        ...(this.extractionError !== undefined ? { error: this.extractionError } : {}),
+      },
+    };
+  }
+
+  private notifyState(): void {
+    this.options.onStateChange?.();
+  }
+
+  private applyOutcomeState(outcome: MemoryExtractionOutcome | undefined): void {
+    const error = extractionErrorOf(outcome);
+    if (JSON.stringify(outcome) === JSON.stringify(this.lastOutcome) && error === this.extractionError) return;
+    this.lastOutcome = outcome;
+    this.extractionError = error;
+    this.notifyState();
   }
 
   async setup(): Promise<void> {
@@ -169,6 +202,12 @@ export class MemoryController {
       await this.refreshSettings();
     } catch (error) {
       this.warn(`Auto memory settings could not be read: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    try {
+      const state = await readMemoryProjectState(this.project);
+      if (!this.extracting) this.applyOutcomeState(state.lastExtraction);
+    } catch (error) {
+      this.warn(`Auto memory extraction status could not be read: ${error instanceof Error ? error.message : String(error)}`);
     }
     if (!this.settings.autoMemoryEnabled) {
       this.indexText = "";
@@ -446,8 +485,12 @@ export class MemoryController {
   }
 
   private async recordOutcome(project: MemoryProject, outcome: Omit<MemoryExtractionOutcome, "at">): Promise<void> {
+    const full: MemoryExtractionOutcome = { ...outcome, at: new Date().toISOString() };
+    this.lastOutcome = full;
+    this.extractionError = extractionErrorOf(full);
+    this.notifyState();
     try {
-      await recordMemoryExtractionOutcome(project, { ...outcome, at: new Date().toISOString() });
+      await recordMemoryExtractionOutcome(project, full);
     } catch (error) {
       this.warn(`Auto memory extraction status could not be saved: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -516,6 +559,8 @@ export class MemoryController {
     const abort = new AbortController();
     this.extractionAbort = abort;
     this.extracting = true;
+    this.extractionError = undefined;
+    this.notifyState();
     const task = this.performExtraction({
       project,
       snapshot,
@@ -532,6 +577,7 @@ export class MemoryController {
       if (this.extractionAbort === abort) this.extractionAbort = undefined;
       if (this.extractionPromise === task) this.extractionPromise = undefined;
       this.extracting = false;
+      this.notifyState();
       if (!this.closed) await this.refresh();
     }
   }
@@ -736,7 +782,7 @@ export class MemoryController {
           if (code === "CONFLICT") {
             await this.recordOutcome(args.project, {
               outcome: "skipped",
-              message: "Auto memory changed while the extraction was running.",
+              message: MEMORY_EXTRACTION_CONFLICT_MESSAGE,
               ...this.usageOutcome(totalUsage()),
             });
           } else {

@@ -51,6 +51,12 @@ export const MemoryExtractionOutcomeSchema = z.object({
   usage: MemoryExtractionUsageSchema.optional(),
 });
 
+export const MemoryExtractionStateSchema = z.object({
+  running: z.boolean(),
+  last: MemoryExtractionOutcomeSchema.optional(),
+  error: z.string().optional(),
+});
+
 const MemoryIndexViewSchema = z.object({
   text: z.string(),
   lines: z.number().int().nonnegative(),

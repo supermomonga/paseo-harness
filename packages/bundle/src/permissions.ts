@@ -10,6 +10,7 @@ import type {
   ProviderToolPolicy,
 } from "@getpaseo/plugin/server/provider";
 import type { HostChannel } from "./channel.js";
+import { mcpToolIdentity } from "./mcp-tool.js";
 import { READ_ONLY_TOOLS, type ModeDefinition } from "./modes.js";
 import { toolDetail } from "./tool-detail.js";
 
@@ -43,6 +44,15 @@ export function permissionDescription(toolName: string, args: Args, reason: stri
   const why = reason === undefined || reason === `Run ${toolName}` ? undefined : reason;
   if (why !== undefined && description !== undefined) return `${why}\n${description}`;
   return why ?? description;
+}
+
+/** Whether Paseo's MCP tool policy preapproves this tool by its server and tool name. */
+export function isPreapprovedMcpTool(toolName: string, toolPolicy: ProviderToolPolicy | undefined): boolean {
+  const mcp = mcpToolIdentity(toolName);
+  if (mcp === undefined) return false;
+  return (toolPolicy?.preapproved ?? []).some(
+    (entry) => entry.kind === "mcp" && entry.server === mcp.server && entry.tool === mcp.tool,
+  );
 }
 
 export interface PermissionState {
@@ -91,10 +101,12 @@ export class Permissions {
         const args = (request.callId ? this.argsByCall.get(String(request.callId)) : undefined) ?? {};
         if (this.options.state.allowed.has(allowKey(request.toolName, args))) return "allowed-once";
         const description = permissionDescription(request.toolName, args, request.displayReason?.en ?? request.reason);
+        const mcp = mcpToolIdentity(request.toolName);
         const response = await this.ask(
           {
             id: randomUUID(),
             name: request.toolName,
+            ...(mcp !== undefined ? { mcp } : {}),
             kind: "tool",
             title: request.toolName,
             ...(description !== undefined ? { description } : {}),
@@ -149,12 +161,7 @@ export class Permissions {
   private skipsConfirmation(toolName: string, args: Args): boolean {
     if (READ_ONLY_TOOLS.has(toolName)) return true;
     if (this.options.state.allowed.has(allowKey(toolName, args))) return true;
-    const mcp = /^mcp__(.+?)__(.+)$/u.exec(toolName);
-    if (mcp)
-      return (this.options.toolPolicy?.preapproved ?? []).some(
-        (entry) => entry.kind === "mcp" && entry.server === mcp[1] && entry.tool === mcp[2],
-      );
-    return false;
+    return isPreapprovedMcpTool(toolName, this.options.toolPolicy);
   }
 
   private ask(request: ProviderPermissionRequest, signal?: AbortSignal): Promise<ProviderPermissionResponse | undefined> {

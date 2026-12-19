@@ -1,5 +1,6 @@
 import type { PluginAgentCommandContext, PluginClientContext } from "@getpaseo/plugin/client";
 import { GoalPill, JobsPill, RouterPill } from "./client/agent-pills";
+import { AutoMemoryFooterItem } from "./client/auto-memory-footer";
 import { GoalPanel } from "./client/goal";
 import { JobsPanel } from "./client/jobs";
 import { MemoryPanel } from "./client/memory";
@@ -87,7 +88,17 @@ export default function contribute(client: PluginClientContext): () => void {
     client.addComposerPillItem({ id: "jobs", title: "Background jobs", Component: JobsPill }),
     client.addComposerPillItem({ id: "router", title: "Model Router", Component: RouterPill }),
   ];
-  return () => {
+  const cleanup = () => {
     for (const remove of removers) remove();
+  };
+  // Paseo 0.20.0-0.20.2 has no chat footer slot; keep the rest of the plugin working there.
+  if (!client.addChatFooterItem) return cleanup;
+  const removeMemoryFooter = client.addChatFooterItem({
+    id: "memory-status",
+    Component: AutoMemoryFooterItem,
+  });
+  return () => {
+    removeMemoryFooter();
+    cleanup();
   };
 }

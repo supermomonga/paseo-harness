@@ -9,6 +9,7 @@
  * from the harness's replacement tools, and completion notices for those children.
  */
 import type { ProviderEvent, ProviderInput } from "@getpaseo/plugin/server/provider";
+import type { AgentMemoryState } from "../shared/memory-rules.js";
 
 export type { ProviderEvent, ProviderInput };
 
@@ -596,8 +597,8 @@ export interface HarnessState {
   jobs: JobSummary[];
   /** The Model Router the agent uses, or null when it uses a Route directly (ADR 35). */
   router: AgentRouterState | null;
-  /** The project's auto memory key, reported so the Memory panel can locate the store offline. */
-  memory?: { projectKey: string };
+  /** The project's auto memory state: its key and the background extraction status. */
+  memory?: AgentMemoryState;
 }
 
 export interface JobOutputChunk {
