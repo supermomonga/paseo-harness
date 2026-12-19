@@ -109,7 +109,7 @@ Each repository has an auto memory for its paseo-harness agents: a generated ind
 
 - **`/memory`** opens the Memory panel for a paseo-harness agent. It lists topics, edits their title, description, type, and Markdown content, creates and deletes topics, shows the generated index and its 200-line / 25,000-byte limit, and toggles **Auto memory** and **Auto-save memories**. The same two switches are on the plugin's **Memory** tab under **Settings → Plugins → Paseo Harness**.
 - **Auto memory** is on by default. Agents read existing memories and save new or updated topics when something durable comes up.
-- **Auto-save memories** is off by default. When on, after a completed turn the plugin asks the model to extract durable memories. That is an extra model request per eligible turn on the session's current Route and uses its quota; it is skipped in Ask and Read only modes. The panel shows the last extraction's outcome and token usage.
+- **Auto-save memories** is on by default. After a completed turn, the plugin asks the model to extract durable memories. That is an extra model request per eligible turn on the session's current Route and uses its quota; it is skipped in Ask and Read only modes. Turn it off with the switch in the panel or on the Memory tab. The panel shows the last extraction's outcome and token usage.
 - Both switches apply to all paseo-harness agents and projects on this machine. A repository's memory is shared by its linked worktrees; memories are local plaintext files and are not shared with Claude Code.
 - In Read only, agents can read memory but the save tools refuse; in Ask, `memory_save` and `memory_delete` go through the normal tool approval.
 

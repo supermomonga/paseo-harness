@@ -77,7 +77,7 @@ export function MemorySettingsTab({ layout }: PluginSurfaceProps) {
           />
           <SettingsSwitch
             label="Auto-save memories"
-            hint="After a completed turn, ask the model to extract durable memories. Off by default; it makes an extra model request on the session's current Route and uses its quota. Skipped in Ask and Read only modes."
+            hint="After a completed turn, ask the model to extract durable memories. On by default; it makes an extra model request on the session's current Route and uses its quota. Skipped in Ask and Read only modes."
             value={settings.values.autoExtractEnabled}
             disabled={busy}
             onValueChange={(value) => void update({ autoExtractEnabled: value })}

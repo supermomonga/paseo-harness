@@ -3,6 +3,9 @@ number: 40
 title: Add a file-based auto memory and a Memory panel
 status: accepted
 date: 2026-12-17
+links:
+- target: 42
+  kind: amendedby
 ---
 
 # Add a file-based auto memory and a Memory panel
