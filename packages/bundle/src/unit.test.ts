@@ -499,8 +499,21 @@ describe("provider proxies", () => {
 describe("Experiential Labs", () => {
   const publicCatalog = {
     models: [
-      { model: { slug: "claude-opus-5.5", display_name: "Claude Opus 5.5", input_modalities: ["text", "image", "pdf"], output_modalities: ["text"] }, providers: [] },
-      { model: { slug: "gpt-6-luna", display_name: "GPT-6 Luna", input_modalities: ["text"], output_modalities: ["text"] }, providers: [{ capabilities: { supported_reasoning_efforts: ["none", "low", "high"] } }] },
+      {
+        model: { slug: "claude-opus-5.5", display_name: "Claude Opus 5.5", context_window: 1000000, max_output_tokens: 128000, input_modalities: ["text", "image", "pdf"], output_modalities: ["text"] },
+        providers: [
+          { id: "p1", provider: "anthropic", status: "active", routable: true, input_nano_usd_per_million: 3000000000, output_nano_usd_per_million: 15000000000, cached_input_nano_usd_per_million: 150000000, cache_write_input_nano_usd_per_million: 3750000000, capabilities: { supported_reasoning_efforts: ["low", "medium", "high", "xhigh", "max"] } },
+        ],
+        default_provider_ids: ["p1"],
+      },
+      {
+        model: { slug: "gpt-6-luna", display_name: "GPT-6 Luna", context_window: 1050000, max_output_tokens: 128000, input_modalities: ["text"], output_modalities: ["text"] },
+        providers: [
+          { id: "fallback", provider: "other", status: "active", input_nano_usd_per_million: 9000000000, output_nano_usd_per_million: 99000000000, capabilities: { supported_reasoning_efforts: ["none", "low", "high"] } },
+          { id: "p2", provider: "openai", status: "active", routable: true, input_nano_usd_per_million: 500000000, output_nano_usd_per_million: 2000000000, cached_input_nano_usd_per_million: 50000000, cache_write_input_nano_usd_per_million: 625000000, capabilities: { supported_reasoning_efforts: ["none", "low", "high"] } },
+        ],
+        default_provider_ids: ["p2"],
+      },
       { model: { slug: "whisper-x", input_modalities: ["audio"], output_modalities: ["text"] }, providers: [] },
       { model: { slug: "image-gen", input_modalities: ["text"], output_modalities: ["image"] }, providers: [] },
     ],
@@ -531,6 +544,25 @@ describe("Experiential Labs", () => {
     expect(catalog.models[1]).toMatchObject({ efforts: ["none", "low", "high"], reasoning: true, pricing: { input: 1.25, output: 10 } });
     expect(catalog.models[0]).toMatchObject({ contextWindow: 1000000, maxOutputTokens: 128000, pricing: { input: 4, output: 20 } });
     expect(catalog.key).not.toContain("xpl_key");
+  });
+
+  test("lists the public catalog's models when the key's list carries only IDs", async () => {
+    const { parseKeyCatalog, parsePublicCatalog } = await import("./explabs.js");
+    const listed = {
+      object: "list",
+      data: [
+        { id: "claude-opus-5.5", object: "model", created: 0, owned_by: "exp" },
+        { id: "gpt-6-luna", object: "model", created: 0, owned_by: "exp" },
+        { id: "gpt-6-luna:free", object: "model", created: 0, owned_by: "exp" },
+        { id: "whisper-x", object: "model", created: 0, owned_by: "exp" },
+        { id: "not-in-the-public-catalog", object: "model", created: 0, owned_by: "exp" },
+      ],
+    };
+    const catalog = parseKeyCatalog(listed, parsePublicCatalog(publicCatalog), "xpl_key", 1);
+    expect(catalog.models.map((model) => model.id)).toEqual(["claude-opus-5.5", "gpt-6-luna", "gpt-6-luna:free"]);
+    expect(catalog.models[0]).toMatchObject({ name: "Claude Opus 5.5", contextWindow: 1000000, maxOutputTokens: 128000, input: ["text", "image"], efforts: ["low", "medium", "high", "xhigh", "max"], reasoning: true, zdr: false, pricing: { input: 3, output: 15, cacheRead: 0.15, cacheWrite: 3.75 } });
+    expect(catalog.models[1]).toMatchObject({ name: "GPT-6 Luna", contextWindow: 1050000, maxOutputTokens: 128000, input: ["text"], efforts: ["none", "low", "high"], reasoning: true, pricing: { input: 0.5, output: 2, cacheRead: 0.05, cacheWrite: 0.625 } });
+    expect(catalog.models[2]).toMatchObject({ name: "GPT-6 Luna (free)", contextWindow: 1050000, pricing: { input: 0.5 } });
   });
 
   test("speaks Anthropic Messages to Claude and Chat Completions to the rest, with each model's levels", async () => {
