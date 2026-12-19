@@ -12,6 +12,7 @@ import {
 } from "../shared/agent-ui";
 import { Badge, Button, formatDuration, formatTokens } from "./controls";
 import { useAgentPanelTitle } from "./panel-title";
+import { fontSizes, leading } from "./typography";
 import { describeError } from "./value";
 
 const REFRESH_MS = 3000;
@@ -103,11 +104,12 @@ function Detail({ agentId, seq, theme }: { agentId: string; seq: number; theme: 
       stopped = true;
     };
   }, [agentId, seq, read]);
-  const muted = { color: theme.colors.foregroundMuted, fontSize: 12 } as const;
-  if (error) return <Text style={{ color: theme.colors.statusDanger, fontSize: 12 }}>{error}</Text>;
+  const font = useMemo(() => fontSizes(theme), [theme]);
+  const muted = { color: theme.colors.foregroundMuted, fontSize: font.sm } as const;
+  if (error) return <Text style={{ color: theme.colors.statusDanger, fontSize: font.sm }}>{error}</Text>;
   if (!detail) return <Text style={muted}>Loading…</Text>;
   const text = (value: string) => (
-    <Text selectable style={{ color: theme.colors.foreground, fontFamily: MONO, fontSize: 12, lineHeight: 17 }}>
+    <Text selectable style={{ color: theme.colors.foreground, fontFamily: MONO, fontSize: font.code, lineHeight: leading(font.code) }}>
       {value}
     </Text>
   );
@@ -147,24 +149,25 @@ function Row({
     row.ttftMs !== undefined ? `TTFT ${formatDuration(row.ttftMs)}` : undefined,
     row.usage ? `${formatTokens(row.usage.input)} in · ${formatTokens(row.usage.output)} out${row.usage.cached ? ` · ${formatTokens(row.usage.cached)} cached` : ""}` : undefined,
   ].filter(Boolean);
+  const font = fontSizes(theme);
   return (
     <View style={{ borderRadius: 6, borderWidth: 1, borderColor: open ? theme.colors.accent : theme.colors.border, backgroundColor: theme.colors.surface1 }}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${KIND_LABEL[row.kind]} ${row.label}`} accessibilityState={{ expanded: open }} onPress={onToggle} style={{ padding: 8, gap: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Badge label={KIND_LABEL[row.kind]} color={kindColor(row.kind, theme)} theme={theme} />
-          <Text numberOfLines={1} style={{ flex: 1, color: theme.colors.foreground, fontSize: 13 }}>
+          <Text numberOfLines={1} style={{ flex: 1, color: theme.colors.foreground, fontSize: font.base }}>
             {row.label}
           </Text>
           {row.status === "failed" || row.status === "interrupted" || row.status === "running" ? (
-            <Text style={{ color: row.status === "running" ? theme.colors.accent : theme.colors.statusDanger, fontSize: 12 }}>{row.status}</Text>
+            <Text style={{ color: row.status === "running" ? theme.colors.accent : theme.colors.statusDanger, fontSize: font.sm }}>{row.status}</Text>
           ) : null}
         </View>
         {row.preview ? (
-          <Text numberOfLines={open ? undefined : 2} style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+          <Text numberOfLines={open ? undefined : 2} style={{ color: theme.colors.foregroundMuted, fontSize: font.sm, lineHeight: leading(font.sm) }}>
             {row.preview}
           </Text>
         ) : null}
-        {meta.length > 0 ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontVariant: ["tabular-nums"] }}>{meta.join(" · ")}</Text> : null}
+        {meta.length > 0 ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: font.sm, fontVariant: ["tabular-nums"] }}>{meta.join(" · ")}</Text> : null}
         <Bar row={row} group={group} theme={theme} />
       </Pressable>
       {open ? (
@@ -209,15 +212,16 @@ export function TrajectoryPanel({ params, theme, layout, tab, workspaceId }: Plu
     const rows = (data?.rows ?? []).filter((row) => !hideContext || (row.kind !== "system" && row.kind !== "context"));
     return groupByTurn(rows);
   }, [data, hideContext]);
+  const font = useMemo(() => fontSizes(theme), [theme]);
 
   const styles = useMemo(
     () => ({
       root: { flex: 1, backgroundColor: theme.colors.surface0 },
       body: { padding: layout.compact ? 12 : 16, gap: 10 },
-      heading: { color: theme.colors.foreground, fontSize: 15, fontWeight: "600" as const },
-      muted: { color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 18 },
+      heading: { color: theme.colors.foreground, fontSize: font.lg, fontWeight: "600" as const },
+      muted: { color: theme.colors.foregroundMuted, fontSize: font.sm, lineHeight: leading(font.sm) },
     }),
-    [theme, layout.compact],
+    [theme, layout.compact, font],
   );
 
   const summary = data?.summary;
@@ -244,7 +248,7 @@ export function TrajectoryPanel({ params, theme, layout, tab, workspaceId }: Plu
             .join(" · ")}
         </Text>
       ) : null}
-      {error ? <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{error}</Text> : null}
+      {error ? <Text style={{ color: theme.colors.statusDanger, fontSize: font.base }}>{error}</Text> : null}
       {!data && !error ? <Text style={styles.muted}>Loading…</Text> : null}
       {data && data.rows.length === 0 ? <Text style={styles.muted}>Nothing has happened in this session yet.</Text> : null}
       {groups.map((group, index) => (

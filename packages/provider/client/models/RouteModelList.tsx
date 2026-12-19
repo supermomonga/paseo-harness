@@ -5,6 +5,7 @@ import { Text, View } from "react-native";
 import { routeModelsRpc, type RouteModelsView } from "../../shared/models";
 import { adoptChosen, chosenPicked, chosenProblem, commandCodeCandidates } from "../../shared/models-logic";
 import { Button } from "../controls";
+import { fontSizes } from "../typography";
 import { describeError } from "../value";
 import { Field, IconButton, Line, MONO } from "./kit";
 import { ModelPicker, type PickerState } from "./ModelListEditor";
@@ -35,6 +36,7 @@ export function RouteModelList({
   disabled: boolean;
   theme: PluginTheme;
 }) {
+  const font = fontSizes(theme);
   const read = useRpc(routeModelsRpc);
   const [data, setData] = useState<{ view: RouteModelsView; key: string } | undefined>();
   const [loading, setLoading] = useState(false);
@@ -167,11 +169,11 @@ export function RouteModelList({
                   <IconButton icon="ChevronUp" label={`Move ${id} up`} disabled={disabled || index === 0} onPress={() => move(index, -1)} theme={theme} />
                   <IconButton icon="ChevronDown" label={`Move ${id} down`} disabled={disabled || index === chosen.length - 1} onPress={() => move(index, 1)} theme={theme} />
                   <View style={{ flex: 1, gap: 1 }}>
-                    <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 13 }}>
+                    <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: font.base }}>
                       {name ?? id}
                     </Text>
                     {name && name !== id ? (
-                      <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontFamily: MONO }}>
+                      <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: font.code, fontFamily: MONO }}>
                         {id}
                       </Text>
                     ) : null}

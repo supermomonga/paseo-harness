@@ -6,6 +6,7 @@ import type { AgentRouterView } from "../shared/router";
 import { waitText } from "../shared/router-rules";
 import { useAgentUiState } from "./agent-state";
 import { Line } from "./models/kit";
+import { fontSizes } from "./typography";
 
 /** The Router pill: the Route serving the agent now, or that it waits for one. */
 export function routerShown(router: AgentRouterView): { title: string; icon: string; label: string } {
@@ -24,6 +25,7 @@ const ticking = (router: AgentRouterView | null | undefined) =>
 export function RouterPopover({ theme, layout, agentId }: PluginComposerPillPopoverProps) {
   const state = useAgentUiState(agentId);
   const router = state === undefined ? undefined : (state?.router ?? null);
+  const font = fontSizes(theme);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!ticking(router)) return;
@@ -46,7 +48,7 @@ export function RouterPopover({ theme, layout, agentId }: PluginComposerPillPopo
   return (
     <View style={frame}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={body}>
-        <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600" }}>{router.name}</Text>
+        <Text style={{ color: theme.colors.foreground, fontSize: font.base, fontWeight: "600" }}>{router.name}</Text>
         {router.waitingUntil !== undefined ? (
           <Line text={`No Route can serve now. The agent waits about ${waitText(router.waitingUntil - now)} for the first to recover.`} tone="notice" theme={theme} />
         ) : router.serving ? (
@@ -67,7 +69,7 @@ export function RouterPopover({ theme, layout, agentId }: PluginComposerPillPopo
                     : { text: `${route.reason ?? "Resting"}, back in ${waitText((route.until ?? now) - now)}`, tone: "notice" as const };
             return (
               <View key={`${route.provider}/${route.model}`} style={{ gap: 1 }}>
-                <Text numberOfLines={2} style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: serving ? "600" : "400" }}>
+                <Text numberOfLines={2} style={{ color: theme.colors.foreground, fontSize: font.base, fontWeight: serving ? "600" : "400" }}>
                   {index + 1}. {route.label}
                 </Text>
                 <Line text={state.text} tone={state.tone} theme={theme} />

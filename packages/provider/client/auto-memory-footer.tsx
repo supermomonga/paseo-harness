@@ -4,6 +4,7 @@ import { Text, View } from "react-native";
 import { useAgentUiState } from "./agent-state";
 import { autoMemoryFooterCard, type AutoMemoryFooterCard } from "./auto-memory-view";
 import { Button } from "./controls";
+import { fontSizes, leading } from "./typography";
 
 interface AutoMemoryFooterCardProps {
   agentId: string;
@@ -14,6 +15,7 @@ interface AutoMemoryFooterCardProps {
 
 function AutoMemoryFooterCardView({ agentId, workspaceId, theme, card }: AutoMemoryFooterCardProps) {
   const workspaceLayout = useWorkspaceLayout(workspaceId);
+  const font = fontSizes(theme);
   const detailColor =
     card.tone === "error"
       ? theme.colors.statusDanger
@@ -35,10 +37,10 @@ function AutoMemoryFooterCardView({ agentId, workspaceId, theme, card }: AutoMem
       }}
     >
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>{card.title}</Text>
+        <Text style={{ color: theme.colors.foreground, fontSize: font.base, fontWeight: "600" }}>{card.title}</Text>
         <Text
           accessibilityRole={card.tone === "error" ? "alert" : undefined}
-          style={{ color: detailColor, fontSize: 12, lineHeight: 17 }}
+          style={{ color: detailColor, fontSize: font.sm, lineHeight: leading(font.sm) }}
         >
           {card.detail}
         </Text>

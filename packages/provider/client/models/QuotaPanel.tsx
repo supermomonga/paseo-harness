@@ -12,6 +12,7 @@ import {
   type QuotaReadingView,
 } from "../../shared/quota";
 import { Button } from "../controls";
+import { fontSizes } from "../typography";
 import { describeError } from "../value";
 import { Field, Line, TextBox, toneColor } from "./kit";
 
@@ -48,6 +49,7 @@ export function QuotaPanel({
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const [, setNow] = useState(0);
+  const font = fontSizes(theme);
   const label = QUOTA_PROVIDERS[provider]?.label ?? provider;
   const defaultMinutes = QUOTA_PROVIDERS[provider]?.defaultIntervalMinutes ?? 10;
   const intervals = settings.status === "ready" ? settings.values.intervals : undefined;
@@ -91,7 +93,7 @@ export function QuotaPanel({
     >
       <View style={{ gap: 8 }}>
         {result?.status === "available" && (result.planLabel || result.balances?.length) ? (
-          <Text style={{ color: theme.colors.foreground, fontSize: 13 }}>
+          <Text style={{ color: theme.colors.foreground, fontSize: font.base }}>
             {[
               result.planLabel ? `${result.planLabel} plan` : undefined,
               ...(result.balances ?? []).map((balance) => (balance.unit === "usd" ? `${balance.label}: $${balance.remaining.toFixed(2)} left` : `${balance.label}: ${balance.remaining} left`)),
@@ -106,8 +108,8 @@ export function QuotaPanel({
               return (
                 <View key={window.id} style={{ gap: 3 }}>
                   <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-                    <Text style={{ flex: 1, color: theme.colors.foreground, fontSize: 13 }}>{window.label}</Text>
-                    <Text style={{ color: toneColor(theme, tone), fontSize: 13, fontVariant: ["tabular-nums"] }}>
+                    <Text style={{ flex: 1, color: theme.colors.foreground, fontSize: font.base }}>{window.label}</Text>
+                    <Text style={{ color: toneColor(theme, tone), fontSize: font.base, fontVariant: ["tabular-nums"] }}>
                       {Math.round(window.usedPct)}% used{window.limited ? " · limited" : ""}
                     </Text>
                   </View>
@@ -125,11 +127,11 @@ export function QuotaPanel({
         {reading === undefined ? <Line text="Not read yet." theme={theme} /> : null}
         {error ? <Line text={error} tone="error" theme={theme} /> : null}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: 12 }}>{reading ? `Updated ${ago(reading.observedAt)}` : ""}</Text>
+          <Text style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: font.sm }}>{reading ? `Updated ${ago(reading.observedAt)}` : ""}</Text>
           <Button label={refreshing ? "Reading…" : "Refresh now"} theme={theme} disabled={refreshing} onPress={() => void run()} />
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text style={{ color: theme.colors.foreground, fontSize: 13 }}>Poll every</Text>
+          <Text style={{ color: theme.colors.foreground, fontSize: font.base }}>Poll every</Text>
           <View style={{ width: 72 }}>
             <TextBox
               label="Polling interval in minutes"
@@ -144,7 +146,7 @@ export function QuotaPanel({
               theme={theme}
             />
           </View>
-          <Text style={{ flex: 1, color: theme.colors.foreground, fontSize: 13 }}>minutes</Text>
+          <Text style={{ flex: 1, color: theme.colors.foreground, fontSize: font.base }}>minutes</Text>
         </View>
         <Line
           text={

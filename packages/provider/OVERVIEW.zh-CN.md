@@ -8,6 +8,8 @@ Paseo Harness 是专为 Paseo 打造的智能体运行框架。使用它的智�
 
 - dsh 的 `subagent` 和 `workflow` 工具会创建 Paseo 子智能体。子智能体显示在 Paseo 中，并随父智能体一起归档。
 - Paseo 的 MCP 服务器（包括其他 Paseo 插件提供的工具）会连接到每个会话。
+- 审批遵循 Paseo 的工具策略：预先批准的 MCP 工具在 Ask 模式下跳过确认，Paseo 也可以不给未匹配的请求显示审批卡片而直接拒绝。
+- 在 Paseo 0.21 或更高版本中，面板、设置和弹出层会跟随 Paseo 的 Interface、Content 和 Code 文字大小设置；较旧的 Paseo 版本使用默认值。
 - dsh 的目标（goal）、后台任务和轨迹（trajectory）有各自的输入框胶囊按钮和面板。"回退到此消息"会在该位置分叉 dsh 会话。
 - 自动记忆（Auto memory）为每个仓库提供一份生成的索引和 Markdown 主题文件，保存在 Harness Home 中。根智能体通过专用记忆工具读写；`/memory` 打开 Memory 面板，用于编辑主题并控制每轮完成后自动进行的记忆提取。聊天底部的卡片会显示自动保存正在运行、失败或因冲突跳过的状态，并可打开 Memory 面板。
 

@@ -25,7 +25,7 @@ const entry =
 const available = existsSync(node) && existsSync(entry);
 
 const CONTEXT: HarnessSessionContext = {
-  capabilities: ["prompt.message", "prompt.command", "prompt.steer", "session.configure", "session.persistence", "session.metrics", "permission"],
+  capabilities: ["prompt.message", "prompt.command", "prompt.steer", "session.configure", "session.persistence", "session.metrics", "permission", "permission.tool_policy"],
   depth: 0,
   limits: { maxDepth: 1, maxActiveChildren: 8 },
 };
@@ -868,7 +868,7 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     }
   }, 180_000);
 
-  test("names MCP tool calls and approvals and honors MCP preapproval in Ask mode", async () => {
+  test("names MCP tool calls and approvals and honors Paseo's tool policy in Ask mode", async () => {
     const mcpDir = await mkdtemp(join(tmpdir(), "ph-mcp-"));
     const mcpScript = join(mcpDir, "server.mjs");
     await writeFile(
@@ -911,6 +911,16 @@ rl.on("line", (line) => {
       successText: "Pong done.",
       toolName: "mcp__test_mcp__echo_ping",
       toolArguments: JSON.stringify({ message: "hello" }),
+      chunkSize: 32,
+    });
+    const deniedMarker = join(workspace, "policy-denied.txt");
+    const deniedLlm = await startMockLlmServer({
+      apiKey: "mock-key",
+      sequence: ["tool_call_success", "success"],
+      repeatLast: true,
+      successText: "Stopped.",
+      toolName: "bash",
+      toolArguments: JSON.stringify({ command: "echo denied > policy-denied.txt", description: "Write a marker file" }),
       chunkSize: 32,
     });
     const mcpServers = { test_mcp: { type: "stdio" as const, command: process.execPath, args: [mcpScript], env: {} } };
@@ -983,8 +993,51 @@ rl.on("line", (line) => {
       expect(preapprovedCalls.some((item) => item.status === "completed")).toBe(true);
       expect(preapprovedCalls.every((item) => item.mcp?.server === "test_mcp" && item.mcp.tool === "echo_ping")).toBe(true);
       await preapproved.process.close();
+
+      // Paseo enforces unmatched: "deny" on its side by answering a permission request with a
+      // deny. A normal tool stays gated by the policy: it still asks, and the deny stops it.
+      const denied = new Session(spawn("session", deniedLlm.baseURL));
+      await denied.process.ready;
+      denied.send(
+        {
+          type: "session.open",
+          requestId: "open",
+          sessionId: "s",
+          history: "skip",
+          config: {
+            cwd: workspace,
+            env: {},
+            mcpServers: {},
+            toolPolicy: { preapproved: [{ kind: "mcp", server: "test_mcp", tool: "echo_ping" }] },
+            settings: {},
+            persist: true,
+            mode: "ask",
+            model: "deepseek-official/deepseek-flash",
+          },
+        },
+        CONTEXT,
+      );
+      await denied.next("session.ready");
+      const deniedTurn = promptAndWait(denied, "deny-1", "Write the marker");
+      const bashPermission = await denied.next("session.permission", (event) => event.request.name === "bash", 60_000);
+      expect(bashPermission.request.mcp).toBeUndefined();
+      denied.send({
+        type: "session.permission",
+        sessionId: "s",
+        permissionId: bashPermission.request.id,
+        response: { behavior: "deny", message: "Denied by tool policy." },
+      });
+      expect((await deniedTurn).state).toBe("completed");
+      expect(existsSync(deniedMarker)).toBe(false);
+      const deniedCalls = denied.events.flatMap((event) =>
+        event.type === "timeline.item" && event.item.type === "tool_call" && event.item.name === "bash" ? [event.item] : [],
+      );
+      expect(deniedCalls.some((item) => item.status === "completed")).toBe(false);
+      await denied.process.close();
     } finally {
       await mcpLlm.close();
+      await deniedLlm.close();
+      await rm(deniedMarker, { force: true });
       await rm(mcpDir, { recursive: true, force: true });
     }
   }, 240_000);

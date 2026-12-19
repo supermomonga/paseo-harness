@@ -26,7 +26,8 @@ Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepse
 - **Every step in Paseo's timeline**: streamed text and reasoning, tool cards with diffs, Paseo's task list, questions, images, structured output, and turn metrics.
 - **Child agents are Paseo agents**: when the agent starts subagents or workflows, each child appears in Paseo, where you can open it, and is archived with its parent.
 - **Paseo's tools in every session**: Paseo's MCP servers, including tools from other Paseo plugins, are connected to every session. Paseo's system prompt and agent profiles apply too.
-- **Permission modes and plan mode**: five modes from Read only to Full access, approvals you can remember for the session, and a plan toggle with Paseo's plan review.
+- **Permission modes and plan mode**: five modes from Read only to Full access, approvals you can remember for the session, Paseo's MCP tool preapproval and unmatched-deny tool policies, and a plan toggle with Paseo's plan review.
+- **Follows Paseo's appearance**: the plugin's panels, settings, and popovers use Paseo's Interface, Content, and Code text sizes on Paseo 0.21 and later.
 - **Goals, background jobs, and the trajectory**: pills above the composer and panels to follow long-running work, and "Rewind to this message".
 - **Auto memory**: agents can save durable notes in a repository's own memory, `/memory` opens a panel to review, edit, and clear them and to control automatic extraction, and a card at the bottom of the chat surfaces auto-save activity, failures, and conflicts.
 - **Global instructions**: edit the Harness Home's `AGENTS.md`, which every agent receives alongside each project's `AGENTS.md`, on the plugin's **Plugins** tab.
@@ -90,7 +91,7 @@ Each mode is one of dsh's permission presets.
 | Full access | nothing |
 | Auto review | calls that the model's own review rejects |
 
-In Read only and Workspace write, the agent may ask to retry a refused call with wider access, and that request comes to you as an approval. In Ask, approvals offer **Allow once**, **Allow for this session**, and **Deny**.
+In Read only and Workspace write, the agent may ask to retry a refused call with wider access, and that request comes to you as an approval. In Ask, approvals offer **Allow once**, **Allow for this session**, and **Deny**. MCP tools preapproved by Paseo's tool policy run in Ask without a confirmation card, and a policy set to deny unmatched requests rejects other tools without showing a card; these tool policies need Paseo 0.21 or later.
 
 > [!WARNING]
 > Full access and Auto review run commands without a sandbox. Auto review is dsh's experimental mode: before each tool call, the agent's model reviews it, and only a rejected call comes to you. It can allow unsafe calls or block useful ones, and each review spends tokens.

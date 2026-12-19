@@ -28,6 +28,7 @@ import {
 } from "../shared/plugin-settings";
 import { Button } from "./controls";
 import { Check, Field, Line, MONO, TextBox } from "./models/kit";
+import { fontSizes, leading } from "./typography";
 import { describeError } from "./value";
 import { WebEditor, webSummary, webWarnings } from "./web-editor";
 
@@ -338,6 +339,7 @@ function GlobalInstructionsEditor({
   const bytes = utf8ByteLength(draft);
   const problem = globalInstructionsProblem(draft);
   const invalid = problem !== undefined;
+  const font = fontSizes(theme);
 
   const save = async () => {
     if (invalid) return;
@@ -356,8 +358,8 @@ function GlobalInstructionsEditor({
   return (
     <View style={{ gap: 14 }}>
       <View style={{ gap: 4 }}>
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, paddingHorizontal: 4 }}>File</Text>
-        <Text selectable style={{ color: theme.colors.foreground, fontFamily: MONO, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }}>
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: font.sm, paddingHorizontal: 4 }}>File</Text>
+        <Text selectable style={{ color: theme.colors.foreground, fontFamily: MONO, fontSize: font.code, lineHeight: leading(font.code), paddingHorizontal: 4 }}>
           {state.path}
         </Text>
       </View>
