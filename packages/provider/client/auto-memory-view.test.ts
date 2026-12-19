@@ -32,12 +32,18 @@ describe("auto memory chat footer card", () => {
     ).toBeUndefined();
   });
 
-  test("shows while extraction is running", () => {
-    expect(autoMemoryFooterCard({ projectKey: "--p-0123456789--", extraction: { running: true } })).toEqual({
-      tone: "running",
-      title: "Auto-save memories is running",
-      detail: "Reading this turn for durable notes.",
-    });
+  test("stays hidden while extraction is running", () => {
+    expect(autoMemoryFooterCard({ projectKey: "--p-0123456789--", extraction: { running: true } })).toBeUndefined();
+    expect(
+      autoMemoryFooterCard({
+        projectKey: "--p-0123456789--",
+        extraction: {
+          running: true,
+          last: { at, outcome: "error", message: "The previous extraction failed." },
+          error: "The previous extraction failed.",
+        },
+      }),
+    ).toBeUndefined();
   });
 
   test("shows failures and conflicts with the message", () => {

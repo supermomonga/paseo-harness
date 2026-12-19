@@ -12,7 +12,7 @@ Paseo Harness 是专为 Paseo 打造的智能体运行框架。使用它的智�
 - 面板、设置和弹出层会跟随 Paseo 的 Interface、Content 和 Code 文字大小设置。
 - 归档工作区之前，Paseo Harness 会警告该工作区智能体中仍在运行的 dsh 后台任务，以及没有项目的工作区中因 Paseo 管理的文件夹将被删除而遗留的自动记忆。
 - dsh 的目标（goal）、后台任务和轨迹（trajectory）有各自的输入框胶囊按钮和面板。"回退到此消息"会在该位置分叉 dsh 会话。
-- 自动记忆（Auto memory）为每个项目或工作区提供一份生成的索引和 Markdown 主题文件，保存在 Harness Home 中。根智能体通过专用记忆工具读写；`/memory` 打开 Memory 面板，用于编辑主题并控制每轮完成后自动进行的记忆提取。聊天底部的卡片会显示自动保存正在运行、失败或因冲突跳过的状态，并可打开 Memory 面板。没有项目的工作区按文件夹路径保存记忆；如果 Paseo 在归档时删除其管理的文件夹，记忆仍留在 Harness Home 中，并在恢复工作区时重新使用。
+- 自动记忆（Auto memory）为每个项目或工作区提供一份生成的索引和 Markdown 主题文件，保存在 Harness Home 中。根智能体通过专用记忆工具读写；`/memory` 打开 Memory 面板，用于编辑主题并控制每轮完成后自动进行的记忆提取。聊天底部的卡片会显示自动保存失败或因冲突跳过的状态，并可打开 Memory 面板。没有项目的工作区按文件夹路径保存记忆；如果 Paseo 在归档时删除其管理的文件夹，记忆仍留在 Harness Home 中，并在恢复工作区时重新使用。
 
 模式对应 dsh 的权限预设：Read only、Workspace write（默认）、Ask、Full access 和 Auto review。Auto review 是 dsh 的实验性模式：每次工具调用前由智能体自身的模型进行审查，且不使用沙箱。Plan 是输入框中的独立开关，用于开启 dsh 的计划模式。
 

@@ -3,6 +3,9 @@ number: 48
 title: Name MCP tools from dsh's tool names and show auto-save state in the chat footer
 status: accepted
 date: 2026-12-20
+links:
+- target: 51
+  kind: amendedby
 ---
 
 # Name MCP tools from dsh's tool names and show auto-save state in the chat footer

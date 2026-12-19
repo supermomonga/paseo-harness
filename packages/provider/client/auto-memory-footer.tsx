@@ -16,12 +16,7 @@ interface AutoMemoryFooterCardProps {
 function AutoMemoryFooterCardView({ agentId, workspaceId, theme, card }: AutoMemoryFooterCardProps) {
   const workspaceLayout = useWorkspaceLayout(workspaceId);
   const font = fontSizes(theme);
-  const detailColor =
-    card.tone === "error"
-      ? theme.colors.statusDanger
-      : card.tone === "warning"
-        ? theme.colors.statusWarning
-        : theme.colors.foregroundMuted;
+  const detailColor = card.tone === "error" ? theme.colors.statusDanger : theme.colors.statusWarning;
   return (
     <View
       style={{
@@ -58,8 +53,7 @@ function AutoMemoryFooterCardView({ agentId, workspaceId, theme, card }: AutoMem
 
 /**
  * The auto memory status card at the bottom of an agent chat (Paseo 0.20.3+). It appears only
- * while auto-save extraction runs or when the latest extraction failed or was skipped by a conflict,
- * and opens the Memory panel.
+ * when the latest extraction failed or was skipped by a conflict, and opens the Memory panel.
  */
 export function AutoMemoryFooterItem({ agentId, theme }: PluginChatFooterItemProps) {
   const state = useAgentUiState(agentId);
