@@ -16,8 +16,9 @@ Paseo Harness is a [Paseo](https://paseo.sh) plugin that adds an agent provider 
 - **Child agents are Paseo agents**, archived with their parent.
 - **Paseo's tools in every session**: Paseo's MCP servers, including tools from other Paseo plugins.
 - **Permission modes and plan mode**, with Paseo's approvals, MCP tool preapproval, and plan review.
-- **Follows Paseo's text sizes** for panels, settings, and popovers on Paseo 0.21 and later.
-- **Auto memory**: agents save durable notes for a repository, `/memory` opens a panel to edit topics and control automatic extraction, and a card at the bottom of the chat shows when auto-save is running, failed, or skipped by a conflict.
+- **Follows Paseo's text sizes** for panels, settings, and popovers.
+- **Archive checks** for dsh background jobs still running in a workspace's agents and for auto memory saved in projectless workspaces.
+- **Auto memory**: agents save durable notes for a project or workspace, `/memory` opens a panel to edit topics and control automatic extraction, and a card at the bottom of the chat shows when auto-save is running, failed, or skipped by a conflict.
 - **Global instructions**: edit the Harness Home's `AGENTS.md`, which every agent receives alongside each project's `AGENTS.md`, on the **Plugins** tab.
 - **Any model provider**: DeepSeek's API, dsh's provider catalog, Command Code, Experiential Labs, Mistral Vibe, Sakura AI Engine, or any compatible endpoint.
 - **Plan limits at a glance** in Paseo's Usage view.
@@ -25,10 +26,10 @@ Paseo Harness is a [Paseo](https://paseo.sh) plugin that adds an agent provider 
 
 ## Installation
 
-Install it from Paseo's plugin gallery, or by package name (Paseo 0.20.0 or later):
+Install it from Paseo's plugin gallery, or by package name (Paseo 0.22.0 or later):
 
 ```sh
 paseo plugin add npm:@supermomonga/paseo-harness-provider
 ```
 
-On Paseo 0.19 and later, allow the plugin when the app asks once per host before running a plugin's code. Then open **Settings → Plugins → Paseo Harness**, choose **Install** on the **Runtime** tab, and add a model provider on the **Models** tab. [`OVERVIEW.md`](OVERVIEW.md) describes what the plugin downloads and where data goes, and the [repository's README](https://github.com/supermomonga/paseo-harness#readme) covers modes and settings.
+Allow the plugin when the app asks once per host before running a plugin's code. Then open **Settings → Plugins → Paseo Harness**, choose **Install** on the **Runtime** tab, and add a model provider on the **Models** tab. [`OVERVIEW.md`](OVERVIEW.md) describes what the plugin downloads and where data goes, and the [repository's README](https://github.com/supermomonga/paseo-harness#readme) covers modes and settings.

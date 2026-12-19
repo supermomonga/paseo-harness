@@ -24,6 +24,7 @@ import { runtimeInstallRpc, runtimeRemoveRpc, runtimeStatusRpc } from "./shared/
 import { routerApplyRpc, routerSettingsRpc, routerStatusRpc } from "./shared/router.js";
 import { MemoryProjectDirectory, registerMemoryUi } from "./server/memory.js";
 import { registerInstructionsUi } from "./server/instructions.js";
+import { checkWorkspaceArchive } from "./server/workspace-archive.js";
 
 const log = (level: "info" | "warn" | "error", message: string) =>
   (level === "error" ? console.error : level === "warn" ? console.warn : console.log)(`[paseo-harness] ${message}`);
@@ -67,6 +68,17 @@ export default function contribute(server: PluginServerContext): () => void {
     api.remember(paseo);
     states.forget(agent.id);
     await children.archiveChildrenOf(agent.id).catch((error) => log("warn", `Archiving subagents of ${agent.id} failed: ${errorMessage(error)}`));
+  });
+  // Paseo's own archive checks do not know about dsh background jobs or the projectless
+  // workspace auto memory that Paseo's managed-folder deletion leaves behind (ADR 50).
+  server.addHook("workspace.archive.before", async ({ workspace }, { paseo, signal }) => {
+    const warnings = await checkWorkspaceArchive(workspace, {
+      paseo,
+      states,
+      home: harnessHome(environment),
+      signal,
+    });
+    return warnings.length > 0 ? { warnings } : undefined;
   });
 
   server.registerProvider(

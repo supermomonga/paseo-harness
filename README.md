@@ -8,7 +8,7 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/supermomonga/paseo-harness/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/supermomonga/paseo-harness/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/@supermomonga/paseo-harness-provider?style=flat-square)](https://www.npmjs.com/package/@supermomonga/paseo-harness-provider)
-[![Paseo](https://img.shields.io/badge/Paseo-%3E%3D0.20.0-blue?style=flat-square)](https://paseo.sh)
+[![Paseo](https://img.shields.io/badge/Paseo-%3E%3D0.22.0-blue?style=flat-square)](https://paseo.sh)
 [![License](https://img.shields.io/github/license/supermomonga/paseo-harness?style=flat-square)](LICENSE)
 
 [Features](#features) • [Installation](#installation) • [Getting started](#getting-started) • [Usage](#usage) • [Data and privacy](#data-and-privacy) • [Limitations](#limitations)
@@ -27,9 +27,10 @@ Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepse
 - **Child agents are Paseo agents**: when the agent starts subagents or workflows, each child appears in Paseo, where you can open it, and is archived with its parent.
 - **Paseo's tools in every session**: Paseo's MCP servers, including tools from other Paseo plugins, are connected to every session. Paseo's system prompt and agent profiles apply too.
 - **Permission modes and plan mode**: five modes from Read only to Full access, approvals you can remember for the session, Paseo's MCP tool preapproval and unmatched-deny tool policies, and a plan toggle with Paseo's plan review.
-- **Follows Paseo's appearance**: the plugin's panels, settings, and popovers use Paseo's Interface, Content, and Code text sizes on Paseo 0.21 and later.
+- **Follows Paseo's appearance**: the plugin's panels, settings, and popovers use Paseo's Interface, Content, and Code text sizes.
 - **Goals, background jobs, and the trajectory**: pills above the composer and panels to follow long-running work, and "Rewind to this message".
-- **Auto memory**: agents can save durable notes in a repository's own memory, `/memory` opens a panel to review, edit, and clear them and to control automatic extraction, and a card at the bottom of the chat surfaces auto-save activity, failures, and conflicts.
+- **Archive checks**: before you archive a workspace, Paseo Harness warns about dsh background jobs still running in its agents and about auto memory saved in a projectless workspace whose Paseo-managed folder will be deleted.
+- **Auto memory**: agents can save durable notes in a project's or workspace's own memory, `/memory` opens a panel to review, edit, and clear them and to control automatic extraction, and a card at the bottom of the chat surfaces auto-save activity, failures, and conflicts.
 - **Global instructions**: edit the Harness Home's `AGENTS.md`, which every agent receives alongside each project's `AGENTS.md`, on the plugin's **Plugins** tab.
 - **Any model provider**: add providers, keys, endpoints, model lists, reasoning levels, retry policies, and per-provider proxies on the plugin's **Models** tab.
 - **Model Routers**: pick a named list of models as the agent's model. When one plan's quota or credit runs out, the next model takes over within the same request, and the Router goes back when the plan recovers.
@@ -54,7 +55,7 @@ Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepse
 
 You need:
 
-- Paseo 0.20.0 or later, on both the daemon and the app.
+- Paseo 0.22.0 or later, on both the daemon and the app.
 - macOS (arm64, x64), Linux (x64, arm64), or Windows (x64, arm64). So far it has been tested on Linux x64.
 - About 1.1 GB of disk space for the runtime.
 - An API key for at least one model provider.
@@ -68,7 +69,7 @@ paseo plugin add npm:@supermomonga/paseo-harness-provider
 > [!NOTE]
 > The npm source needs `npm` on the daemon's `PATH`. The plugin's ID is `paseo-harness`, which you pass to other commands such as `paseo plugin update paseo-harness` and `paseo plugin logs paseo-harness`.
 >
-> On Paseo 0.19 and later, the app asks once per host before it runs a plugin's code. Choose **Allow** so Paseo Harness's panels and settings tabs can run; you can change the choice later under **Settings → Plugins**.
+> The app asks once per host before it runs a plugin's code. Choose **Allow** so Paseo Harness's panels and settings tabs can run; you can change the choice later under **Settings → Plugins**.
 
 ## Getting started
 
@@ -91,7 +92,7 @@ Each mode is one of dsh's permission presets.
 | Full access | nothing |
 | Auto review | calls that the model's own review rejects |
 
-In Read only and Workspace write, the agent may ask to retry a refused call with wider access, and that request comes to you as an approval. In Ask, approvals offer **Allow once**, **Allow for this session**, and **Deny**. MCP tools preapproved by Paseo's tool policy run in Ask without a confirmation card, and a policy set to deny unmatched requests rejects other tools without showing a card; these tool policies need Paseo 0.21 or later.
+In Read only and Workspace write, the agent may ask to retry a refused call with wider access, and that request comes to you as an approval. In Ask, approvals offer **Allow once**, **Allow for this session**, and **Deny**. MCP tools preapproved by Paseo's tool policy run in Ask without a confirmation card, and a policy set to deny unmatched requests rejects other tools without showing a card.
 
 > [!WARNING]
 > Full access and Auto review run commands without a sandbox. Auto review is dsh's experimental mode: before each tool call, the agent's model reviews it, and only a rejected call comes to you. It can allow unsafe calls or block useful ones, and each review spends tokens.
@@ -102,6 +103,7 @@ In Read only and Workspace write, the agent may ask to retry a refused call with
 
 - **Goal**: `/goal <objective>` sets a goal that the agent pursues over several rounds. The **Goal** pill summarizes its state and opens a panel in the sidebar where you can pause, resume, edit, complete, or clear it.
 - **Background jobs**: while the agent runs background jobs, a pill opens a panel that follows their output and stops them. `/jobs` opens it at any time. A finished job appears in the timeline as a tool row, not as a notification.
+- **Archiving**: when you archive a workspace, Paseo's archive confirmation includes Paseo Harness warnings for dsh background jobs still running in the workspace's agents and for auto memory that a projectless workspace's Paseo-managed folder will leave behind.
 - **Trajectory**: `/trajectory` shows every prompt, model request, and tool call by turn, with durations, tokens, and cache use.
 - **Rewind**: "Rewind to this message" on one of your messages rewinds the conversation to before it, and puts the message back in the composer. Files are not restored.
 
@@ -109,13 +111,15 @@ You can also open these panels from the Command Center (<kbd>⌘K</kbd> on macOS
 
 ### Auto memory
 
-Each repository has an auto memory for its paseo-harness agents: a generated index, `MEMORY.md`, and one Markdown topic file per memory. Agents read and save topics through their own tools instead of file tools in your checkout; the files live in the Harness Home under `memory/projects/`.
+Each project or workspace has an auto memory for its paseo-harness agents: a generated index, `MEMORY.md`, and one Markdown topic file per memory. Agents read and save topics through their own tools instead of file tools in your checkout; the files live in the Harness Home under `memory/projects/`.
 
 - **`/memory`** opens the Memory panel for a paseo-harness agent. It lists topics, edits their title, description, type, and Markdown content, creates and deletes topics, shows the generated index and its 200-line / 25,000-byte limit, and toggles **Auto memory** and **Auto-save memories**. The same two switches are on the plugin's **Memory** tab under **Settings → Plugins → Paseo Harness**.
 - **Auto memory** is on by default. Agents read existing memories and save new or updated topics when something durable comes up.
 - **Auto-save memories** is on by default. After a completed turn, the plugin asks the model to extract durable memories. That is an extra model request per eligible turn on the session's current Route and uses its quota; it is skipped in Ask and Read only modes. Turn it off with the switch in the panel or on the Memory tab. The panel shows the last extraction's outcome and token usage. When extraction is running, fails, or is skipped because memory changed during the run, a card at the bottom of the chat shows the state and opens the Memory panel.
-- Both switches apply to all paseo-harness agents and projects on this machine. A repository's memory is shared by its linked worktrees; memories are local plaintext files and are not shared with Claude Code.
+- Both switches apply to all paseo-harness agents, projects, and workspaces on this machine. A project's memory is shared by its linked worktrees; memories are local plaintext files and are not shared with Claude Code.
 - In Read only, agents can read memory but the save tools refuse; in Ask, `memory_save` and `memory_delete` go through the normal tool approval.
+
+A workspace with no project keys its memory by its folder path. Paseo deletes its managed folder when you archive the workspace, which leaves the memory files in the Harness Home under that path; restoring the workspace recreates the folder at the same path, so the memory is available again. Archiving warns you when saved memory would be left this way.
 
 ### Models and providers
 
@@ -142,6 +146,10 @@ Create routers on the **Model Router** tab. Each has a name, an ID that cannot b
 - **What you see**: the timeline notes each switch and wait, a pill above the composer shows the Route serving the agent, and the turn details show the Route that answered.
 
 The router reports the context window and image support of its first Route. A conversation too long for another Route, or with images that Route does not take, skips it.
+
+### External MCP clients
+
+Paseo's external MCP server can start and message Paseo Harness agents like any other Paseo provider. Call `create_agent` with a model from the **Models** tab as `provider` (for example `paseo-harness/deepseek-official/deepseek-flash`) and a mode in `settings.modeId`. `send_agent_prompt`, durable subscriptions, and completion notifications work as they do for other Paseo providers.
 
 ### dsh's built-in plugins
 
@@ -178,7 +186,7 @@ Set these in the daemon's environment and restart the daemon:
 - **Web search and fetch** send search queries, and URLs that Direct fetch cannot serve, to the switched-on providers in order until one answers. By default these are Exa, Parallel, Keenable, and Firecrawl for searches, and Jina, Exa, Parallel, Firecrawl, and Keenable for fetches, all without a key, followed by the keyed providers you have keys for. Keenable logs and stores the queries and URLs it receives without a key. URLs on your machine or local network go only to Direct fetch. Requests identify themselves as `paseo-harness`.
 - **Usage readings** call the provider's usage API with the stored key: a few seconds after each response while a session uses it, right after a Model Router's request to the provider fails for a quota or rate limit, and otherwise every 10 minutes.
 - **Local data** stays in `~/.local/share/paseo-harness` (or `%LOCALAPPDATA%\paseo-harness` on Windows): the runtime, and a dsh home with the profile, credentials, and sessions.
-- **Auto memory** is stored as plain Markdown files in the Harness Home's `memory/` directory (mode `0700` directories, `0600` files) and is included in prompts and session logs when the agent reads it. Auto-save memories sends the recent turn and existing memory contents as an extra request to the selected model Route. Likely secrets such as API keys and private keys are refused by the memory store. Memory is not sent anywhere else and is never uploaded separately from the session.
+- **Auto memory** is stored as plain Markdown files in the Harness Home's `memory/` directory (mode `0700` directories, `0600` files), keyed by the project's canonical root or a workspace's folder path, and is included in prompts and session logs when the agent reads it. Auto-save memories sends the recent turn and existing memory contents as an extra request to the selected model Route. Likely secrets such as API keys and private keys are refused by the memory store. Memory is not sent anywhere else and is never uploaded separately from the session.
 - **Global instructions** are the Harness Home's `AGENTS.md`, a plain Markdown file edited on the **Plugins** tab. They are included in every agent's prompts and session logs alongside the shared `~/.agents/AGENTS.md` and the project's `AGENTS.md`.
 
 > [!IMPORTANT]
