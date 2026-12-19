@@ -8,7 +8,7 @@ import { routerShown } from "./router-pill";
 const PROVIDER = "paseo-harness";
 const RESUBSCRIBE_MS = 5_000;
 
-type Host = Pick<PluginClientContext, "addComposerPill" | "subscribe" | "paseo" | "openPanel">;
+type Host = Pick<PluginClientContext, "addComposerPill" | "subscribe" | "paseo" | "workspaceLayout">;
 interface Shown {
   title: string;
   icon: string;
@@ -23,7 +23,8 @@ interface Pill {
 /**
  * Shows a Goal pill above the composer of every paseo-harness agent with a goal, a jobs pill
  * while it runs background jobs, and a Router pill while it uses a Model Router (ADR 35). The
- * plugin server sends every agent's state on each change.
+ * plugin server sends every agent's state on each change. Opening a panel uses the default
+ * reveal intent, so an already open tab is focused instead of opening another.
  */
 export function followAgentStates(
   client: Host,
@@ -82,7 +83,12 @@ export function followAgentStates(
           agentId,
           workspaceId,
           { title: goalPhaseLabel(state.goal), icon: goalIcon(state.goal), label: goalPillLabel(state.goal) },
-          { kind: "action", onPress: () => client.openPanel("goal", { workspaceId, agentId, location: "explorer" }) },
+          {
+            kind: "action",
+            onPress: () => {
+              client.workspaceLayout(workspaceId).open({ panelId: "goal", params: { agentId } }, { placement: { type: "explorer" } });
+            },
+          },
         );
       }
       if (state.router && state.live) {
@@ -98,7 +104,12 @@ export function followAgentStates(
           agentId,
           workspaceId,
           { title: "Background jobs", icon: "SquareTerminal", label: running === 1 ? "1 job" : `${running} jobs` },
-          { kind: "action", onPress: () => client.openPanel("jobs", { workspaceId, agentId, location: "explorer" }) },
+          {
+            kind: "action",
+            onPress: () => {
+              client.workspaceLayout(workspaceId).open({ panelId: "jobs", params: { agentId } }, { placement: { type: "explorer" } });
+            },
+          },
         );
       }
     }

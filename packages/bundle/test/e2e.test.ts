@@ -1183,6 +1183,70 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     await reopened.process.close();
   }, 180_000);
 
+  test("queues a prompt sent while a turn runs and resumes the session after Paseo restarts it", async () => {
+    const slow = await startMockLlmServer({
+      apiKey: "mock-key",
+      sequence: ["slow_success"],
+      repeatLast: true,
+      successText: "Slow reply.",
+      chunkSize: 1,
+      chunkDelayMs: 30,
+    });
+    try {
+      const session = new Session(spawn("session", slow.baseURL));
+      await session.process.ready;
+      session.send(
+        {
+          type: "session.open",
+          requestId: "open",
+          sessionId: "s",
+          history: "skip",
+          config: { cwd: workspace, env: {}, mcpServers: {}, settings: {}, persist: true, mode: "full-access", model: "deepseek-official/deepseek-flash" },
+        },
+        CONTEXT,
+      );
+      await session.next("session.ready");
+      const persistence = (await session.next("session.opened")).persistence!;
+
+      session.send({ type: "session.prompt", sessionId: "s", prompt: { clientMessageId: "q1", delivery: "auto", input: { type: "message", content: [{ type: "text", text: "First question" }] } } });
+      const firstResult = await session.next("session.prompt_result", (e) => e.clientMessageId === "q1");
+      const firstTurn = (firstResult.result as { turnId: string }).turnId;
+      await session.next("session.turn", (e) => e.turnId === firstTurn && e.state === "started");
+
+      session.send({ type: "session.prompt", sessionId: "s", prompt: { clientMessageId: "q2", delivery: "auto", input: { type: "message", content: [{ type: "text", text: "Second question" }] } } });
+      const secondResult = await session.next("session.prompt_result", (e) => e.clientMessageId === "q2");
+      const secondTurn = (secondResult.result as { turnId: string }).turnId;
+      expect(secondResult.result.type).toBe("turn");
+      expect((await session.next("session.turn", (e) => e.turnId === firstTurn && e.state !== "started", 60_000)).state).toBe("completed");
+      expect((await session.next("session.turn", (e) => e.turnId === secondTurn && e.state !== "started", 60_000)).state).toBe("completed");
+      expect(slow.requests.some((request) => JSON.stringify(request.body).includes("Second question"))).toBe(true);
+      await session.process.close();
+
+      // Paseo reopens the persisted provider session after a daemon restart and delivers the
+      // queue it kept on the host to the resumed session.
+      const reopened = new Session(spawn("session", slow.baseURL));
+      reopened.send(
+        {
+          type: "session.open",
+          requestId: "reopen",
+          sessionId: "s2",
+          history: "replay",
+          persistence,
+          config: { cwd: workspace, env: {}, mcpServers: {}, settings: {}, persist: true, mode: "full-access", model: "deepseek-official/deepseek-flash" },
+        },
+        CONTEXT,
+      );
+      await reopened.next("session.ready");
+      const replayed = reopened.events.flatMap((e) => (e.type === "timeline.item" && e.item.type === "user_message" ? [e.item.text] : []));
+      expect(replayed).toEqual(["First question", "Second question"]);
+      expect((await promptAndWait(reopened, "q3", "Queued after restart")).state).toBe("completed");
+      expect(reopened.events.some((e) => e.type === "timeline.item" && e.item.type === "user_message" && e.item.clientMessageId === "q3")).toBe(true);
+      await reopened.process.close();
+    } finally {
+      await slow.close();
+    }
+  }, 180_000);
+
   test("answers the plugin UI: trajectory rows and details, the goal, and jobs", async () => {
     const session = new Session(spawn("session"));
     await openSession(session, "full-access");
