@@ -58,7 +58,7 @@ describe("modes", () => {
 });
 
 describe("tool cards", () => {
-  test("shell commands carry the exit code", () => {
+  test("shell commands carry the exit code, with or without a description", () => {
     expect(toolDetail("bash", { command: "ls", workdir: "/tmp" }, "a\n[exit code: 2]")).toEqual({
       type: "shell",
       command: "ls",
@@ -66,6 +66,7 @@ describe("tool cards", () => {
       output: "a\n[exit code: 2]",
       exitCode: 2,
     });
+    expect(toolDetail("bash", { command: "ls" })).toEqual({ type: "shell", command: "ls" });
   });
   test("edits, searches, fetches, plans, and unknown tools", () => {
     expect(toolDetail("edit", { file_path: "a.ts", old_string: "x", new_string: "y" })).toMatchObject({ type: "edit", oldString: "x", newString: "y" });
@@ -158,6 +159,7 @@ describe("background job notices", () => {
 describe("permissions", () => {
   test("approval cards describe the call, not the tool name again", () => {
     expect(permissionDescription("bash", { command: "ls", description: "List files" }, "Run bash")).toBe("List files");
+    expect(permissionDescription("bash", { command: "ls" }, "Run bash")).toBeUndefined();
     expect(permissionDescription("edit", { file_path: "a" }, "Run edit")).toBeUndefined();
     expect(permissionDescription("bash", { command: "rm -rf x" }, "Needs to write outside the workspace")).toBe("Needs to write outside the workspace");
     expect(permissionDescription("bash", { command: "rm x", description: "Delete x" }, "Auto review denied this call: not authorized")).toBe(

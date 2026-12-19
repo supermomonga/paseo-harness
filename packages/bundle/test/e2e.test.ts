@@ -1,5 +1,5 @@
 // End-to-end: the Provider Plugin's HarnessProcess starts the real dsh with the embedded Bundle in a
-// throwaway Harness Home, against dsh's mock LLM server. Needs dsh 0.3.0-rc.2 and Node.js 24.22.3:
+// throwaway Harness Home, against dsh's mock LLM server. Needs dsh 0.3.0-rc.4 and Node.js 24.22.3:
 // set PASEO_HARNESS_NODE and PASEO_HARNESS_DSH, or install them with mise (see mise.toml).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
@@ -21,7 +21,7 @@ const MISE = join(process.env.HOME ?? "", ".local", "share", "mise", "installs")
 const node = process.env.PASEO_HARNESS_NODE ?? join(MISE, "node", "24.22.3", "bin", "node");
 const entry =
   process.env.PASEO_HARNESS_DSH ??
-  join(MISE, "npm-deepseek-ai-dsh", "0.3.0-rc.2", "lib", "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js");
+  join(MISE, "npm-deepseek-ai-dsh", "0.3.0-rc.4", "lib", "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js");
 const available = existsSync(node) && existsSync(entry);
 
 const CONTEXT: HarnessSessionContext = {
@@ -862,6 +862,40 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       expect(session.events.filter((e) => e.type === "session.permission").length).toBe(permissionsBefore);
       const tool = session.events.flatMap((e) => (e.type === "timeline.item" && e.item.type === "tool_call" ? [e.item] : [])).at(-1);
       expect(tool?.status).toBe("completed");
+      await session.process.close();
+    } finally {
+      await shell.close();
+    }
+  }, 180_000);
+
+  test("asks before a shell command without a description in the Ask mode", async () => {
+    const shell = await startMockLlmServer({
+      apiKey: "mock-key",
+      sequence: ["tool_call_success", "success", "tool_call_success", "success"],
+      repeatLast: true,
+      toolName: "bash",
+      toolArguments: JSON.stringify({ command: "echo paseo-harness-no-description" }),
+    });
+    try {
+      const session = new Session(spawn("session", shell.baseURL));
+      await openSession(session, "ask");
+      const first = promptAndWait(session, "p1", "Run echo");
+      const permission = await session.next("session.permission", () => true, 60_000);
+      expect(permission.request.kind).toBe("tool");
+      expect(permission.request.name).toBe("bash");
+      expect(permission.request.description).toBeUndefined();
+      expect(permission.request.detail).toMatchObject({ type: "shell", command: "echo paseo-harness-no-description" });
+      expect(permission.request.actions?.map((action) => action.id)).toEqual(["allow_once", "allow_session", "deny"]);
+      session.send({ type: "session.permission", sessionId: "s", permissionId: permission.request.id, response: { behavior: "allow", selectedActionId: "allow_session" } });
+      expect((await first).state).toBe("completed");
+      const persisted = await session.next("session.persistence");
+      expect((persisted.persistence.data as { allowed: string[] }).allowed).toEqual(["bash\u0000echo paseo-harness-no-description"]);
+      const permissionsBefore = session.events.filter((e) => e.type === "session.permission").length;
+      expect((await promptAndWait(session, "p2", "Run echo again")).state).toBe("completed");
+      expect(session.events.filter((e) => e.type === "session.permission").length).toBe(permissionsBefore);
+      const tool = session.events.flatMap((e) => (e.type === "timeline.item" && e.item.type === "tool_call" ? [e.item] : [])).at(-1);
+      expect(tool?.status).toBe("completed");
+      expect(tool?.detail).toMatchObject({ type: "shell", command: "echo paseo-harness-no-description" });
       await session.process.close();
     } finally {
       await shell.close();
