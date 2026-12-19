@@ -2,6 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, SettingsSection, TextInput } from "@getpaseo/plugin/client/ui";
 import type { ReactNode } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
+import { fontSizes, leading } from "../typography";
 
 export type Tone = "muted" | "success" | "notice" | "error";
 
@@ -22,8 +23,9 @@ export function toneColor(theme: PluginTheme, tone: Tone): string {
 
 /** One line of status or validation text. */
 export function Line({ text, tone = "muted", theme }: { text: string; tone?: Tone; theme: PluginTheme }) {
+  const font = fontSizes(theme);
   return (
-    <Text accessibilityRole={tone === "error" ? "alert" : undefined} style={{ color: toneColor(theme, tone), fontSize: 12, lineHeight: 17 }}>
+    <Text accessibilityRole={tone === "error" ? "alert" : undefined} style={{ color: toneColor(theme, tone), fontSize: font.sm, lineHeight: leading(font.sm) }}>
       {text}
     </Text>
   );
@@ -50,6 +52,7 @@ export function Field({
   children: ReactNode;
   theme: PluginTheme;
 }) {
+  const font = fontSizes(theme);
   if (info)
     // Paseo's own section heading draws its info tooltip above everything; a plugin cannot.
     return (
@@ -64,7 +67,7 @@ export function Field({
     <View style={{ gap: 4 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         {/* Matches the headings of Paseo's settings sections, which fields with an explanation use. */}
-        <Text style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: 12, paddingHorizontal: 4 }}>{label}</Text>
+        <Text style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: font.sm, paddingHorizontal: 4 }}>{label}</Text>
         {trailing}
       </View>
       {children}
@@ -107,6 +110,7 @@ export function TextBox({
   label: string;
   theme: PluginTheme;
 }) {
+  const font = fontSizes(theme);
   return (
     <TextInput
       value={value}
@@ -131,7 +135,7 @@ export function TextBox({
         borderRadius: 6,
         paddingHorizontal: 8,
         paddingVertical: 6,
-        fontSize: 13,
+        fontSize: mono ? font.code : font.base,
         opacity: disabled ? 0.6 : 1,
         ...(mono ? { fontFamily: MONO } : {}),
       }}
@@ -152,6 +156,7 @@ export function Check({
   disabled?: boolean;
   theme: PluginTheme;
 }) {
+  const font = fontSizes(theme);
   return (
     <Pressable
       accessibilityRole="checkbox"
@@ -175,7 +180,7 @@ export function Check({
       >
         {checked ? <Icon name="Check" size={12} color={theme.colors.accentForeground} /> : null}
       </View>
-      <Text style={{ color: theme.colors.foreground, fontSize: 13 }}>{label}</Text>
+      <Text style={{ color: theme.colors.foreground, fontSize: font.base }}>{label}</Text>
     </Pressable>
   );
 }
@@ -196,6 +201,7 @@ export function Segmented<Value extends string>({
   label: string;
   theme: PluginTheme;
 }) {
+  const font = fontSizes(theme);
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
       {options.map((option) => {
@@ -219,7 +225,7 @@ export function Segmented<Value extends string>({
               opacity: off ? 0.5 : 1,
             }}
           >
-            <Text style={{ color: selected ? theme.colors.foreground : theme.colors.foregroundMuted, fontSize: 13 }}>{option.label}</Text>
+            <Text style={{ color: selected ? theme.colors.foreground : theme.colors.foregroundMuted, fontSize: font.base }}>{option.label}</Text>
           </Pressable>
         );
       })}
@@ -229,11 +235,12 @@ export function Segmented<Value extends string>({
 
 /** A collapsible section. */
 export function Fold({ title, open, onToggle, children, theme }: { title: string; open: boolean; onToggle: () => void; children: ReactNode; theme: PluginTheme }) {
+  const font = fontSizes(theme);
   return (
     <View style={{ gap: 8 }}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={title} onPress={onToggle} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
         <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={theme.colors.foregroundMuted} />
-        <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>{title}</Text>
+        <Text style={{ color: theme.colors.foreground, fontSize: font.base, fontWeight: "600" }}>{title}</Text>
       </Pressable>
       {open ? <View style={{ gap: 12, paddingLeft: 8, borderLeftWidth: 1, borderLeftColor: theme.colors.border }}>{children}</View> : null}
     </View>

@@ -26,6 +26,7 @@ import {
 import { Button, Toggle } from "./controls";
 import { ApiKeyField } from "./models/ApiKeyField";
 import { Field, IconButton, Line, TextBox } from "./models/kit";
+import { fontSizes, leading } from "./typography";
 import { describeError } from "./value";
 
 const ORDER_INFO: Record<WebKind, string> = {
@@ -85,6 +86,7 @@ export function WebEditor({
   const [count, setCount] = useState<string | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const font = fontSizes(theme);
 
   const rowOf = (kind: WebKind, id: string): WebRowView => web[kind].find((row) => row.id === id) ?? { id, enabled: false, registered: false, title: id };
   const draftRows = (kind: WebKind): WebRowView[] => orders[kind].map((entry) => ({ ...rowOf(kind, entry.id), enabled: entry.enabled }));
@@ -181,11 +183,11 @@ export function WebEditor({
                   theme={theme}
                 />
                 <View style={{ flex: 1, gap: 1 }}>
-                  <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 13 }}>
+                  <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: font.base }}>
                     {row.title}
                   </Text>
                   {row.description ? (
-                    <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, lineHeight: 15 }}>
+                    <Text style={{ color: theme.colors.foregroundMuted, fontSize: font.sm, lineHeight: leading(font.sm) }}>
                       {row.description}
                     </Text>
                   ) : null}

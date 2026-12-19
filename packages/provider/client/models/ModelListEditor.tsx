@@ -19,6 +19,7 @@ import {
   type ModelRowData,
 } from "../../shared/models-logic";
 import { Button } from "../controls";
+import { fontSizes } from "../typography";
 import { Check, Field, IconButton, Line, MONO, Segmented, TextBox } from "./kit";
 
 export interface FetchSource {
@@ -50,6 +51,7 @@ const freshKeys = (count: number) => Array.from({ length: count }, () => `m${nex
 /** The model list of a provider, as dsh Web's ModelListEditor. */
 export function ModelListEditor(props: ModelListProps) {
   const { rows, overridden, onChange, onReset, layout, reasoning, disabled, theme } = props;
+  const font = fontSizes(theme);
   const [keys, setKeys] = useState(() => freshKeys(rows.length));
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [buffers, setBuffers] = useState<Record<string, string>>({});
@@ -107,9 +109,9 @@ export function ModelListEditor(props: ModelListProps) {
   return (
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-        <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>Models</Text>
+        <Text style={{ color: theme.colors.foreground, fontSize: font.base, fontWeight: "600" }}>Models</Text>
         {overridden !== null ? (
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{overridden ? "Customized model catalog" : "Using the adapter defaults"}</Text>
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: font.sm }}>{overridden ? "Customized model catalog" : "Using the adapter defaults"}</Text>
         ) : null}
       </View>
       {(overridden && onReset) || props.fetch ? (
@@ -396,6 +398,7 @@ export function ModelPicker({
   onAdopt: () => void;
   theme: PluginTheme;
 }) {
+  const font = fontSizes(theme);
   const query = picker.search.trim().toLowerCase();
   const visible = useMemo(
     () => picker.candidates.filter((candidate) => query === "" || candidate.id.toLowerCase().includes(query) || (candidate.name ?? "").toLowerCase().includes(query)),
@@ -412,7 +415,7 @@ export function ModelPicker({
   };
   return (
     <View style={{ gap: 8, padding: 10, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.accent, backgroundColor: theme.colors.surface0 }}>
-      <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600" }}>Choose models</Text>
+      <Text style={{ color: theme.colors.foreground, fontSize: font.base, fontWeight: "600" }}>Choose models</Text>
       <Line text={note} theme={theme} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <View style={{ flex: 1 }}>
@@ -437,7 +440,7 @@ export function ModelPicker({
                 theme={theme}
               />
               {candidate.name && candidate.name !== candidate.id ? (
-                <Text numberOfLines={1} style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: 12, fontFamily: MONO }}>
+                <Text numberOfLines={1} style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: font.code, fontFamily: MONO }}>
                   {candidate.name}
                 </Text>
               ) : null}

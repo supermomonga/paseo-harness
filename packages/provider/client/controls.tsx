@@ -1,6 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useEffect, useRef } from "react";
 import { Animated, Easing, Pressable, Text } from "react-native";
+import { fontSizes, leading } from "./typography";
 
 export type Tone = "normal" | "accent" | "danger";
 
@@ -102,6 +103,7 @@ export function Button({
   disabled?: boolean;
 }) {
   const color = tone === "danger" ? theme.colors.statusDanger : tone === "accent" ? theme.colors.accentForeground : theme.colors.foreground;
+  const font = fontSizes(theme);
   return (
     <Pressable
       accessibilityRole="button"
@@ -119,13 +121,14 @@ export function Button({
         opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
       })}
     >
-      <Text style={{ color, fontSize: 13, lineHeight: 18 }}>{label}</Text>
+      <Text style={{ color, fontSize: font.base, lineHeight: leading(font.base) }}>{label}</Text>
     </Pressable>
   );
 }
 
 /** A short colored tag, such as a row kind or a job status. */
 export function Badge({ label, color, theme }: { label: string; color: string; theme: PluginTheme }) {
+  const font = fontSizes(theme);
   return (
     <Text
       style={{
@@ -134,8 +137,8 @@ export function Badge({ label, color, theme }: { label: string; color: string; t
         borderWidth: 1,
         borderRadius: 4,
         paddingHorizontal: 5,
-        fontSize: 11,
-        lineHeight: 16,
+        fontSize: font.sm,
+        lineHeight: leading(font.sm),
         overflow: "hidden",
         backgroundColor: theme.colors.surface1,
       }}

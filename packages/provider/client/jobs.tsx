@@ -6,6 +6,7 @@ import { Platform, Pressable, Text, View } from "react-native";
 import { agentStatesSubscription, jobKillRpc, jobOutputRpc, type JobSummaryView } from "../shared/agent-ui";
 import { Badge, Button, formatDuration } from "./controls";
 import { useAgentPanelTitle } from "./panel-title";
+import { fontSizes, leading } from "./typography";
 import { describeError } from "./value";
 
 const OUTPUT_CHARS = 200_000;
@@ -64,12 +65,13 @@ function JobOutput({ agentId, job, theme }: { agentId: string; job: JobSummaryVi
       if (timer !== undefined) clearTimeout(timer);
     };
   }, [agentId, job.id, running, read]);
+  const font = useMemo(() => fontSizes(theme), [theme]);
 
   return (
     <View style={{ gap: 6 }}>
-      {note ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{note}</Text> : null}
+      {note ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: font.sm }}>{note}</Text> : null}
       <View style={{ backgroundColor: theme.colors.surface1, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 6, padding: 8 }}>
-        <Text selectable style={{ color: theme.colors.foreground, fontFamily: MONO, fontSize: 12, lineHeight: 17 }}>
+        <Text selectable style={{ color: theme.colors.foreground, fontFamily: MONO, fontSize: font.code, lineHeight: leading(font.code) }}>
           {text || (running ? "No output yet." : "No output.")}
         </Text>
       </View>
@@ -91,6 +93,7 @@ function JobRow({
   now: number;
 }) {
   const elapsed = (job.finishedAt ?? now) - job.startedAt;
+  const font = fontSizes(theme);
   return (
     <Pressable
       accessibilityRole="button"
@@ -108,15 +111,15 @@ function JobRow({
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Badge label={job.status} color={statusColor(job, theme)} theme={theme} />
-        <Text style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>
+        <Text style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: font.sm, fontVariant: ["tabular-nums"] }}>
           {job.kind} · {formatDuration(Math.max(0, elapsed))}
         </Text>
       </View>
-      <Text numberOfLines={2} style={{ color: theme.colors.foreground, fontFamily: MONO, fontSize: 12, lineHeight: 17 }}>
+      <Text numberOfLines={2} style={{ color: theme.colors.foreground, fontFamily: MONO, fontSize: font.code, lineHeight: leading(font.code) }}>
         {job.label}
       </Text>
       {job.progress || job.detail ? (
-        <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+        <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: font.sm }}>
           {job.progress ?? job.detail}
         </Text>
       ) : null}
@@ -154,15 +157,16 @@ export function JobsPanel({ params, theme, layout, tab, workspaceId }: PluginAge
     return () => clearInterval(timer);
   }, [anyRunning]);
   useEffect(() => setConfirmStop(false), [job?.id]);
+  const font = useMemo(() => fontSizes(theme), [theme]);
 
   const styles = useMemo(
     () => ({
       root: { flex: 1, backgroundColor: theme.colors.surface0 },
       body: { padding: layout.compact ? 12 : 16, gap: 10 },
-      heading: { color: theme.colors.foreground, fontSize: 15, fontWeight: "600" as const },
-      muted: { color: theme.colors.foregroundMuted, fontSize: 13, lineHeight: 20 },
+      heading: { color: theme.colors.foreground, fontSize: font.lg, fontWeight: "600" as const },
+      muted: { color: theme.colors.foregroundMuted, fontSize: font.base, lineHeight: leading(font.base) },
     }),
-    [theme, layout.compact],
+    [theme, layout.compact, font],
   );
 
   const stop = async () => {
@@ -194,12 +198,12 @@ export function JobsPanel({ params, theme, layout, tab, workspaceId }: PluginAge
           {job ? (
             <View style={{ gap: 8 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Text style={{ ...styles.heading, flex: 1, fontSize: 14 }}>Output</Text>
+                <Text style={{ ...styles.heading, flex: 1, fontSize: font.base }}>Output</Text>
                 {jobRunning(job) ? (
                   <Button label={confirmStop ? "Stop this job?" : "Stop"} tone="danger" theme={theme} disabled={job.status === "stopping"} onPress={() => void stop()} />
                 ) : null}
               </View>
-              {error ? <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{error}</Text> : null}
+              {error ? <Text style={{ color: theme.colors.statusDanger, fontSize: font.base }}>{error}</Text> : null}
               {live ? <JobOutput agentId={agentId} job={job} theme={theme} /> : null}
             </View>
           ) : null}

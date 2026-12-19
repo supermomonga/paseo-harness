@@ -21,6 +21,7 @@ import {
 import { Badge, Button, Toggle } from "./controls";
 import { Field, Line, Segmented, TextBox } from "./models/kit";
 import { useAgentPanelTitle } from "./panel-title";
+import { fontSizes, leading } from "./typography";
 import { describeError } from "./value";
 
 interface Draft {
@@ -77,6 +78,7 @@ export function MemoryPanel({ params, theme, layout, tab, workspaceId }: PluginA
   const [draft, setDraft] = useState<Draft | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const font = useMemo(() => fontSizes(theme), [theme]);
 
   const refresh = useCallback(async () => {
     try {
@@ -95,9 +97,9 @@ export function MemoryPanel({ params, theme, layout, tab, workspaceId }: PluginA
     () => ({
       root: { flex: 1, backgroundColor: theme.colors.surface0 },
       body: { padding: layout.compact ? 12 : 16, gap: 12 },
-      heading: { color: theme.colors.foreground, fontSize: 15, fontWeight: "600" as const },
-      subheading: { color: theme.colors.foreground, fontSize: 13, fontWeight: "600" as const },
-      muted: { color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 18 },
+      heading: { color: theme.colors.foreground, fontSize: font.lg, fontWeight: "600" as const },
+      subheading: { color: theme.colors.foreground, fontSize: font.base, fontWeight: "600" as const },
+      muted: { color: theme.colors.foregroundMuted, fontSize: font.sm, lineHeight: leading(font.sm) },
       card: {
         backgroundColor: theme.colors.surface1,
         borderColor: theme.colors.border,
@@ -119,12 +121,12 @@ export function MemoryPanel({ params, theme, layout, tab, workspaceId }: PluginA
         backgroundColor: theme.colors.surface0,
         borderRadius: 6,
         padding: 8,
-        fontSize: 12,
-        lineHeight: 17,
+        fontSize: font.code,
+        lineHeight: leading(font.code),
       },
-      mono: { color: theme.colors.foreground, fontSize: 12, lineHeight: 18 },
+      mono: { color: theme.colors.foreground, fontSize: font.code, lineHeight: leading(font.code) },
     }),
-    [theme, layout.compact],
+    [theme, layout.compact, font],
   );
 
   const updateSettings = async (changes: { autoMemoryEnabled?: boolean; autoExtractEnabled?: boolean }) => {
@@ -239,7 +241,7 @@ export function MemoryPanel({ params, theme, layout, tab, workspaceId }: PluginA
         <Text style={styles.heading}>Auto memory</Text>
         {error !== null ? (
           <>
-            <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{error}</Text>
+            <Text style={{ color: theme.colors.statusDanger, fontSize: font.base }}>{error}</Text>
             <View style={{ flexDirection: "row" }}>
               <Button label="Retry" theme={theme} onPress={() => void refresh()} />
             </View>
@@ -271,8 +273,8 @@ export function MemoryPanel({ params, theme, layout, tab, workspaceId }: PluginA
         Stored as plain Markdown files on this computer in the Harness Home. Memory contents are sent to the model when the
         agent uses them and appear in session logs.
       </Text>
-      {error !== null ? <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{error}</Text> : null}
-      {notice !== null ? <Text style={{ color: theme.colors.statusSuccess, fontSize: 12 }}>{notice}</Text> : null}
+      {error !== null ? <Text style={{ color: theme.colors.statusDanger, fontSize: font.base }}>{error}</Text> : null}
+      {notice !== null ? <Text style={{ color: theme.colors.statusSuccess, fontSize: font.sm }}>{notice}</Text> : null}
       {settings.warning !== undefined ? <Line text={settings.warning} tone="notice" theme={theme} /> : null}
 
       <View style={styles.card}>

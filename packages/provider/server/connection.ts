@@ -47,6 +47,7 @@ export const SUPPORTED_CAPABILITIES = [
   "session.persistence",
   "session.revert.conversation",
   "permission",
+  "permission.tool_policy",
   "request.cancel",
 ] as const;
 

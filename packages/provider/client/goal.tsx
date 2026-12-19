@@ -8,6 +8,7 @@ import { Button } from "./controls";
 import { goalPhaseLabel, goalResumable, phaseColor } from "./goal-view";
 import { Line } from "./models/kit";
 import { useAgentPanelTitle } from "./panel-title";
+import { fontSizes, leading } from "./typography";
 import { describeError } from "./value";
 
 /** The Goal panel: the full objective, its progress, and dsh's goal actions. */
@@ -62,6 +63,7 @@ export function GoalPanel({ params, theme, layout, tab, workspaceId }: PluginAge
     setError(null);
   }, [agentId, goalId]);
 
+  const font = useMemo(() => fontSizes(theme), [theme]);
   const styles = useMemo(
     () => ({
       root: { flex: 1, backgroundColor: theme.colors.surface0 },
@@ -74,10 +76,10 @@ export function GoalPanel({ params, theme, layout, tab, workspaceId }: PluginAge
         borderBottomColor: theme.colors.border,
       },
       headerRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8 },
-      heading: { flex: 1, color: theme.colors.foreground, fontSize: 15, fontWeight: "600" as const },
-      round: { color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] as ["tabular-nums"] },
-      phase: { fontSize: 13, lineHeight: 19, fontWeight: "600" as const },
-      notice: { color: theme.colors.foregroundMuted, fontSize: 13, lineHeight: 20 },
+      heading: { flex: 1, color: theme.colors.foreground, fontSize: font.lg, fontWeight: "600" as const },
+      round: { color: theme.colors.foregroundMuted, fontSize: font.sm, lineHeight: leading(font.sm), fontVariant: ["tabular-nums"] as ["tabular-nums"] },
+      phase: { fontSize: font.base, lineHeight: leading(font.base), fontWeight: "600" as const },
+      notice: { color: theme.colors.foregroundMuted, fontSize: font.base, lineHeight: leading(font.base) },
       scroll: { flex: 1 },
       body: {
         gap: 12,
@@ -86,7 +88,7 @@ export function GoalPanel({ params, theme, layout, tab, workspaceId }: PluginAge
         paddingBottom: layout.compact ? 16 : 24,
       },
       actions: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 8 },
-      sectionLabel: { color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "600" as const },
+      sectionLabel: { color: theme.colors.foregroundMuted, fontSize: font.sm, fontWeight: "600" as const },
       card: {
         backgroundColor: theme.colors.surface1,
         borderColor: theme.colors.border,
@@ -94,7 +96,7 @@ export function GoalPanel({ params, theme, layout, tab, workspaceId }: PluginAge
         borderRadius: 8,
         padding: 12,
       },
-      objective: { color: theme.colors.foreground, fontSize: 14, lineHeight: 21 },
+      objective: { color: theme.colors.foreground, fontSize: font.content, lineHeight: leading(font.content) },
       blocked: {
         backgroundColor: theme.colors.surface1,
         borderColor: theme.colors.statusDanger,
@@ -103,8 +105,8 @@ export function GoalPanel({ params, theme, layout, tab, workspaceId }: PluginAge
         padding: 12,
         gap: 4,
       },
-      blockedMessage: { color: theme.colors.statusDanger, fontSize: 13, lineHeight: 20 },
-      blockedCode: { color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 18 },
+      blockedMessage: { color: theme.colors.statusDanger, fontSize: font.base, lineHeight: leading(font.base) },
+      blockedCode: { color: theme.colors.foregroundMuted, fontSize: font.code, lineHeight: leading(font.code) },
       input: {
         minHeight: 160,
         maxHeight: 320,
@@ -115,12 +117,12 @@ export function GoalPanel({ params, theme, layout, tab, workspaceId }: PluginAge
         borderRadius: 6,
         paddingHorizontal: 10,
         paddingVertical: 8,
-        fontSize: 14,
-        lineHeight: 20,
+        fontSize: font.content,
+        lineHeight: leading(font.content),
         textAlignVertical: "top" as const,
       },
     }),
-    [theme, layout.compact],
+    [theme, layout.compact, font],
   );
 
   if (!goal)

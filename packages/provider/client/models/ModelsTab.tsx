@@ -8,6 +8,7 @@ import { modelsApplyRpc, modelsViewRpc, type ModelsSnapshot, type ProviderRow } 
 import { addableProvider, builtinRoute, listedProvider, providerLabel, removal } from "../../shared/models-logic";
 import { quotaListRpc, quotaRefreshRpc, quotaSummary, quotaSupported, type QuotaReadingView } from "../../shared/quota";
 import { Button } from "../controls";
+import { fontSizes } from "../typography";
 import { describeError } from "../value";
 import { CustomProviderCard } from "./CustomProviderCard";
 import { Field, Line, Segmented } from "./kit";
@@ -34,14 +35,15 @@ function deleteDescription(row: ProviderRow): string {
 
 /** The key state a row shows beside its name. */
 function KeyState({ row, theme }: { row: ProviderRow; theme: PluginTheme }) {
-  if (row.provider === "deepseek-account") return <Status text="Signed in" color={theme.colors.statusSuccess} />;
-  if (row.credential?.configured) return <Status text="API key set" color={theme.colors.statusSuccess} />;
-  if (row.apiKeyEnv !== undefined && row.credential?.configured === false) return <Status text="No API key" color={theme.colors.statusWarning} />;
+  if (row.provider === "deepseek-account") return <Status text="Signed in" color={theme.colors.statusSuccess} theme={theme} />;
+  if (row.credential?.configured) return <Status text="API key set" color={theme.colors.statusSuccess} theme={theme} />;
+  if (row.apiKeyEnv !== undefined && row.credential?.configured === false) return <Status text="No API key" color={theme.colors.statusWarning} theme={theme} />;
   return null;
 }
 
 /** The usage of a provider whose subscription usage paseo-harness reads. */
 function UsageChip({ reading, theme }: { reading: QuotaReadingView | undefined; theme: PluginTheme }) {
+  const font = fontSizes(theme);
   const result = reading?.result;
   const worst = result?.status === "available" ? Math.max(0, ...result.windows.map((window) => (window.limited ? 100 : window.usedPct))) : undefined;
   const color =
@@ -58,16 +60,17 @@ function UsageChip({ reading, theme }: { reading: QuotaReadingView | undefined; 
   return (
     <View accessibilityLabel={`Usage: ${quotaSummary(reading) ?? "not read yet"}`} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
       <Icon name="Gauge" size={13} color={color} />
-      <Text style={{ color, fontSize: 12, fontVariant: ["tabular-nums"] }}>{text}</Text>
+      <Text style={{ color, fontSize: font.sm, fontVariant: ["tabular-nums"] }}>{text}</Text>
     </View>
   );
 }
 
-function Status({ text, color }: { text: string; color: string }) {
+function Status({ text, color, theme }: { text: string; color: string; theme: PluginTheme }) {
+  const font = fontSizes(theme);
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
       <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color }} />
-      <Text style={{ color, fontSize: 12 }}>{text}</Text>
+      <Text style={{ color, fontSize: font.sm }}>{text}</Text>
     </View>
   );
 }
@@ -94,6 +97,7 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
   const [catalogTarget, setCatalogTarget] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<{ row: ProviderRow; running: boolean; error: string | null } | null>(null);
   const muted = theme.colors.foregroundMuted;
+  const font = fontSizes(theme);
 
   const loadQuotas = useCallback(async () => {
     try {
@@ -255,7 +259,7 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
         <SettingsCard>
           <SettingsRow label="Location">
             <View style={{ alignItems: "flex-end", gap: 6, flexShrink: 1 }}>
-              <Text selectable style={{ color: muted, fontSize: 12, textAlign: "right" }}>
+              <Text selectable style={{ color: muted, fontSize: font.sm, textAlign: "right" }}>
                 {patchFile}
               </Text>
               <Button label="Copy path" theme={theme} disabled={!patchFile} onPress={() => void copyPath()} />
@@ -373,7 +377,7 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
       {deleting ? (
         <Modal title={`Delete ${providerLabel(deleting.row)}?`} open onOpenChange={(open) => !open && !deleting.running && setDeleting(null)}>
           <Modal.Content>
-            <Text style={{ color: theme.colors.foreground, fontSize: 14 }}>
+            <Text style={{ color: theme.colors.foreground, fontSize: font.base }}>
               {deleteDescription(deleting.row)}
             </Text>
             {deleting.error ? <Line text={deleting.error} tone="error" theme={theme} /> : null}

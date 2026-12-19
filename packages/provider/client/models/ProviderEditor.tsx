@@ -24,6 +24,7 @@ import {
 } from "../../shared/models-logic";
 import { protocolLabel, protocolReasoningLevels } from "../../shared/provider-rules";
 import { Button } from "../controls";
+import { fontSizes } from "../typography";
 import { describeError } from "../value";
 import { ApiKeyField } from "./ApiKeyField";
 import { RouteModelList } from "./RouteModelList";
@@ -81,6 +82,7 @@ export function ProviderEditor({
   const apply = useRpc(modelsApplyRpc);
   const discover = useRpc(modelsDiscoverRpc);
   const layout = layoutOf(row.settingsNs);
+  const font = fontSizes(theme);
   const declared = row.declared === true;
   const effective = row.profile.value;
   const base = row.profile.base;
@@ -228,8 +230,8 @@ export function ProviderEditor({
     <View style={{ gap: 12 }}>
       {embedded ? null : (
         <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-          <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600" }}>{row.displayName}</Text>
-          {row.displayName !== row.provider ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{row.provider}</Text> : null}
+          <Text style={{ color: theme.colors.foreground, fontSize: font.base, fontWeight: "600" }}>{row.displayName}</Text>
+          {row.displayName !== row.provider ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: font.sm }}>{row.provider}</Text> : null}
         </View>
       )}
       {view.hidden ? null : <ApiKeyField view={view} value={key} onChange={setKey} disabled={disabled} theme={theme} />}

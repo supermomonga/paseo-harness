@@ -18,6 +18,7 @@ import { ROUTER_DEFAULT_THINKING, routeKey, routerIdProblem, routerNameProblem, 
 import { duplicateRouter, firstReady, routeStateOf, routeUsageText, upsertRouter } from "../shared/router-view";
 import { Button, Toggle } from "./controls";
 import { Check, Field, IconButton, Line, Panel, Segmented, TextBox } from "./models/kit";
+import { fontSizes } from "./typography";
 import { describeError } from "./value";
 
 const SECTION_INFO =
@@ -234,6 +235,7 @@ function RouterEditor({
   const [adding, setAdding] = useState(initial.routes.length === 0);
   const [filter, setFilter] = useState("");
   const [tried, setTried] = useState(false);
+  const font = fontSizes(theme);
 
   const byKey = useMemo(() => new Map(choices.map((choice) => [routeKey(choice), choice])), [choices]);
   const shared = { blocks: status?.blocks ?? [], readings: status?.readings ?? [] };
@@ -330,7 +332,7 @@ function RouterEditor({
                   <Toggle label={`Use ${label}`} value={route.enabled} disabled={saving} onValueChange={(enabled) => update(index, { enabled })} theme={theme} />
                   <View style={{ flex: 1, gap: 1 }}>
                     {/* Two lines, so the provider in parentheses stays visible: it is what tells two Routes of one model apart. */}
-                    <Text numberOfLines={2} style={{ color: theme.colors.foreground, fontSize: 13 }}>
+                    <Text numberOfLines={2} style={{ color: theme.colors.foreground, fontSize: font.base }}>
                       {index + 1}. {label}
                     </Text>
                     <Line text={state.text} tone={state.tone} theme={theme} />
@@ -374,10 +376,10 @@ function RouterEditor({
                       onPress={() => add(choice)}
                       style={({ pressed }) => ({ paddingVertical: 6, paddingHorizontal: 8, borderRadius: 6, backgroundColor: pressed ? theme.colors.surface2 : "transparent" })}
                     >
-                      <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 13 }}>
+                      <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: font.base }}>
                         {choice.label}
                       </Text>
-                      <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
+                      <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: font.sm }}>
                         {[routeKey(choice), choice.contextWindow ? `${Math.round(choice.contextWindow / 1000)}K context` : undefined, choice.images ? "images" : undefined]
                           .filter(Boolean)
                           .join(" · ")}

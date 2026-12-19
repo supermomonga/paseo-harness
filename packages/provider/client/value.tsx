@@ -1,8 +1,11 @@
+import type { PluginTheme } from "@getpaseo/plugin";
 import { Text } from "react-native";
+import { fontSizes, leading } from "./typography";
 
-export function Value({ children, color, compact }: { children: string; color: string; compact: boolean }) {
+export function Value({ children, color, theme }: { children: string; color: string; theme: PluginTheme }) {
+  const font = fontSizes(theme);
   return (
-    <Text selectable style={{ color, fontSize: compact ? 13 : 14, lineHeight: 20 }}>
+    <Text selectable style={{ color, fontSize: font.base, lineHeight: leading(font.base) }}>
       {children}
     </Text>
   );

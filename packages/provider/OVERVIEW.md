@@ -8,6 +8,8 @@ For each Paseo session, the plugin starts dsh with its own profile and relays Pa
 
 - dsh's `subagent` and `workflow` tools create Paseo child agents, which appear in Paseo and are archived with their parent.
 - Paseo's MCP servers, including tools from other Paseo plugins, are connected to every session.
+- Approvals follow Paseo's tool policy: preapproved MCP tools skip the Ask-mode confirmation, and Paseo can deny unmatched requests without showing a card.
+- Panels, settings, and popovers follow Paseo's Interface, Content, and Code text sizes on Paseo 0.21 and later; older Paseo releases use the defaults.
 - dsh's goal, background jobs, and trajectory get their own composer pills and panels. "Rewind to this message" forks the dsh session at that point.
 - Auto memory gives each repository a generated index and Markdown topic files in the Harness Home. Root agents read and save them through dedicated memory tools, and `/memory` opens a Memory panel to edit topics and control the automatic extraction that runs after completed turns. A card at the bottom of the chat shows when auto-save is running, failed, or skipped by a conflict and opens the Memory panel.
 
