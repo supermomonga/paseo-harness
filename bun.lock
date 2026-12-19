@@ -17,7 +17,7 @@
     },
     "packages/bundle": {
       "name": "@supermomonga/paseo-harness-bundle",
-      "version": "0.4.0",
+      "version": "0.4.3",
       "devDependencies": {
         "@deepseek-ai/cordis": "~4.2.0",
         "@deepseek-ai/cordis-plugin-loader": "1.2.0",
@@ -51,9 +51,9 @@
         "@deepseek-ai/dsh-web": "0.3.0-rc.2",
         "@deepseek-ai/schemastery": "3.20.0",
         "@earendil-works/pi-ai": "1.10.0",
-        "@getpaseo/client": "0.18.1",
-        "@getpaseo/plugin": "0.18.1",
-        "@getpaseo/protocol": "0.18.1",
+        "@getpaseo/client": "0.18.2",
+        "@getpaseo/plugin": "0.18.2",
+        "@getpaseo/protocol": "0.18.2",
         "commander": "^15.0.0",
         "undici": "8.12.4",
         "zod": "4.6.7",
@@ -94,11 +94,11 @@
     },
     "packages/provider": {
       "name": "@supermomonga/paseo-harness-provider",
-      "version": "0.4.0",
+      "version": "0.4.3",
       "devDependencies": {
-        "@getpaseo/client": "0.18.1",
-        "@getpaseo/plugin": "0.18.1",
-        "@getpaseo/protocol": "0.18.1",
+        "@getpaseo/client": "0.18.2",
+        "@getpaseo/plugin": "0.18.2",
+        "@getpaseo/protocol": "0.18.2",
         "@tanstack/react-query": "5.108.4",
         "@types/react": "19.3.3",
         "react": "19.3.1",
@@ -352,13 +352,13 @@
 
     "@eslint-community/regexpp": ["@eslint-community/regexpp@4.12.4", "", {}, "sha512-1qH3WeISXHFS8P3QI0lntHlMrlfTh1OarxlRbPNDEkSCqoyXC3apBE7MDyRKOL8HpuW48aQtff30wvEFww/4ww=="],
 
-    "@getpaseo/client": ["@getpaseo/client@0.18.1", "", { "dependencies": { "@getpaseo/protocol": "0.18.1", "@getpaseo/relay": "0.18.1", "ws": "^8.20.0", "zod": "^4.4.3" } }, "sha512-MgXlghnD1tQMBaFcEcFOzjZkVSLrlM+ReJqy/lIbxFya68WCBBcsGLf1nRfhDetzXb7tyS1jablpRZgzlfgJ5w=="],
+    "@getpaseo/client": ["@getpaseo/client@0.18.2", "", { "dependencies": { "@getpaseo/protocol": "0.18.2", "@getpaseo/relay": "0.18.2", "ws": "^8.20.0", "zod": "^4.4.3" } }, "sha512-MwEQta0SUlbd3ejeWPYkI+TLdugF/7XGaIlKvCIbtj/SUdb1dlTw21iGxzJgf0HaAqXbl7zedIO6kjlWgoDe0A=="],
 
-    "@getpaseo/plugin": ["@getpaseo/plugin@0.18.1", "", { "dependencies": { "@agentclientprotocol/sdk": "^1.4.0", "i18next": "^26.3.0", "use-sync-external-store": "^1.6.0" }, "peerDependencies": { "@getpaseo/client": "0.18.1", "@getpaseo/protocol": "0.18.1", "react": ">=19.1.0 <20", "react-native": ">=0.81.5", "zod": "^4.4.3" }, "optionalPeers": ["react-native"] }, "sha512-jxYTd0YfWVhnHV0xD9/WJZDgtkXyH8gx16R7Sem7/Mv1K1ERk5Aip29phrPq3R14xmCxd6Dyw6c7oDsaJaeG2g=="],
+    "@getpaseo/plugin": ["@getpaseo/plugin@0.18.2", "", { "dependencies": { "@agentclientprotocol/sdk": "^1.4.0", "i18next": "^26.3.0", "use-sync-external-store": "^1.6.0" }, "peerDependencies": { "@getpaseo/client": "0.18.2", "@getpaseo/protocol": "0.18.2", "react": ">=19.1.0 <20", "react-native": ">=0.81.5", "zod": "^4.4.3" }, "optionalPeers": ["react-native"] }, "sha512-BY4X8u/d5H0ESEaSFLRpLDeRoON7Ox1iyDE4+dnFS+uielq7lKOzIqxdEAz5W9v6AEtDvS3kn1arn4qNPb61YQ=="],
 
-    "@getpaseo/protocol": ["@getpaseo/protocol@0.18.1", "", { "dependencies": { "semver": "^7.8.5", "zod": "^4.4.3" } }, "sha512-Zd88pwBOKMVOqXvU3r4NZfbT9+sgFdzEjilRN4YUoMxryqsOq6JH1NT077Cp0sVJisHEMGXcx20IuF2BAj5l4g=="],
+    "@getpaseo/protocol": ["@getpaseo/protocol@0.18.2", "", { "dependencies": { "semver": "^7.8.5", "zod": "^4.4.3" } }, "sha512-IU/IiWypRLVB4Cd8iBAx7ggt7D1rM5+5B/G9nlZd5XorwTQQt0eGr8O5e6H7h9lWF5v6qstkuD6tKs4jU0hlHw=="],
 
-    "@getpaseo/relay": ["@getpaseo/relay@0.18.1", "", { "dependencies": { "@noble/ciphers": "^2.4.0", "@noble/curves": "^2.4.0", "@noble/hashes": "^2.4.0", "base64-js": "^1.5.1", "tweetnacl": "^1.0.3", "ws": "^8.14.2" } }, "sha512-HBdreID1+e+UXfGH6QZR/RO4pZIbU38ssTTrxk9URYXR2db65ycI5w7qdVJnX3qRkhzFW/IpUKZ0N0cJZkmPdA=="],
+    "@getpaseo/relay": ["@getpaseo/relay@0.18.2", "", { "dependencies": { "@noble/ciphers": "^2.4.0", "@noble/curves": "^2.4.0", "@noble/hashes": "^2.4.0", "base64-js": "^1.5.1", "tweetnacl": "^1.0.3", "ws": "^8.14.2" } }, "sha512-Iy2uh/BSuHGeNZiev9helDX3hXBxy0sJEWoJVatrMazmJ9RGNhldPkdNSvNklD/DbWBUr8zKpy/PRH6qPYTGSg=="],
 
     "@google/genai": ["@google/genai@3.6.1", "", { "dependencies": { "google-auth-library": "^10.3.0", "p-retry": "^4.6.2", "protobufjs": "^7.6.5", "ws": "^8.21.0" }, "peerDependencies": { "@modelcontextprotocol/sdk": "^1.25.2" }, "optionalPeers": ["@modelcontextprotocol/sdk"] }, "sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg=="],
 
