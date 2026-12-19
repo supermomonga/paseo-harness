@@ -213,7 +213,9 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     expect(items.some((item) => item.type === "user_message" && item.clientMessageId === "m1")).toBe(true);
     expect(items.some((item) => item.type === "reasoning" && item.text.includes("Thinking"))).toBe(true);
     expect(items.some((item) => item.type === "assistant_message" && item.text.includes("Hello from the mock model."))).toBe(true);
-    expect(session.events.some((e) => e.type === "session.usage")).toBe(true);
+    const usage = session.events.find((e) => e.type === "session.usage");
+    expect(usage?.usage.contextWindowUsedTokens).toBeGreaterThan(0);
+    expect(usage?.usage.contextWindowMaxTokens).toBe(1_048_576);
 
     session.send({ type: "session.prompt", sessionId: "s1", prompt: { clientMessageId: "m2", delivery: "auto", input: { type: "message", content: [{ type: "text", text: "List markdown files" }] } } });
     const second = await session.next("session.prompt_result", (e) => e.clientMessageId === "m2");
