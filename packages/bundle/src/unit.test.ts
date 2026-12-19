@@ -638,24 +638,24 @@ describe("Mistral Vibe", () => {
     expect(() => parseMistralVibeCatalog({}, "k")).toThrow(/no models array/);
   });
 
-  test("builds Chat Completions models with the Vibe metadata header and each model's levels", async () => {
+  test("builds Mistral Chat Completions models with the Vibe metadata header and each model's levels", async () => {
     const { mistralVibePiModel, mistralVibeThinkingLevelMap, parseMistralVibeCatalog } = await import("./mistral-vibe.js");
     const [large, glm] = parseMistralVibeCatalog(catalog, "k", 1).models.map(mistralVibePiModel);
     expect(large).toMatchObject({
-      api: "openai-completions",
-      baseUrl: "https://api.mistral.ai/v1",
+      api: "mistral-conversations",
+      baseUrl: "https://api.mistral.ai",
       contextWindow: 1_048_576,
       maxTokens: 128_000,
       input: ["text", "image"],
       reasoning: true,
-      compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: true, maxTokensField: "max_tokens", supportsStrictMode: false },
+      compat: { supportsStrictMode: false },
     });
     expect(large?.headers).toEqual({ "x-metadata": JSON.stringify({ call_source: "vibe_code", call_type: "main_call" }) });
     expect(large?.thinkingLevelMap).toEqual({ off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: null, max: null });
     expect(glm?.thinkingLevelMap).toEqual({ off: null, minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: "max" });
     expect(glm?.input).toEqual(["text"]);
     const plain = mistralVibePiModel({ id: "plain", name: "Plain", contextWindow: 4096, input: ["text"], efforts: [], reasoning: false });
-    expect(plain).toMatchObject({ reasoning: false, compat: { supportsReasoningEffort: false } });
+    expect(plain).toMatchObject({ reasoning: false, compat: { supportsStrictMode: false } });
     expect(plain).not.toHaveProperty("thinkingLevelMap");
     expect(mistralVibeThinkingLevelMap({ id: "x", name: "X", contextWindow: 1, input: ["text"], efforts: ["none", "high"], reasoning: true })).toEqual({
       off: "none",
@@ -666,6 +666,56 @@ describe("Mistral Vibe", () => {
       xhigh: null,
       max: null,
     });
+  });
+
+  test("streams Vibe's structured content blocks through the route's Mistral protocol", async () => {
+    const { createServer } = await import("node:http");
+    const { createModels } = await import("@earendil-works/pi-ai/models");
+    const { mistralVibePiModel } = await import("./mistral-vibe.js");
+    const { piProvider } = await import("./pi-route.js");
+    let seen: { url?: string; headers: Record<string, unknown>; body: Record<string, unknown> } | undefined;
+    const server = createServer((request, response) => {
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: Buffer) => chunks.push(chunk));
+      request.on("end", () => {
+        seen = { url: request.url, headers: request.headers, body: JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown> };
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        const chunk = (delta: Record<string, unknown>, finishReason: string | null = null, extra: Record<string, unknown> = {}) =>
+          `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "mistral-5-0-nano", choices: [{ index: 0, delta, finish_reason: finishReason }], ...extra })}\n\n`;
+        response.write(chunk({ role: "assistant", content: "" }));
+        response.write(chunk({ content: [{ type: "thinking", thinking: [{ type: "text", text: "Plan" }] }] }));
+        response.write(chunk({ content: [{ type: "text", text: "Hello" }] }));
+        response.write(chunk({ content: " world" }));
+        response.write(chunk({}, "stop", { usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 } }));
+        response.end("data: [DONE]\n\n");
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = server.address();
+      const port = typeof address === "object" && address !== null ? address.port : 0;
+      const base = `http://127.0.0.1:${port}`;
+      const model = {
+        ...mistralVibePiModel({ id: "mistral-5-0-nano", name: "Mistral 5 Nano", contextWindow: 8192, input: ["text"], efforts: ["low", "high"], reasoning: true }),
+        baseUrl: base,
+      };
+      const provider = piProvider("mistral-vibe", "Mistral Vibe", base, [model]);
+      const models = createModels();
+      models.setProvider(provider);
+      const events: Array<{ type: string; delta?: string; error?: { errorMessage?: string } }> = [];
+      for await (const event of models.streamSimple(model, { messages: [{ role: "user", content: "hi", timestamp: 1 }] }, { apiKey: "test-key", reasoning: "low", maxTokens: 100 })) {
+        events.push(event as { type: string; delta?: string; error?: { errorMessage?: string } });
+      }
+      expect(events.some((event) => event.type === "done")).toBe(true);
+      expect(events.filter((event) => event.type === "thinking_delta").map((event) => event.delta).join("")).toBe("Plan");
+      expect(events.filter((event) => event.type === "text_delta").map((event) => event.delta).join("")).toBe("Hello world");
+      expect(seen?.url).toBe("/v1/chat/completions");
+      expect(seen?.headers["x-metadata"]).toBe(JSON.stringify({ call_source: "vibe_code", call_type: "main_call" }));
+      expect(seen?.body).toMatchObject({ max_tokens: 100, reasoning_effort: "low" });
+      expect(seen?.body).not.toHaveProperty("store");
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    }
   });
 
   test("reads the API and Vibe monthly budgets separately, with plan labels and reset times", async () => {

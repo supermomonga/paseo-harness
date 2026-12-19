@@ -5,6 +5,7 @@ import { INVALID_CREDENTIAL_CODE, LlmError, resolveImageAttachmentAccess, resolv
 import { PiAiAdapter, type ResolvedPiAiProviderProfile } from "@deepseek-ai/dsh-llm-pi-ai";
 import type { Api, Model, Provider } from "@earendil-works/pi-ai";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
+import { mistralConversationsApi } from "@earendil-works/pi-ai/api/mistral-conversations.lazy";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { createProvider } from "@earendil-works/pi-ai/models";
 import { markProxyRoute } from "./provider-proxy.js";
@@ -18,7 +19,7 @@ import { markProxyRoute } from "./provider-proxy.js";
 
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
-/** A pi-ai provider serving these models over Anthropic Messages and Chat Completions. */
+/** A pi-ai provider serving these models over Anthropic Messages, Chat Completions, and Mistral Chat Completions. */
 export function piProvider(route: string, displayName: string, baseUrl: string, models: Model<Api>[]): Provider {
   return createProvider({
     id: route,
@@ -27,7 +28,11 @@ export function piProvider(route: string, displayName: string, baseUrl: string, 
     // The adapter resolves the key through dsh's credentials and hands it to each request.
     auth: { apiKey: { name: displayName, resolve: ({ credential }) => Promise.resolve({ auth: credential?.key === undefined ? {} : { apiKey: credential.key }, source: displayName }) } },
     models,
-    api: { "anthropic-messages": anthropicMessagesApi(), "openai-completions": openAICompletionsApi() },
+    api: {
+      "anthropic-messages": anthropicMessagesApi(),
+      "openai-completions": openAICompletionsApi(),
+      "mistral-conversations": mistralConversationsApi(),
+    },
   } as Parameters<typeof createProvider>[0]) as Provider;
 }
 

@@ -9,7 +9,7 @@ import {
   availableModels,
   KEY_REFS,
   loadMistralVibeCatalog,
-  OPENAI_BASE,
+  ORIGIN,
   ROUTE,
   VIBE_HEADERS,
   type MistralVibeCatalog,
@@ -58,7 +58,12 @@ export function mistralVibeThinkingLevelMap(entry: MistralVibeModel): Record<str
   return map;
 }
 
-/** The pi-ai model for one Vibe catalog model: Chat Completions at /v1 with the Vibe metadata header. */
+/**
+ * The pi-ai model for one Vibe catalog model: Mistral's Chat Completions protocol at the API root,
+ * carrying the Vibe metadata header. Vibe streams content as structured blocks in `delta.content`
+ * (thinking and text), which pi-ai's `mistral-conversations` protocol parses; its plain
+ * `openai-completions` protocol expects string deltas and fails on them.
+ */
 export function mistralVibePiModel(entry: MistralVibeModel): Model<Api> {
   const reasoning = entry.reasoning && entry.efforts.some((level) => level !== "none");
   return {
@@ -71,16 +76,10 @@ export function mistralVibePiModel(entry: MistralVibeModel): Model<Api> {
     maxTokens: Math.min(entry.contextWindow, DEFAULT_MAX_OUTPUT),
     reasoning,
     ...(reasoning ? { thinkingLevelMap: mistralVibeThinkingLevelMap(entry) } : {}),
-    api: "openai-completions",
-    baseUrl: OPENAI_BASE,
+    api: "mistral-conversations",
+    baseUrl: ORIGIN,
     headers: { ...VIBE_HEADERS },
-    compat: {
-      supportsStore: false,
-      supportsDeveloperRole: false,
-      supportsReasoningEffort: reasoning,
-      maxTokensField: "max_tokens",
-      supportsStrictMode: false,
-    },
+    compat: { supportsStrictMode: false },
   } as Model<Api>;
 }
 
@@ -112,7 +111,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     plugin: name,
     route: ROUTE,
     displayName: DISPLAY_NAME,
-    defaultBaseURL: OPENAI_BASE,
+    defaultBaseURL: ORIGIN,
     keyRefs: KEY_REFS,
     apiKeyEnv: () => config.apiKeyEnv.get(),
     retryPolicy: () => config.retryPolicy.get() as RetryPolicyConfig | undefined,

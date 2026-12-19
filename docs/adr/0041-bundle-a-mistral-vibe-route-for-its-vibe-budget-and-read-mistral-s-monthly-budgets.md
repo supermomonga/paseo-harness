@@ -6,6 +6,8 @@ date: 2026-12-18
 links:
 - target: 18
   kind: amends
+- target: 46
+  kind: amendedby
 ---
 
 # Bundle a Mistral Vibe route for its Vibe budget and read Mistral's monthly budgets
