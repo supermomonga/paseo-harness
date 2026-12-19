@@ -36,7 +36,9 @@ function attachmentText(part: Attachment): string {
     case "uploaded_file":
       return `The user attached a file: ${part.path} (${part.fileName}, ${part.mimeType}, ${part.size} bytes).`;
     case "text":
-      return "mimeType" in part && part.title ? `Attached text "${part.title}":\n${part.text}` : `Attached text:\n${part.text}`;
+      // Paseo passes context such as a provider-switch chat history as a text attachment; its
+      // text already carries any heading the provider added.
+      return part.text;
     case "github_pr":
     case "forge_change_request":
       return [

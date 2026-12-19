@@ -15,9 +15,9 @@ const PROVIDER = "paseo-harness";
 
 /** Opens one of this plugin's agent panels, for paseo-harness agents only. */
 function opener(panel: "goal" | "jobs" | "memory" | "trajectory") {
-  return ({ agent, openPanel }: PluginAgentCommandContext) => {
+  return ({ agent, workspaceLayout }: PluginAgentCommandContext) => {
     if (agent.provider !== PROVIDER) throw new Error("This works in paseo-harness agents only.");
-    openPanel(panel, { location: "explorer" });
+    workspaceLayout.open({ panelId: panel, params: { agentId: agent.id } }, { placement: { type: "explorer" } });
   };
 }
 

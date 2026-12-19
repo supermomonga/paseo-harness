@@ -15,7 +15,7 @@ Paseo Harness 是专为 Paseo 打造的智能体运行框架。使用它的智�
 
 ## 设置
 
-- 需要 Paseo 0.18.1 或更高版本，支持 macOS（arm64、x64）、Linux（x64、arm64）和 Windows（x64、arm64）。目前仅在 Linux x64 上测试过。
+- 需要 Paseo 0.19.0 或更高版本，支持 macOS（arm64、x64）、Linux（x64、arm64）和 Windows（x64、arm64）。目前仅在 Linux x64 上测试过。
 - 打开插件的 **Runtime** 标签页并选择 **Install**，或在 Paseo 的提供方页面选择 **Update**。在此之前不会下载任何内容。安装过程会从 nodejs.org 下载 Node.js 24.22.3，并用固定的 SHA-256 校验；然后使用插件自带的锁文件，通过 `npm ci` 从 registry.npmjs.org 安装 dsh 0.3.0-rc.2 及其依赖，因此每个包的版本和完整性校验值都是固定的。插件自带的清单按锁定的版本批准四个依赖的安装脚本，npm 不会运行其他依赖的安装脚本：`node-pty` 和 `koffi` 检查预编译的原生二进制文件，只有在无法加载时才从源码编译；`@deepseek-ai/dsh-subprocess-local` 恢复 node-pty 辅助程序的可执行权限；`protobufjs` 检查依赖它的包声明版本的方式。运行时约占 1.1 GB。
 - 在 **Models** 标签页添加模型提供方及其 API 密钥：官方 DeepSeek API、dsh 内置目录中的提供方（OpenAI、Anthropic、OpenRouter、Groq 等）、Command Code、Experiential Labs、Mistral Vibe、Sakura AI Engine，或任何兼容 OpenAI、Anthropic 或 Gemini 的接口。密钥保存在 dsh 自己的凭据文件中，插件只以遮盖后的形式显示密钥。
 - 可选：在守护进程的环境中设置 `PASEO_HARNESS_NODE` 和 `PASEO_HARNESS_DSH`，可改用你自己的 Node.js 和 dsh；设置 `PASEO_HARNESS_HOME` 可更改数据目录。

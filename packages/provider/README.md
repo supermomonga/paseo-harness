@@ -24,10 +24,10 @@ Paseo Harness is a [Paseo](https://paseo.sh) plugin that adds an agent provider 
 
 ## Installation
 
-Install it from Paseo's plugin gallery, or by package name (Paseo 0.18.1 or later):
+Install it from Paseo's plugin gallery, or by package name (Paseo 0.19.0 or later):
 
 ```sh
 paseo plugin add npm:@supermomonga/paseo-harness-provider
 ```
 
-Then open **Settings → Plugins → Paseo Harness**, choose **Install** on the **Runtime** tab, and add a model provider on the **Models** tab. [`OVERVIEW.md`](OVERVIEW.md) describes what the plugin downloads and where data goes, and the [repository's README](https://github.com/supermomonga/paseo-harness#readme) covers modes and settings.
+On Paseo 0.19 and later, allow the plugin when the app asks once per host before running a plugin's code. Then open **Settings → Plugins → Paseo Harness**, choose **Install** on the **Runtime** tab, and add a model provider on the **Models** tab. [`OVERVIEW.md`](OVERVIEW.md) describes what the plugin downloads and where data goes, and the [repository's README](https://github.com/supermomonga/paseo-harness#readme) covers modes and settings.

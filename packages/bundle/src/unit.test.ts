@@ -1,13 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { defaultRoute, parseRouteId, reasoningEffortOf, routeId } from "./catalog.js";
 import { normalizeRouter } from "./router-settings.js";
-import { promptText } from "./content.js";
+import { promptText, toDshContent } from "./content.js";
 import { rewindBoundary } from "./rewind.js";
 import { MODE_ICONS, modeById, MODES, PLAN_CONTROL, PLAN_OPTION, READ_ONLY_TOOLS } from "./modes.js";
 import { allowKey, permissionDescription } from "./permissions.js";
 import { ChildDirectory, childName, settledNoticeText } from "./subagent-tools.js";
 import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
 import { toolJobsNoticeItem } from "./tool-jobs-notice.js";
+import type { ProviderContent } from "@getpaseo/plugin/server/provider";
 
 describe("routes", () => {
   test("round-trip through Paseo model IDs, keeping slashes in the model", () => {
@@ -206,6 +207,34 @@ describe("prompt text", () => {
         { type: "github_pr", mimeType: "application/github-pr", number: 1, title: "Fix", url: "u" },
       ]),
     ).toBe("hi\n[image]\n[github pr: Fix]");
+  });
+  test("keeps a provider-switch chat history before the user prompt once, in both the live echo and replay", async () => {
+    const history = [
+      "<chat-history-summary>",
+      "[User] Fix the bug",
+      "[Assistant] Done",
+      "</chat-history-summary>",
+    ].join("\n");
+    const content: ProviderContent[] = [
+      {
+        type: "text",
+        mimeType: "text/plain",
+        contextKind: "chat_history",
+        title: "Chat history",
+        text: history,
+      },
+      { type: "text", text: "Continue here" },
+    ];
+    // Paseo records the live echo's text as providerPromptText and compares it with its own replay
+    // of the dsh session, so both paths must produce the same text without repeating the history.
+    expect(promptText(content)).toBe(`${history}\nContinue here`);
+    const ctx = { attachments: { imageLimits: { mediaTypes: [] } } } as unknown as Parameters<typeof toDshContent>[0];
+    const blocks = await toDshContent(ctx, content, { imagesSupported: false });
+    expect(blocks).toEqual([
+      { type: "text", text: history },
+      { type: "text", text: "Continue here" },
+    ]);
+    expect(contentText(blocks as ReadonlyArray<{ type: string; text?: string }>)).toBe(promptText(content));
   });
 });
 
