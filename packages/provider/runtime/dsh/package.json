@@ -3,10 +3,10 @@
   "private": true,
   "description": "The dsh install of paseo-harness's Managed Runtime. Its lock fixes every installed package (ADR 29), and allowScripts names the install scripts npm runs (ADR 31).",
   "dependencies": {
-    "@deepseek-ai/dsh": "0.3.0-rc.2"
+    "@deepseek-ai/dsh": "0.3.0-rc.4"
   },
   "allowScripts": {
-    "@deepseek-ai/dsh-subprocess-local@0.3.0-rc.2": true,
+    "@deepseek-ai/dsh-subprocess-local@0.3.0-rc.4": true,
     "koffi@3.1.1": true,
     "node-pty@1.2.0-beta.15": true,
     "protobufjs@7.6.6": true

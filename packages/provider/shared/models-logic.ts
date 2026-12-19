@@ -1,6 +1,6 @@
 /**
  * The Models tab's rules, after dsh Web's Models page (`@deepseek-ai/dsh-client-ui-settings-models`
- * in dsh 0.3.0-rc.2): how an edit becomes settings operations, model, reasoning, and retry checks,
+ * in dsh 0.3.0-rc.4): how an edit becomes settings operations, model, reasoning, and retry checks,
  * the API key field's states, and the model picker's merge. Plain functions, so they are testable
  * without a client.
  */

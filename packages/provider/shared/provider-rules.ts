@@ -1,6 +1,6 @@
 /**
  * Rules dsh Web's Models page applies before a write, mirrored for the plugin's Models tab
- * (`@deepseek-ai/dsh-client-ui-settings-models` in dsh 0.3.0-rc.2). Plain functions, shared so
+ * (`@deepseek-ai/dsh-client-ui-settings-models` in dsh 0.3.0-rc.4). Plain functions, shared so
  * they can be tested without a client.
  */
 
