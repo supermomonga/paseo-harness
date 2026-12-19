@@ -86,6 +86,7 @@ export function TextBox({
   onBlur,
   onSubmit,
   multiline,
+  minHeight,
   label,
   theme,
 }: {
@@ -93,6 +94,8 @@ export function TextBox({
   onChangeText: (text: string) => void;
   /** Several lines of prose, such as a prompt; Enter starts a new line. */
   multiline?: boolean;
+  /** The minimum height of a multiline box in pixels; 96 when omitted. */
+  minHeight?: number;
   placeholder?: string | undefined;
   secure?: boolean;
   disabled?: boolean;
@@ -120,7 +123,7 @@ export function TextBox({
       onSubmitEditing={multiline ? undefined : onSubmit}
       multiline={multiline}
       style={{
-        ...(multiline ? { minHeight: 96, textAlignVertical: "top" as const } : {}),
+        ...(multiline ? { minHeight: minHeight ?? 96, textAlignVertical: "top" as const } : {}),
         color: theme.colors.foreground,
         backgroundColor: theme.colors.surface2,
         borderColor: invalid ? theme.colors.statusDanger : theme.colors.border,

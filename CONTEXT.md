@@ -54,6 +54,12 @@ _Avoid_: Paseo MCP ツール
 組み込みツールと同じ名前と引数を持ち、中身を Paseo の機能で実装した Bundle のツール（例: Paseo の子エージェントを作る `subagent`）。
 _Avoid_: ラッパーツール、Paseo 版ツール
 
+### 指示
+
+**Global AGENTS.md**:
+Harness Home の `AGENTS.md`。dsh がすべての paseo-harness エージェントに、共用の `AGENTS.md`（既定は `~/.agents/AGENTS.md`）と各リポジトリの `AGENTS.md` と並べて読み込ませる、プロジェクトに依存しない指示。Provider Plugin の Plugins タブで編集する。
+_Avoid_: グローバルプロンプト、共通プロンプト、CLAUDE.md
+
 ### Web の検索と取得
 
 **Web プロバイダ**:

@@ -24,7 +24,7 @@ Paseo Harness 是专为 Paseo 打造的智能体运行框架。使用它的智�
 
 - **Models**：密钥、接口地址、模型列表、推理级别和重试策略，与 dsh Web 的 Models 页面相同。每个提供方都可以设置自己的 HTTP 或 HTTPS 代理。对于 OpenCode Go、Command Code、Experiential Labs、Mistral 和 Mistral Vibe，该标签页和 Paseo 的用量视图会显示套餐额度的使用情况；Command Code 的月度百分比与 Command Code CLI 一样按套餐的月度额度计算，剩余的 Credits 余额也以美元显示；Mistral 读取其 API 月度预算，Mistral Vibe 读取其 Vibe 月度预算。
 - **Model Router**：可作为智能体模型选择的、带名称的 Model Router。每个 Router 按优先级列出你的提供方中的模型，每个请求都会发送给第一个能够处理它的模型。当某个套餐的额度或余额用完，或某个模型在重试后仍然失败时，会在同一个请求内由下一个模型接替；第一个模型恢复后，Router 会切换回去。一个智能体得知的情况会应用到所有智能体，该标签页会显示每个模型的状态和用量。
-- **Plugins**：dsh 自带插件的设置：shell 超时和输出上限、并行工具调用数、网页搜索和抓取提供方的顺序及其 API 密钥、子智能体的深度和数量、目标的轮数上限、系统提示词中的人设文本，以及会话日志上传。
+- **Plugins**：dsh 自带插件的设置：shell 超时和输出上限、并行工具调用数、网页搜索和抓取提供方的顺序及其 API 密钥、子智能体的深度和数量、目标的轮数上限、系统提示词中的人设文本，以及会话日志上传；还有 Harness Home 中的全局 `AGENTS.md`，每个智能体都会在共享的 `~/.agents/AGENTS.md` 和各项目的 `AGENTS.md` 之外收到它。
 - **Memory**：全局的 **Auto memory** 和 **Auto-save memories** 开关，并指引用户到单个智能体的 `/memory` 面板编辑仓库的记忆主题。
 - **Runtime**：安装、修复或删除运行时。
 
@@ -36,6 +36,7 @@ Paseo Harness 是专为 Paseo 打造的智能体运行框架。使用它的智�
 - 用量读取会使用已保存的密钥调用各提供方自己的用量 API：OpenCode Go、Command Code、Experiential Labs、Mistral（其 API 月度预算）、Mistral Vibe（其 Vibe 月度预算）以及 DeepSeek 的余额。会话使用该提供方期间，插件会在每次响应后几秒读取一次，并在 Model Router 向该提供方发出的请求因额度或速率限制失败后立即读取一次；其余时间每 10 分钟读取一次。Sakura AI Engine 会在 Paseo 的用量视图中显示 **Free** 套餐标签和每月 3,000 次聊天请求额度；该服务不提供已用次数，请在 Sakura 的控制面板中查看。插件还会读取 Command Code 和 Experiential Labs 的模型目录、Mistral Vibe 的 Vibe Code 模型目录以及 Sakura AI Engine 的模型列表。
 - 数据保存在守护进程用户的数据目录中（默认为 `~/.local/share/paseo-harness`，Windows 上为 `%LOCALAPPDATA%\paseo-harness`）：包括运行时，以及包含配置文件、凭据和会话的 dsh 主目录。你自己的 `~/.dsh` 不会被读取或写入。插件更新后，插件会在下一个会话开始前用自带的副本重写配置文件中的 Bundle，你的设置文件会被保留。
 - 自动记忆以纯 Markdown 文件的形式保存在 dsh 主目录的 `memory/` 中。智能体使用的索引和主题会随提示词发送给所选模型提供方，并写入会话日志。自动保存记忆默认开启：每轮完成后，插件会把最近一轮对话和现有记忆作为额外请求发送给会话当前使用的 Route，消耗其额度；在 Ask 和 Read only 模式下会跳过。记忆存储会拒绝明显的密钥，记忆不会被单独上传，也不与 Claude Code 共享。
+- 在 **Plugins** 标签页编辑的全局 `AGENTS.md` 以纯 Markdown 文件保存在 Harness Home 中。每当智能体收到它时，它会随提示词发送给所选模型提供方，并记录在会话日志中。
 
 ## 限制
 

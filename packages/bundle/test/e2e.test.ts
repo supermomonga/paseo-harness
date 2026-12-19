@@ -514,6 +514,63 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     expect(await readFile(patch, "utf8")).not.toContain("personaSuffix");
   }, 120_000);
 
+  test("gives agents the Harness Home's global AGENTS.md alongside the project's, and follows edits in running and new sessions", async () => {
+    const globalFile = join(home, "AGENTS.md");
+    const projectFile = join(workspace, "AGENTS.md");
+    const local = await startMockLlmServer({ apiKey: "mock-key", sequence: ["success"], repeatLast: true, successText: "OK.", chunkSize: 4 });
+    const requestText = () => JSON.stringify(local.requests.at(-1)?.body ?? "");
+    await writeFile(globalFile, "GLOBAL-RULE-ONE: Always name the deploy script.\n");
+    await writeFile(projectFile, "PROJECT-RULE-ONE: Use the repository's test runner.\n");
+    const session = new Session(spawn("session", local.baseURL));
+    try {
+      await openSession(session, "full-access");
+      expect((await promptAndWait(session, "g1", "Say hello")).state).toBe("completed");
+      const first = requestText();
+      expect(first).toContain("GLOBAL-RULE-ONE");
+      expect(first).toContain("PROJECT-RULE-ONE");
+      expect(first).toContain("$DSH_HOME/AGENTS.md");
+      expect(first.indexOf("GLOBAL-RULE-ONE")).toBeLessThan(first.indexOf("PROJECT-RULE-ONE"));
+
+      // The Plugins tab's editor writes this file; a new session reads the new text instead.
+      await writeFile(globalFile, "GLOBAL-RULE-TWO: The updated global rule.\n");
+      expect((await promptAndWait(session, "g-run", "Say hello after the edit")).state).toBe("completed");
+      const running = requestText();
+      expect(running).toContain("Updated instructions from: $DSH_HOME/AGENTS.md");
+      expect(running).toContain("GLOBAL-RULE-TWO");
+      await session.process.close();
+
+      const next = new Session(spawn("session", local.baseURL));
+      try {
+        await openSession(next, "full-access");
+        expect((await promptAndWait(next, "g2", "Say hello again")).state).toBe("completed");
+        const second = requestText();
+        expect(second).toContain("GLOBAL-RULE-TWO");
+        expect(second).not.toContain("GLOBAL-RULE-ONE");
+        expect(second).toContain("PROJECT-RULE-ONE");
+      } finally {
+        await next.process.close();
+      }
+
+      // Saving empty removes the file, and new sessions then load only the project's instructions.
+      await rm(globalFile, { force: true });
+      const fresh = new Session(spawn("session", local.baseURL));
+      try {
+        await openSession(fresh, "full-access");
+        expect((await promptAndWait(fresh, "g3", "Say hello once more")).state).toBe("completed");
+        const third = requestText();
+        expect(third).not.toContain("GLOBAL-RULE-TWO");
+        expect(third).toContain("PROJECT-RULE-ONE");
+      } finally {
+        await fresh.process.close();
+      }
+    } finally {
+      await session.process.close();
+      await rm(globalFile, { force: true });
+      await rm(projectFile, { force: true });
+      await local.close();
+    }
+  }, 180_000);
+
   test("routes a provider's requests through its own proxy and removes the route header", async () => {
     // dsh never proxies loopback, so the model server listens on a LAN address.
     const lan = Object.values(networkInterfaces())

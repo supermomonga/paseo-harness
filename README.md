@@ -29,6 +29,7 @@ Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepse
 - **Permission modes and plan mode**: five modes from Read only to Full access, approvals you can remember for the session, and a plan toggle with Paseo's plan review.
 - **Goals, background jobs, and the trajectory**: pills above the composer and panels to follow long-running work, and "Rewind to this message".
 - **Auto memory**: agents can save durable notes in a repository's own memory, and `/memory` opens a panel to review, edit, and clear them and to control automatic extraction.
+- **Global instructions**: edit the Harness Home's `AGENTS.md`, which every agent receives alongside each project's `AGENTS.md`, on the plugin's **Plugins** tab.
 - **Any model provider**: add providers, keys, endpoints, model lists, reasoning levels, retry policies, and per-provider proxies on the plugin's **Models** tab.
 - **Model Routers**: pick a named list of models as the agent's model. When one plan's quota or credit runs out, the next model takes over within the same request, and the Router goes back when the plan recovers.
 - **Plan limits at a glance**: OpenCode Go, Command Code, Experiential Labs, Mistral, and Mistral Vibe usage, your DeepSeek balance, and Sakura AI Engine's **Free** plan label, in Paseo's Usage view.
@@ -42,7 +43,7 @@ Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepse
 ![Choosing a model from the configured providers](packages/provider/assets/listing/4-models.webp)
 ![Editing a provider's key, proxy, retry policy, and models](packages/provider/assets/listing/5-providers.webp)
 ![Plan limits in Paseo's Usage view](packages/provider/assets/listing/6-usage.webp)
-![The Plugins tab with dsh's built-in plugins](packages/provider/assets/listing/7-plugins.webp)
+![The Plugins tab with dsh's built-in plugins and global instructions](packages/provider/assets/listing/7-plugins.webp)
 ![The Runtime tab after setup](packages/provider/assets/listing/8-runtime.webp)
 ![A Model Router on the Model Router tab, its first Route resting until its 5-hour limit resets](packages/provider/assets/listing/9-router.webp)
 
@@ -143,6 +144,8 @@ The router reports the context window and image support of its first Route. A co
 
 The **Plugins** tab sets dsh's own plugins: the shell's timeout and output limit, parallel tool calls, web search and fetch, subagent depth and count, the round limit of goals, the persona text of the system prompt, and the session log upload.
 
+The tab's **Global instructions** section edits the Harness Home's `AGENTS.md`, the instructions dsh loads for every paseo-harness agent alongside `~/.agents/AGENTS.md` and each project's own `AGENTS.md` files. Saving writes the file as plain Markdown in the Harness Home, and agents use the change from their next request; new and resumed sessions load it as their baseline. Saving empty text removes the file. A file must fit in dsh's 65,536-byte user-global instruction budget. Paseo's **Settings → Tools & prompts → System prompt** and agent profiles remain separate.
+
 ### Web search and fetch
 
 `web_search` and `web_fetch` work without an API key. They ask a list of web providers in order, and when one fails, finds nothing, or reports a limit, the next one takes over. The answer names the provider that served it and the ones it skipped.
@@ -173,6 +176,7 @@ Set these in the daemon's environment and restart the daemon:
 - **Usage readings** call the provider's usage API with the stored key: a few seconds after each response while a session uses it, right after a Model Router's request to the provider fails for a quota or rate limit, and otherwise every 10 minutes.
 - **Local data** stays in `~/.local/share/paseo-harness` (or `%LOCALAPPDATA%\paseo-harness` on Windows): the runtime, and a dsh home with the profile, credentials, and sessions.
 - **Auto memory** is stored as plain Markdown files in the Harness Home's `memory/` directory (mode `0700` directories, `0600` files) and is included in prompts and session logs when the agent reads it. Auto-save memories sends the recent turn and existing memory contents as an extra request to the selected model Route. Likely secrets such as API keys and private keys are refused by the memory store. Memory is not sent anywhere else and is never uploaded separately from the session.
+- **Global instructions** are the Harness Home's `AGENTS.md`, a plain Markdown file edited on the **Plugins** tab. They are included in every agent's prompts and session logs alongside the shared `~/.agents/AGENTS.md` and the project's `AGENTS.md`.
 
 > [!IMPORTANT]
 > **Upload Session Log when using the official model API** is off by default: the session log is not sent to the official DeepSeek API unless you turn the switch on in the **Plugins** tab to help improve DeepSeek's models. dsh's telemetry uploads a session's log only when you send feedback with `/feedback`; a non-empty `DSH_TELEMETRY_DISABLED` in the daemon's environment turns it off.

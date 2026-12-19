@@ -42,3 +42,4 @@
 * [42. Make background memory extraction on by default](0042-make-background-memory-extraction-on-by-default.md)
 * [43. Detect dsh and Paseo releases with scheduled issue checks](0043-detect-dsh-and-paseo-releases-with-scheduled-issue-checks.md)
 * [44. Show Command Code's monthly usage from its plan credit allowance](0044-show-command-code-s-monthly-usage-from-its-plan-credit-allowance.md)
+* [45. Edit the Harness Home's global AGENTS.md on the Plugins tab](0045-edit-the-harness-home-s-global-agents-md-on-the-plugins-tab.md)

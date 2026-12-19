@@ -23,6 +23,7 @@ import { modelsApplyRpc, modelsDiscoverRpc, modelsViewRpc, routeModelsRpc } from
 import { runtimeInstallRpc, runtimeRemoveRpc, runtimeStatusRpc } from "./shared/runtime.js";
 import { routerApplyRpc, routerSettingsRpc, routerStatusRpc } from "./shared/router.js";
 import { MemoryProjectDirectory, registerMemoryUi } from "./server/memory.js";
+import { registerInstructionsUi } from "./server/instructions.js";
 
 const log = (level: "info" | "warn" | "error", message: string) =>
   (level === "error" ? console.error : level === "warn" ? console.warn : console.log)(`[paseo-harness] ${message}`);
@@ -86,6 +87,7 @@ export default function contribute(server: PluginServerContext): () => void {
 
   registerAgentUi(server, directory, states);
   registerMemoryUi(server, memory, environment);
+  registerInstructionsUi(server, environment);
   const stopQuota = registerQuota(server, quotas, environment, (message) => log("warn", message));
 
   const setup = createRuntimeSetupHandlers(installer, environment);

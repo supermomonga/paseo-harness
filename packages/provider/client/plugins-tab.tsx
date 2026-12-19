@@ -3,7 +3,15 @@ import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Modal, SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useState } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
+import {
+  GLOBAL_INSTRUCTIONS_MAX_BYTES,
+  globalInstructionsApplyRpc,
+  globalInstructionsProblem,
+  globalInstructionsRpc,
+  type GlobalInstructionsView,
+} from "../shared/instructions";
+import { utf8ByteLength } from "../shared/memory-rules";
 import {
   fieldOps,
   goalSettingsApplyRpc,
@@ -19,12 +27,14 @@ import {
   type PluginSettingsView,
 } from "../shared/plugin-settings";
 import { Button } from "./controls";
-import { Check, Field, Line, TextBox } from "./models/kit";
+import { Check, Field, Line, MONO, TextBox } from "./models/kit";
 import { describeError } from "./value";
 import { WebEditor, webSummary, webWarnings } from "./web-editor";
 
 const SECTION_INFO =
   "dsh's own plugins, configured as on dsh Web's Plugins page. dsh checks each change and writes it into the profile's settings file. Agents started after a change use it.";
+const INSTRUCTIONS_INFO =
+  "The Harness Home's AGENTS.md: instructions dsh loads for every paseo-harness agent, alongside ~/.agents/AGENTS.md and each project's AGENTS.md. dsh gives user-global instructions 65,536 bytes.";
 
 type PluginId = "shell" | "agent-loop" | "web" | "subagent" | "goal" | "system-prompt";
 
@@ -36,9 +46,19 @@ const shellNs = (settings: PluginSettingsView) => (settings.namespaces["bash-san
 
 /**
  * dsh's built-in plugins, edited as on dsh Web's Plugins page (ADR 23): Shell, Agent loop, Web
- * search and fetch, Subagent, Goal, and the session log upload.
+ * search and fetch, Subagent, Goal, and the session log upload. The same tab edits the Harness
+ * Home's global AGENTS.md (ADR 45).
  */
 export function PluginsTab({ theme, layout }: PluginSurfaceProps) {
+  return (
+    <View style={{ gap: layout.compact ? 20 : 28, paddingBottom: 40 }}>
+      <BuiltInPluginsSection theme={theme} />
+      <GlobalInstructionsSection theme={theme} />
+    </View>
+  );
+}
+
+function BuiltInPluginsSection({ theme }: { theme: PluginTheme }) {
   const read = useRpc(pluginSettingsRpc);
   const apply = useRpc(pluginSettingsApplyRpc);
   const toast = useToast();
@@ -62,17 +82,15 @@ export function PluginsTab({ theme, layout }: PluginSurfaceProps) {
 
   if (settings === null)
     return (
-      <View style={{ paddingBottom: 32 }}>
-        <SettingsSection title="Built-in dsh plugins" info={SECTION_INFO}>
-          <SettingsCard>
-            {loadError ? (
-              <SettingsAction label="dsh could not be asked" error={loadError} actionLabel="Retry" onPress={() => void load()} />
-            ) : (
-              <SettingsRow label="Asking dsh for its plugin settings…" />
-            )}
-          </SettingsCard>
-        </SettingsSection>
-      </View>
+      <SettingsSection title="Built-in dsh plugins" info={SECTION_INFO}>
+        <SettingsCard>
+          {loadError ? (
+            <SettingsAction label="dsh could not be asked" error={loadError} actionLabel="Retry" onPress={() => void load()} />
+          ) : (
+            <SettingsRow label="Asking dsh for its plugin settings…" />
+          )}
+        </SettingsCard>
+      </SettingsSection>
     );
 
   const ns = (id: string): PluginNamespaceView | undefined => settings.namespaces[id];
@@ -144,7 +162,7 @@ export function PluginsTab({ theme, layout }: PluginSurfaceProps) {
 
   const title = rows.find((row) => row.id === open)?.label ?? "";
   return (
-    <View style={{ gap: layout.compact ? 20 : 28, paddingBottom: 40 }}>
+    <>
       <SettingsSection title="Built-in dsh plugins" info={SECTION_INFO}>
         <SettingsCard>
           {rows.map((row) => (
@@ -211,6 +229,166 @@ export function PluginsTab({ theme, layout }: PluginSurfaceProps) {
           </Modal.Content>
         </Modal>
       ) : null}
+    </>
+  );
+}
+
+/** How the global AGENTS.md row summarizes the file. */
+function instructionsSummary(view: GlobalInstructionsView): string {
+  if (!view.exists) return "none yet";
+  if (view.content.trim() === "") return "empty";
+  const lines = view.content.replace(/\r\n?/gu, "\n").replace(/\n+$/u, "").split("\n").length;
+  return `${lines.toLocaleString("en-US")} ${lines === 1 ? "line" : "lines"} · ${view.bytes.toLocaleString("en-US")} bytes`;
+}
+
+/** The Plugins tab's Global AGENTS.md row and editor. */
+function GlobalInstructionsSection({ theme }: { theme: PluginTheme }) {
+  const read = useRpc(globalInstructionsRpc);
+  const toast = useToast();
+  const [view, setView] = useState<GlobalInstructionsView | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoadError(null);
+    try {
+      setView(await read({}));
+    } catch (cause) {
+      setLoadError(describeError(cause, "Global AGENTS.md could not be read."));
+    }
+  }, [read]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const openEditor = async () => {
+    try {
+      setView(await read({}));
+      setOpen(true);
+    } catch (cause) {
+      toast.error(describeError(cause, "Global AGENTS.md could not be read."));
+    }
+  };
+
+  return (
+    <>
+      <SettingsSection title="Global instructions" info={INSTRUCTIONS_INFO}>
+        <SettingsCard>
+          {view === null ? (
+            loadError ? (
+              <SettingsAction label="Global AGENTS.md" error={loadError} actionLabel="Retry" onPress={() => void load()} />
+            ) : (
+              <SettingsRow label="Reading the Harness Home's AGENTS.md…" />
+            )
+          ) : (
+            <SettingsRow
+              label="Global AGENTS.md"
+              hint={`Instructions dsh adds to every paseo-harness agent, before each project's own AGENTS.md. Now: ${instructionsSummary(view)}.`}
+              error={
+                view.bytes > view.maxBytes
+                  ? "This file is over dsh's 65,536-byte user-global instruction budget, so dsh does not give all of it to agents."
+                  : null
+              }
+            >
+              <Button label="Edit" theme={theme} onPress={() => void openEditor()} />
+            </SettingsRow>
+          )}
+        </SettingsCard>
+      </SettingsSection>
+      {open && view !== null ? (
+        <Modal title="Global AGENTS.md" open onOpenChange={(next) => !next && setOpen(false)}>
+          <Modal.Content>
+            <GlobalInstructionsEditor
+              state={view}
+              onSaved={(next) => {
+                setView(next);
+                setOpen(false);
+                toast.show(
+                  next.exists ? "Global AGENTS.md saved. Agents use it from their next request." : "Global AGENTS.md removed. Agents stop receiving it from their next request.",
+                  { variant: "success" },
+                );
+              }}
+              onCancel={() => setOpen(false)}
+              theme={theme}
+            />
+          </Modal.Content>
+        </Modal>
+      ) : null}
+    </>
+  );
+}
+
+/** The global AGENTS.md editor: one multiline text, its byte budget, and the current file path. */
+function GlobalInstructionsEditor({
+  state,
+  onSaved,
+  onCancel,
+  theme,
+}: {
+  state: GlobalInstructionsView;
+  onSaved: (state: GlobalInstructionsView) => void;
+  onCancel: () => void;
+  theme: PluginTheme;
+}) {
+  const apply = useRpc(globalInstructionsApplyRpc);
+  const [draft, setDraft] = useState(state.content);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const bytes = utf8ByteLength(draft);
+  const problem = globalInstructionsProblem(draft);
+  const invalid = problem !== undefined;
+
+  const save = async () => {
+    if (invalid) return;
+    if (draft === state.content) return onCancel();
+    setSaving(true);
+    setError(null);
+    try {
+      onSaved(await apply({ content: draft, expectedRevision: state.revision }));
+    } catch (cause) {
+      setError(describeError(cause, "Global AGENTS.md could not be saved."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <View style={{ gap: 14 }}>
+      <View style={{ gap: 4 }}>
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, paddingHorizontal: 4 }}>File</Text>
+        <Text selectable style={{ color: theme.colors.foreground, fontFamily: MONO, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }}>
+          {state.path}
+        </Text>
+      </View>
+      <Field
+        label="Instructions"
+        hint="dsh adds it to every paseo-harness agent, alongside each project's own AGENTS.md. Paseo's System prompt and agent profiles reach agents too. Agents use the saved text from their next request. Leave it empty and save to remove the file."
+        error={problem}
+        theme={theme}
+      >
+        <TextBox
+          label="Global AGENTS.md"
+          value={draft}
+          multiline
+          minHeight={260}
+          placeholder="Instructions for every paseo-harness agent."
+          invalid={invalid}
+          disabled={saving}
+          onChangeText={setDraft}
+          theme={theme}
+        />
+      </Field>
+      <Line
+        text={`${bytes.toLocaleString("en-US")} / ${GLOBAL_INSTRUCTIONS_MAX_BYTES.toLocaleString("en-US")} bytes`}
+        tone={invalid ? "error" : "muted"}
+        theme={theme}
+      />
+      {error ? <Line text={error} tone="error" theme={theme} /> : null}
+      <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
+        <Button label="Cancel" theme={theme} disabled={saving} onPress={onCancel} />
+        <Button label={saving ? "Saving…" : "Save"} tone="accent" theme={theme} disabled={saving || invalid} onPress={() => void save()} />
+      </View>
     </View>
   );
 }
