@@ -8,7 +8,7 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/supermomonga/paseo-harness/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/supermomonga/paseo-harness/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/@supermomonga/paseo-harness-provider?style=flat-square)](https://www.npmjs.com/package/@supermomonga/paseo-harness-provider)
-[![Paseo](https://img.shields.io/badge/Paseo-%3E%3D0.19.0-blue?style=flat-square)](https://paseo.sh)
+[![Paseo](https://img.shields.io/badge/Paseo-%3E%3D0.20.0-blue?style=flat-square)](https://paseo.sh)
 [![License](https://img.shields.io/github/license/supermomonga/paseo-harness?style=flat-square)](LICENSE)
 
 [Features](#features) • [Installation](#installation) • [Getting started](#getting-started) • [Usage](#usage) • [Data and privacy](#data-and-privacy) • [Limitations](#limitations)
@@ -53,7 +53,7 @@ Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepse
 
 You need:
 
-- Paseo 0.19.0 or later, on both the daemon and the app.
+- Paseo 0.20.0 or later, on both the daemon and the app.
 - macOS (arm64, x64), Linux (x64, arm64), or Windows (x64, arm64). So far it has been tested on Linux x64.
 - About 1.1 GB of disk space for the runtime.
 - An API key for at least one model provider.
@@ -104,7 +104,7 @@ In Read only and Workspace write, the agent may ask to retry a refused call with
 - **Trajectory**: `/trajectory` shows every prompt, model request, and tool call by turn, with durations, tokens, and cache use.
 - **Rewind**: "Rewind to this message" on one of your messages rewinds the conversation to before it, and puts the message back in the composer. Files are not restored.
 
-You can also open these panels from the Command Center (<kbd>⌘K</kbd> on macOS, <kbd>Ctrl+K</kbd> on Windows and Linux).
+You can also open these panels from the Command Center (<kbd>⌘K</kbd> on macOS, <kbd>Ctrl+K</kbd> on Windows and Linux), or assign keys to them in **Settings → Shortcuts**.
 
 ### Auto memory
 

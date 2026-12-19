@@ -43,9 +43,9 @@
     "access": "public"
   },
   "devDependencies": {
-    "@getpaseo/client": "0.19.3",
-    "@getpaseo/plugin": "0.19.3",
-    "@getpaseo/protocol": "0.19.3",
+    "@getpaseo/client": "0.20.0",
+    "@getpaseo/plugin": "0.20.0",
+    "@getpaseo/protocol": "0.20.0",
     "@tanstack/react-query": "5.108.4",
     "@types/react": "19.3.3",
     "react": "19.3.1",

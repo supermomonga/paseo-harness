@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { agentStatesSubscription, jobKillRpc, jobOutputRpc, type JobSummaryView } from "../shared/agent-ui";
 import { Badge, Button, formatDuration } from "./controls";
+import { useAgentPanelTitle } from "./panel-title";
 import { describeError } from "./value";
 
 const OUTPUT_CHARS = 200_000;
@@ -124,8 +125,9 @@ function JobRow({
 }
 
 /** The background jobs of a paseo-harness agent, with their output and a stop button. */
-export function JobsPanel({ params, theme, layout }: PluginAgentPanelProps) {
+export function JobsPanel({ params, theme, layout, tab, workspaceId }: PluginAgentPanelProps) {
   const agentId = params.agentId;
+  useAgentPanelTitle(tab, "Background jobs", agentId, workspaceId);
   const [jobs, setJobs] = useState<JobSummaryView[] | undefined>();
   const [live, setLive] = useState(false);
   const receive = useCallback(

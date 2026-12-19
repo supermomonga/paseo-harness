@@ -23,7 +23,9 @@ export interface ModeDefinition {
  */
 /**
  * The icons Paseo draws for a mode; it ignores any other name. Tiers color them as Paseo's own
- * providers do: safe, moderate, or dangerous.
+ * providers do: safe, moderate, or dangerous. `permissionTier` is the security tier Paseo uses for
+ * MCP mode ceilings and mode changes (ADR 47); it is separate from the display color, so Auto
+ * review is dangerous because it runs without a sandbox.
  */
 export const MODE_ICONS = new Set(["Bot", "Shield", "ShieldAlert", "ShieldCheck", "ShieldEllipsis", "ShieldOff", "ShieldPlus", "ShieldQuestionMark"]);
 
@@ -38,6 +40,7 @@ export const MODES: readonly ModeDefinition[] = [
       description: "Reads inside a read-only sandbox. Asks before anything more, such as editing files.",
       icon: "ShieldCheck",
       colorTier: "safe",
+      permissionTier: "safe",
     },
   },
   {
@@ -50,6 +53,7 @@ export const MODES: readonly ModeDefinition[] = [
       description: "Works inside the workspace without asking. Asks only to leave the sandbox.",
       icon: "Shield",
       colorTier: "moderate",
+      permissionTier: "moderate",
     },
   },
   {
@@ -62,6 +66,7 @@ export const MODES: readonly ModeDefinition[] = [
       description: "Workspace Write's sandbox, and asks before editing files, running commands, or calling MCP tools.",
       icon: "ShieldQuestionMark",
       colorTier: "safe",
+      permissionTier: "safe",
     },
   },
   {
@@ -74,6 +79,7 @@ export const MODES: readonly ModeDefinition[] = [
       description: "No sandbox and no questions. Use only in a workspace you trust.",
       icon: "ShieldOff",
       colorTier: "dangerous",
+      permissionTier: "dangerous",
       isUnattended: true,
     },
   },
@@ -89,6 +95,7 @@ export const MODES: readonly ModeDefinition[] = [
       description: "Experimental. No sandbox. The agent's model reviews each tool call, spending tokens, and asks you only about the ones it rejects.",
       icon: "ShieldEllipsis",
       colorTier: "moderate",
+      permissionTier: "dangerous",
     },
   },
 ];
