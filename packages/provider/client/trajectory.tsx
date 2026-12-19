@@ -11,6 +11,7 @@ import {
   type TrajectoryRowView,
 } from "../shared/agent-ui";
 import { Badge, Button, formatDuration, formatTokens } from "./controls";
+import { useAgentPanelTitle } from "./panel-title";
 import { describeError } from "./value";
 
 const REFRESH_MS = 3000;
@@ -176,8 +177,9 @@ function Row({
 }
 
 /** dsh's trajectory view for a paseo-harness agent: every prompt, model request, and tool call, timed. */
-export function TrajectoryPanel({ params, theme, layout }: PluginAgentPanelProps) {
+export function TrajectoryPanel({ params, theme, layout, tab, workspaceId }: PluginAgentPanelProps) {
   const agentId = params.agentId;
+  useAgentPanelTitle(tab, "Trajectory", agentId, workspaceId);
   const status = useAgent(agentId, (agent) => agent.status);
   const list = useRpc(trajectoryListRpc);
   const [data, setData] = useState<TrajectoryList | null>(null);

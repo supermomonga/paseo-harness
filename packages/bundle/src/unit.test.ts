@@ -45,6 +45,7 @@ describe("modes", () => {
     expect(MODES.map((mode) => mode.preset)).toEqual(["read-only", "workspace-write", "workspace-write", "danger-full-access", "auto"]);
     expect(MODES.every((mode) => MODE_ICONS.has(mode.mode.icon ?? ""))).toBe(true);
     expect(MODES.map((mode) => mode.mode.colorTier)).toEqual(["safe", "moderate", "safe", "dangerous", "moderate"]);
+    expect(MODES.map((mode) => mode.mode.permissionTier)).toEqual(["safe", "moderate", "safe", "dangerous", "dangerous"]);
     // Agents saved by earlier releases keep working.
     expect(modeById("auto")?.id).toBe("workspace-write");
     expect(modeById("plan")?.id).toBe("ask");

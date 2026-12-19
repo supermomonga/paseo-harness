@@ -44,3 +44,4 @@
 * [44. Show Command Code's monthly usage from its plan credit allowance](0044-show-command-code-s-monthly-usage-from-its-plan-credit-allowance.md)
 * [45. Edit the Harness Home's global AGENTS.md on the Plugins tab](0045-edit-the-harness-home-s-global-agents-md-on-the-plugins-tab.md)
 * [46. Use pi-ai's Mistral protocol for the Mistral Vibe route](0046-use-pi-ai-s-mistral-protocol-for-the-mistral-vibe-route.md)
+* [47. Give each mode an explicit security tier for Paseo's mode ceilings](0047-give-each-mode-an-explicit-security-tier-for-paseo-s-mode-ceilings.md)

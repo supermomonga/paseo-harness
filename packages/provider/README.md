@@ -24,7 +24,7 @@ Paseo Harness is a [Paseo](https://paseo.sh) plugin that adds an agent provider 
 
 ## Installation
 
-Install it from Paseo's plugin gallery, or by package name (Paseo 0.19.0 or later):
+Install it from Paseo's plugin gallery, or by package name (Paseo 0.20.0 or later):
 
 ```sh
 paseo plugin add npm:@supermomonga/paseo-harness-provider

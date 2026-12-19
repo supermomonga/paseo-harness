@@ -7,11 +7,13 @@ import { agentStatesSubscription, goalActionRpc, type GoalStateView } from "../s
 import { Button } from "./controls";
 import { goalPhaseLabel, goalResumable, phaseColor } from "./goal-view";
 import { Line } from "./models/kit";
+import { useAgentPanelTitle } from "./panel-title";
 import { describeError } from "./value";
 
 /** The Goal panel: the full objective, its progress, and dsh's goal actions. */
-export function GoalPanel({ params, theme, layout }: PluginAgentPanelProps) {
+export function GoalPanel({ params, theme, layout, tab, workspaceId }: PluginAgentPanelProps) {
   const agentId = params.agentId;
+  useAgentPanelTitle(tab, "Goal", agentId, workspaceId);
   const [read, setRead] = useState<{ goal: GoalStateView | null; live: boolean } | undefined>();
   const receive = useCallback(
     ({ agents }: { agents: { agentId: string; goal: GoalStateView | null; live: boolean }[] }) => {

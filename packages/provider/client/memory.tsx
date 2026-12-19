@@ -20,6 +20,7 @@ import {
 } from "../shared/memory";
 import { Badge, Button, Toggle } from "./controls";
 import { Field, Line, Segmented, TextBox } from "./models/kit";
+import { useAgentPanelTitle } from "./panel-title";
 import { describeError } from "./value";
 
 interface Draft {
@@ -61,8 +62,9 @@ function formatWhen(iso: string): string {
 }
 
 /** The Memory panel: inspect and edit this project's auto memory, and toggle the feature. */
-export function MemoryPanel({ params, theme, layout }: PluginAgentPanelProps) {
+export function MemoryPanel({ params, theme, layout, tab, workspaceId }: PluginAgentPanelProps) {
   const agentId = params.agentId;
+  useAgentPanelTitle(tab, "Memory", agentId, workspaceId);
   const readView = useRpc(memoryViewRpc);
   const readTopic = useRpc(memoryReadRpc);
   const saveTopic = useRpc(memorySaveRpc);

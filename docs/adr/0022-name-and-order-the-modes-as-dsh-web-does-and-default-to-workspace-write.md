@@ -6,6 +6,8 @@ date: 2026-12-01
 links:
 - target: 16
   kind: amends
+- target: 47
+  kind: amendedby
 ---
 
 # Name and order the modes as dsh Web does, and default to Workspace Write
