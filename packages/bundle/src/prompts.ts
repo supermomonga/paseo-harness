@@ -14,7 +14,7 @@ export function subagentGuidance(context: HarnessSessionContext, childName: stri
   if (canCreate)
     lines.push(
       "- Use `subagent` to delegate work to another paseo-harness agent. It returns the child's name immediately and the child works in the background. Its completion notice reaches you as a new message, so end your turn instead of polling. Use `send_message` to give a running or finished child more work, `interrupt_agent` to stop its current work, `list_agents` to see your children, and `wait_agent` only when you have nothing else to do.",
-      "- Use Paseo's own agent tools (such as `mcp__paseo__create_agent`) only when the work needs a different provider, such as Claude Code or Codex. Their completion arrives as a Paseo notification message.",
+      "- Use Paseo's own agent tools (such as `mcp__paseo__create_agent`) only when the work needs a different provider, such as Claude Code or Codex. `create_agent` subscribes to an attached child by default, so its completion arrives as a Paseo notification message; `send_agent_prompt` keeps that subscription, and a `detached` or top-level child needs `subscribe_agent`.",
       `- At most ${context.limits.maxActiveChildren} of your \`subagent\` children run at the same time.`,
     );
   else

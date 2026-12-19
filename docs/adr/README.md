@@ -47,3 +47,4 @@
 * [47. Give each mode an explicit security tier for Paseo's mode ceilings](0047-give-each-mode-an-explicit-security-tier-for-paseo-s-mode-ceilings.md)
 * [48. Name MCP tools from dsh's tool names and show auto-save state in the chat footer](0048-name-mcp-tools-and-show-auto-save-state-in-the-chat-footer.md)
 * [49. Declare Paseo's tool policy capability and scale plugin text with theme.fontSize](0049-declare-paseo-s-tool-policy-capability-and-scale-plugin-text-with-theme-font-size.md)
+* [50. Warn before archiving about running dsh background jobs and standalone workspace auto memory](0050-warn-before-archiving-about-running-dsh-jobs-and-standalone-workspace-auto-memory.md)

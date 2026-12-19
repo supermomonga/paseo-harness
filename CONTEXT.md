@@ -91,7 +91,7 @@ _Avoid_: 復帰モード、フェイルバック
 ### Auto memory
 
 **Auto memory**:
-エージェントがリポジトリごとに残す、会話をまたぐ学びの保管場所。Harness Home の `memory/projects/<project-key>/` にトピックファイルと生成された索引 `MEMORY.md` を置き、モデルは専用の memory ツールだけで読み書きする。
+エージェントがプロジェクトやプロジェクトのない workspace ごとに残す、会話をまたぐ学びの保管場所。Harness Home の `memory/projects/<project-key>/` にトピックファイルと生成された索引 `MEMORY.md` を置き、モデルは専用の memory ツールだけで読み書きする。project-key は正規化した git ルートか、git でない workspace ではその作業フォルダーのパスから作る。
 _Avoid_: メモリー機能、記憶、CLAUDE.md メモリー
 
 **Memory topic**:
