@@ -10,13 +10,20 @@
     "build": "bun run --cwd packages/bundle build && bun run embed",
     "embed": "bun scripts/embed-bundle.ts && bun scripts/embed-dsh-lock.ts",
     "lock:dsh": "bun scripts/embed-dsh-lock.ts --update",
+    "check:dsh-releases": "bun scripts/check-dsh-releases.ts",
+    "check:paseo-releases": "bun scripts/check-paseo-releases.ts",
     "typecheck": "bun run --cwd packages/bundle typecheck && bun run --cwd packages/provider typecheck",
-    "test": "bun test --cwd packages/bundle && bun test --cwd packages/provider",
+    "test": "bun test scripts && bun test --cwd packages/bundle && bun test --cwd packages/provider",
     "check": "bun run build && bun scripts/embed-bundle.ts --check && bun scripts/embed-dsh-lock.ts --check && bun run typecheck && bun run test"
   },
   "devDependencies": {
     "@types/bun": "1.3.4",
     "@types/node": "24.19.4",
+    "@types/semver": "7.8.0",
+    "@types/turndown": "5.0.6",
+    "cheerio": "1.2.0",
+    "semver": "7.8.5",
+    "turndown": "7.2.4",
     "typescript": "5.9.3"
   }
 }

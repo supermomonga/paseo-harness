@@ -40,3 +40,4 @@
 * [40. Add a file-based auto memory and a Memory panel](0040-add-a-file-based-auto-memory-and-a-memory-panel.md)
 * [41. Bundle a Mistral Vibe route for its Vibe budget and read Mistral's monthly budgets](0041-bundle-a-mistral-vibe-route-for-its-vibe-budget-and-read-mistral-s-monthly-budgets.md)
 * [42. Make background memory extraction on by default](0042-make-background-memory-extraction-on-by-default.md)
+* [43. Detect dsh and Paseo releases with scheduled issue checks](0043-detect-dsh-and-paseo-releases-with-scheduled-issue-checks.md)

@@ -41,6 +41,19 @@ The end-to-end tests start the real dsh with the embedded Bundle in a throwaway 
 
 To change the pinned dsh, edit `MANAGED_DSH_VERSION` in `packages/provider/server/runtime/pins.ts`, run `bun run lock:dsh`, and review the new lock. `lock:dsh` asks the npm registry for package metadata only; it installs nothing and runs no scripts. It then approves, in the manifest's `allowScripts`, the install scripts of the packages that `INSTALL_SCRIPTS` in [`scripts/embed-dsh-lock.ts`](scripts/embed-dsh-lock.ts) allows, at their new versions. When the new lock adds a dependency with install scripts, `lock:dsh` fails: read that dependency's scripts, add it to `INSTALL_SCRIPTS` as `true` (run) or `false` (skip), and run `lock:dsh` again.
 
+## Tracking upstream releases
+
+Two scheduled workflows open a GitHub issue when an upstream release needs support work (ADR 43). **dsh Release Check** runs `bun run check:dsh-releases`, comparing `MANAGED_DSH_VERSION` with the `latest` dist-tag of `@deepseek-ai/dsh` and attaching the matching GitHub release notes. **Paseo Release Check** runs `bun run check:paseo-releases`, comparing the `@getpaseo/plugin` version in `packages/provider/package.json` with the stable releases in [Paseo's changelog](https://paseo.sh/changelog). Each workflow also has a manual run button.
+
+Both checks can be run locally without GitHub access:
+
+```sh
+bun run check:dsh-releases -- --dry-run
+bun run check:paseo-releases -- --dry-run
+```
+
+Issues are deduplicated by title and by a hidden version marker across open and closed issues, so rerunning a check or closing an issue does not reopen or recreate it. Without `--dry-run`, the script needs `GH_TOKEN` and `GITHUB_REPOSITORY`.
+
 ## Releasing
 
 The Provider Plugin is published on npm as `@supermomonga/paseo-harness-provider`. Once [Paseo's plugin registry](https://paseo.sh/plugins) lists it, the registry opens an update pull request for each npm release.
