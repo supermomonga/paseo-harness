@@ -93,6 +93,8 @@ export class HarnessSession {
   /** dsh's plan mode as this session last set or observed it; a toggle independent of the mode (ADR 13). */
   private plan = false;
   private routes: RouteDetails[] = [];
+  /** The context window of the current Route, as `emitConfig` last resolved it; `routes` is loaded unresolved. */
+  private resolvedContextWindow: number | undefined;
   private readonly turnQueue: string[] = [];
   private turn: TurnState | undefined;
   private readonly totals = { turns: 0, input: 0, cached: 0, output: 0 };
@@ -325,6 +327,7 @@ export class HarnessSession {
     const id = route ? routeId(route) : undefined;
     let info: Awaited<ReturnType<Context["llm"]["resolveModelInfo"]>> | undefined;
     if (route) info = await this.ctx.llm.resolveModelInfo(route.provider, route.model, AbortSignal.timeout(8_000)).catch(() => undefined);
+    this.resolvedContextWindow = info?.context?.contextWindow;
     // Routes a Model Router hides stay out (ADR 36), but the agent's own model stays in.
     const hidden = hiddenRouteIds(this.ctx);
     const models = this.routes.filter((entry) => entry.model.id === id || !hidden.has(entry.model.id)).map((entry) => entry.model);
@@ -965,7 +968,9 @@ export class HarnessSession {
       // The meter is optional.
     }
     const route = this.currentRoute();
-    const window = route ? this.routes.find((entry) => entry.model.id === routeId(route))?.model.contextWindowMaxTokens : undefined;
+    const window = route
+      ? (this.routes.find((entry) => entry.model.id === routeId(route))?.model.contextWindowMaxTokens ?? this.resolvedContextWindow)
+      : undefined;
     if (window) providerUsage.contextWindowMaxTokens = window;
     this.channel.emit({ type: "session.usage", sessionId: this.sessionId, ...(this.turn ? { turnId: this.turn.id } : {}), usage: providerUsage });
   }
