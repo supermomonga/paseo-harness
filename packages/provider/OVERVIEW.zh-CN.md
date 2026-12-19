@@ -22,7 +22,7 @@ Paseo Harness 是专为 Paseo 打造的智能体运行框架。使用它的智�
 
 ## 设置页面
 
-- **Models**：密钥、接口地址、模型列表、推理级别和重试策略，与 dsh Web 的 Models 页面相同。每个提供方都可以设置自己的 HTTP 或 HTTPS 代理。对于 OpenCode Go、Command Code、Experiential Labs、Mistral 和 Mistral Vibe，该标签页和 Paseo 的用量视图会显示套餐额度的使用情况；Mistral 读取其 API 月度预算，Mistral Vibe 读取其 Vibe 月度预算。
+- **Models**：密钥、接口地址、模型列表、推理级别和重试策略，与 dsh Web 的 Models 页面相同。每个提供方都可以设置自己的 HTTP 或 HTTPS 代理。对于 OpenCode Go、Command Code、Experiential Labs、Mistral 和 Mistral Vibe，该标签页和 Paseo 的用量视图会显示套餐额度的使用情况；Command Code 的月度百分比与 Command Code CLI 一样按套餐的月度额度计算，剩余的 Credits 余额也以美元显示；Mistral 读取其 API 月度预算，Mistral Vibe 读取其 Vibe 月度预算。
 - **Model Router**：可作为智能体模型选择的、带名称的 Model Router。每个 Router 按优先级列出你的提供方中的模型，每个请求都会发送给第一个能够处理它的模型。当某个套餐的额度或余额用完，或某个模型在重试后仍然失败时，会在同一个请求内由下一个模型接替；第一个模型恢复后，Router 会切换回去。一个智能体得知的情况会应用到所有智能体，该标签页会显示每个模型的状态和用量。
 - **Plugins**：dsh 自带插件的设置：shell 超时和输出上限、并行工具调用数、网页搜索和抓取提供方的顺序及其 API 密钥、子智能体的深度和数量、目标的轮数上限、系统提示词中的人设文本，以及会话日志上传。
 - **Memory**：全局的 **Auto memory** 和 **Auto-save memories** 开关，并指引用户到单个智能体的 `/memory` 面板编辑仓库的记忆主题。

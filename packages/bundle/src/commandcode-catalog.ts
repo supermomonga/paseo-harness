@@ -153,6 +153,20 @@ const PLAN_NAMES: Record<string, string> = {
   "teams-pro": "Teams Pro",
 };
 
+/** The monthly credit allowance of each plan, as Command Code's CLI (command-code 1.100.1) lists them. */
+const PLAN_MONTHLY_CREDITS: Record<string, number> = {
+  "individual-go": 10,
+  "individual-go-v1": 10,
+  "individual-goat": 70,
+  "individual-pro": 30,
+  "individual-pro-v1": 80,
+  "individual-provider": 15,
+  "individual-max": 150,
+  "individual-ultra": 300,
+  "teams-pro": 40,
+};
+const PLAN_KEYS_BY_LENGTH = Object.keys(PLAN_MONTHLY_CREDITS).sort((left, right) => right.length - left.length);
+
 /** Subscription states in which the plan is in force. */
 const ACTIVE = new Set(["active", "trialing", "past_due"]);
 
@@ -167,6 +181,14 @@ export function planName(planId: string): string {
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
       .join(" ")
   );
+}
+
+/** A plan's monthly credit allowance in USD, matched as Command Code's CLI matches plan IDs. */
+export function planMonthlyCredits(planId: string | null | undefined): number | undefined {
+  if (!planId) return undefined;
+  const normalized = planId.toLowerCase().replace(/_/gu, "-");
+  const key = PLAN_KEYS_BY_LENGTH.find((candidate) => normalized.startsWith(candidate));
+  return key === undefined ? undefined : PLAN_MONTHLY_CREDITS[key];
 }
 
 /**

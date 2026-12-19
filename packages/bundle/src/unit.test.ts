@@ -307,7 +307,7 @@ describe("Command Code", () => {
   });
 
   test("decides plan access as Command Code's CLI does", async () => {
-    const { activePlan, listedModels, planIncludes, planName } = await import("./commandcode-catalog.js");
+    const { activePlan, listedModels, planIncludes, planMonthlyCredits, planName } = await import("./commandcode-catalog.js");
     const goat = "individual-goat";
     // By minimum plan when both plans are ranked.
     expect(planIncludes(goat, { minimumPlan: "individual-go", category: "opensource" })).toBe(true);
@@ -331,6 +331,12 @@ describe("Command Code", () => {
     expect(activePlan({ data: { planId: goat, status: "canceled" } })).toBeNull();
     expect(activePlan({ data: null })).toBeNull();
     expect([planName(goat), planName("individual-pro-v1"), planName("teams-pro"), planName("individual-starter"), planName("teams-scale")]).toEqual(["GOAT", "Pro", "Teams Pro", "Starter", "Teams Scale"]);
+    expect(
+      ["individual-go", "individual-go-v1", "individual-goat", "individual-pro", "individual-pro-v1", "individual-provider", "individual-max", "individual-ultra", "teams-pro"].map((id) => planMonthlyCredits(id)),
+    ).toEqual([10, 10, 70, 30, 80, 15, 150, 300, 40]);
+    expect(planMonthlyCredits("INDIVIDUAL_GOAT")).toBe(70);
+    expect(planMonthlyCredits("individual-goat-extra")).toBe(70);
+    expect(planMonthlyCredits("individual-unknown")).toBeUndefined();
 
     const models = [
       { id: "a", minimumPlan: "individual-go", category: "opensource" },
@@ -369,7 +375,38 @@ describe("Command Code", () => {
     expect(usage.planLabel).toBe("GOAT");
     expect(commandCodeUsage({ credits: {} }, { data: { planId: "individual-goat", status: "canceled" } }).planLabel).toBeUndefined();
     expect(usage.balances).toEqual([{ id: "credits", label: "Credits", remaining: 18, unit: "usd" }]);
-    expect(usage.windows).toEqual([{ id: "rolling", label: "5-hour limit", shortLabel: "5h", durationSeconds: 18000, usedPct: 25, limited: false, resetsAt: new Date(1795999999000).toISOString() }]);
+    expect(usage.windows).toEqual([
+      { id: "rolling", label: "5-hour limit", shortLabel: "5h", durationSeconds: 18000, usedPct: 25, limited: false, resetsAt: new Date(1795999999000).toISOString() },
+      { id: "monthly", label: "Monthly limit", shortLabel: "mo", usedPct: ((70 + 5 + 0.5 - 18) / (70 + 5 + 0.5)) * 100, limited: false },
+    ]);
+  });
+
+  test("computes Command Code's monthly usage as its CLI does", async () => {
+    const { commandCodeUsage } = await import("./quota.js");
+    const subscription = { data: { planId: "individual-goat", status: "active", currentPeriodEnd: "2027-01-01T00:00:00.000Z" } };
+    const usage = commandCodeUsage({ credits: { monthlyCredits: 68.21, purchasedCredits: 0, freeCredits: 0 } }, subscription);
+    expect(usage.windows).toEqual([
+      {
+        id: "monthly",
+        label: "Monthly limit",
+        shortLabel: "mo",
+        usedPct: ((70 - 68.21) / 70) * 100,
+        limited: false,
+        resetsAt: "2027-01-01T00:00:00.000Z",
+      },
+    ]);
+    expect(usage.balances).toEqual([{ id: "credits", label: "Credits", remaining: 68.21, unit: "usd" }]);
+    // Purchased and free credits join both the pool and the remainder, as the CLI does.
+    expect(commandCodeUsage({ credits: { monthlyCredits: 60, purchasedCredits: 8, freeCredits: 2 } }, subscription).windows[0]?.usedPct).toBe(
+      ((70 + 8 + 2 - (60 + 8 + 2)) / (70 + 8 + 2)) * 100,
+    );
+    // A remainder above the plan allowance never yields a negative percentage.
+    expect(commandCodeUsage({ credits: { monthlyCredits: 80 } }, subscription).windows[0]).toMatchObject({ usedPct: 0, limited: false });
+    expect(commandCodeUsage({ credits: { monthlyCredits: 0, purchasedCredits: 0, freeCredits: 0 } }, subscription).windows[0]).toMatchObject({ usedPct: 100, limited: true });
+    // No monthly window without a known allowance or credit reading.
+    expect(commandCodeUsage({ credits: { monthlyCredits: 10 } }, { data: { planId: "individual-goat", status: "canceled" } }).windows).toEqual([]);
+    expect(commandCodeUsage({ credits: { monthlyCredits: 10 } }, { data: { planId: "individual-unknown", status: "active" } }).windows).toEqual([]);
+    expect(commandCodeUsage({ credits: {} }, subscription).windows).toEqual([]);
   });
 });
 

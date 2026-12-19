@@ -41,3 +41,4 @@
 * [41. Bundle a Mistral Vibe route for its Vibe budget and read Mistral's monthly budgets](0041-bundle-a-mistral-vibe-route-for-its-vibe-budget-and-read-mistral-s-monthly-budgets.md)
 * [42. Make background memory extraction on by default](0042-make-background-memory-extraction-on-by-default.md)
 * [43. Detect dsh and Paseo releases with scheduled issue checks](0043-detect-dsh-and-paseo-releases-with-scheduled-issue-checks.md)
+* [44. Show Command Code's monthly usage from its plan credit allowance](0044-show-command-code-s-monthly-usage-from-its-plan-credit-allowance.md)

@@ -1,7 +1,7 @@
 import type { Context } from "@deepseek-ai/cordis";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import type { QuotaReading, QuotaWindowState } from "../../provider/server/protocol.js";
-import { activePlan, KEY_REFS, planName, rememberPlan } from "./commandcode-catalog.js";
+import { activePlan, KEY_REFS, planMonthlyCredits, planName, rememberPlan } from "./commandcode-catalog.js";
 import { proxyRouteHeaders } from "./provider-proxy.js";
 
 /**
@@ -272,7 +272,7 @@ export function commandCodeUsage(creditsBody: unknown, subscriptionBody: unknown
     { key: "fiveHour", id: "rolling", label: "5-hour limit", shortLabel: "5h", durationSeconds: 5 * 3600 },
     { key: "weekly", id: "weekly", label: "Weekly limit", shortLabel: "wk", durationSeconds: 7 * 86400 },
   ];
-  const windows = meters.flatMap(({ key, ...meter }) => {
+  const windows: QuotaWindowState[] = meters.flatMap(({ key, ...meter }) => {
     const value = limits[key];
     const used = Number(value?.used ?? 0);
     const cap = Number(value?.cap ?? 0);
@@ -282,13 +282,47 @@ export function commandCodeUsage(creditsBody: unknown, subscriptionBody: unknown
     return [{ ...meter, usedPct, limited: cap > 0 && used >= cap, ...(resetsAt ? { resetsAt } : {}) }];
   });
   const credits = (root.credits ?? inner?.credits ?? inner) as Record<string, unknown> | undefined;
-  const amounts = ["monthlyCredits", "purchasedCredits", "freeCredits"].map((key) => Number(credits?.[key] ?? Number.NaN)).filter((amount) => Number.isFinite(amount));
+  const creditAmount = (key: string): number | undefined => {
+    const amount = Number(credits?.[key] ?? Number.NaN);
+    return Number.isFinite(amount) ? Math.max(0, amount) : undefined;
+  };
+  const monthlyRemaining = creditAmount("monthlyCredits");
+  const purchasedRemaining = creditAmount("purchasedCredits");
+  const freeRemaining = creditAmount("freeCredits");
+  const amounts = [monthlyRemaining, purchasedRemaining, freeRemaining].filter((amount): amount is number => amount !== undefined);
   const plan = subscriptionBody === undefined ? null : activePlan(subscriptionBody);
+  const monthlyAllowance = plan === null ? undefined : planMonthlyCredits(plan);
+  if (monthlyAllowance !== undefined && monthlyRemaining !== undefined) {
+    // Command Code's CLI computes the monthly percentage against the plan's monthly credit
+    // allowance, adding purchased and free credits to both the pool and the remainder (ADR 44).
+    const extra = (purchasedRemaining ?? 0) + (freeRemaining ?? 0);
+    const totalRemaining = monthlyRemaining + extra;
+    const totalPool = Math.max(monthlyAllowance, monthlyRemaining) + extra;
+    const usedPct = totalPool > 0 ? Math.max(0, Math.min(100, ((totalPool - totalRemaining) / totalPool) * 100)) : 0;
+    const subscription = subscriptionData(subscriptionBody);
+    const resetsAt = resetIso(subscription?.currentPeriodEnd);
+    windows.push({
+      id: "monthly",
+      label: "Monthly limit",
+      shortLabel: "mo",
+      usedPct,
+      limited: totalRemaining <= 0,
+      ...(resetsAt ? { resetsAt } : {}),
+    });
+  }
   return {
     windows,
     ...(plan !== null ? { planLabel: planName(plan) } : {}),
     ...(amounts.length > 0 ? { balances: [{ id: "credits", label: "Credits", remaining: amounts.reduce((sum, amount) => sum + amount, 0), unit: "usd" as const }] } : {}),
   };
+}
+
+/** The subscription object, whether or not Command Code wraps it in `data`. */
+function subscriptionData(body: unknown): Record<string, unknown> | undefined {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return undefined;
+  const record = body as Record<string, unknown>;
+  const data = record.data;
+  return data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : record;
 }
 
 const mistralNum = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
