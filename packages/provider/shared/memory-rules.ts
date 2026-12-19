@@ -80,6 +80,23 @@ export interface MemoryExtractionOutcome {
   usage?: MemoryExtractionUsage;
 }
 
+export const MEMORY_EXTRACTION_CONFLICT_MESSAGE = "Auto memory changed while the extraction was running.";
+
+/** What an agent reports about its background auto-save extraction for the chat footer card. */
+export interface MemoryExtractionState {
+  running: boolean;
+  /** The latest recorded extraction outcome, when there is one. */
+  last?: MemoryExtractionOutcome;
+  /** Set when the latest extraction failed or was skipped because auto memory changed meanwhile. */
+  error?: string;
+}
+
+/** The auto memory state an agent reports for the Memory panel and the chat footer card. */
+export interface AgentMemoryState {
+  projectKey: string;
+  extraction?: MemoryExtractionState;
+}
+
 export interface MemoryProjectState {
   lastExtraction?: MemoryExtractionOutcome;
 }

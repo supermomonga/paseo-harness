@@ -43,6 +43,7 @@ import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
 import { toolJobsNoticeItem } from "./tool-jobs-notice.js";
 import type { RouterEvent } from "./router.js";
 import { MemoryController } from "./memory.js";
+import { mcpToolIdentity } from "./mcp-tool.js";
 
 declare module "@deepseek-ai/dsh-llm" {
   interface MessageSourceMap {
@@ -308,6 +309,7 @@ export class HarnessSession {
         modeId: () => this.mode.id,
         route: () => this.memoryRoute(),
         log: (level, message) => this.channel.log(level, message),
+        onStateChange: () => this.scheduleState(),
       });
       this.memory = memory;
       await memory.setup();
@@ -693,6 +695,7 @@ export class HarnessSession {
 
   /** Sends the goal and jobs to the host soon, coalescing bursts of changes. */
   scheduleState(): void {
+    if (this.closed || !this.agent) return;
     this.stateTimer ??= setTimeout(() => {
       this.stateTimer = undefined;
       this.sendState();
@@ -700,7 +703,7 @@ export class HarnessSession {
   }
 
   sendState(): void {
-    if (this.closed) return;
+    if (this.closed || !this.agent) return;
     const memory = this.memory?.agentState();
     const state: HarnessState = {
       goal: this.goal.current(),
@@ -848,7 +851,17 @@ export class HarnessSession {
         // Paseo draws a todo_write call as task updates, and the todo/write event below draws the
         // list again; like Paseo's own OpenCode provider, only the list is shown.
         if (name === TODO_TOOL) return;
-        this.emitItem({ type: "tool_call", id: `tool:${callId}`, callId, name, detail: toolDetail(name, args), status: "running", error: null });
+        const mcp = mcpToolIdentity(name);
+        this.emitItem({
+          type: "tool_call",
+          id: `tool:${callId}`,
+          callId,
+          name,
+          ...(mcp !== undefined ? { mcp } : {}),
+          detail: toolDetail(name, args),
+          status: "running",
+          error: null,
+        });
         return;
       }
       case "tool/result": {
@@ -856,17 +869,46 @@ export class HarnessSession {
         const callId = String(message.toolCallId);
         const call = this.toolCalls.get(callId) ?? { name: "tool", args: {} };
         const output = contentText(message.content);
+        const mcp = mcpToolIdentity(call.name);
         if (call.name === TODO_TOOL) {
           // A refused list never reaches todo/write; its failure shows as a plain tool call, without
           // the todos Paseo would draw as tasks.
           if (message.isError)
-            this.emitItem({ type: "tool_call", id: `tool:${callId}`, callId, name: call.name, detail: toolDetail(call.name, {}, output), status: "failed", error: output || "failed" });
+            this.emitItem({
+              type: "tool_call",
+              id: `tool:${callId}`,
+              callId,
+              name: call.name,
+              ...(mcp !== undefined ? { mcp } : {}),
+              detail: toolDetail(call.name, {}, output),
+              status: "failed",
+              error: output || "failed",
+            });
           return;
         }
         const detail = toolDetail(call.name, call.args, output);
         if (message.isError)
-          this.emitItem({ type: "tool_call", id: `tool:${callId}`, callId, name: call.name, detail, status: "failed", error: output || "failed" });
-        else this.emitItem({ type: "tool_call", id: `tool:${callId}`, callId, name: call.name, detail, status: "completed", error: null });
+          this.emitItem({
+            type: "tool_call",
+            id: `tool:${callId}`,
+            callId,
+            name: call.name,
+            ...(mcp !== undefined ? { mcp } : {}),
+            detail,
+            status: "failed",
+            error: output || "failed",
+          });
+        else
+          this.emitItem({
+            type: "tool_call",
+            id: `tool:${callId}`,
+            callId,
+            name: call.name,
+            ...(mcp !== undefined ? { mcp } : {}),
+            detail,
+            status: "completed",
+            error: null,
+          });
         return;
       }
       case "todo/write": {

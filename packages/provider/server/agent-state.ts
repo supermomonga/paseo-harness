@@ -7,22 +7,33 @@ export class AgentStateStore {
   private readonly listeners = new Set<(states: AgentUiState[]) => void>();
   private pending = false;
 
-  /** The agents with a goal, jobs, or a Model Router to show. */
+  /** The agents with a goal, jobs, a Model Router, or auto memory state to show. */
   all(): AgentUiState[] {
-    return [...this.states.values()].filter((state) => state.goal !== null || state.jobs.length > 0 || state.router !== null);
+    return [...this.states.values()].filter(
+      (state) => state.goal !== null || state.jobs.length > 0 || state.router !== null || state.memory !== null,
+    );
   }
 
   update(agentId: string, patch: Partial<HarnessState>): void {
-    const current = this.states.get(agentId) ?? { agentId, live: true, goal: null, jobs: [], router: null };
+    const current = this.states.get(agentId) ?? { agentId, live: true, goal: null, jobs: [], router: null, memory: null };
     this.states.set(agentId, { ...current, ...patch, agentId, live: true });
     this.changed();
   }
 
-  /** The session ended: keep the last goal, but no job can still run, and no Router serves it. */
+  /** The session ended: keep the last goal and memory result, but no job or extraction can still run. */
   offline(agentId: string): void {
     const current = this.states.get(agentId);
     if (current === undefined) return;
-    this.states.set(agentId, { ...current, live: false, jobs: [], router: null });
+    const memory =
+      current.memory === null
+        ? null
+        : {
+            ...current.memory,
+            ...(current.memory.extraction !== undefined
+              ? { extraction: { ...current.memory.extraction, running: false } }
+              : {}),
+          };
+    this.states.set(agentId, { ...current, live: false, jobs: [], router: null, memory });
     this.changed();
   }
 

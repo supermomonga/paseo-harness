@@ -1,5 +1,6 @@
 import { defineRpc, defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
+import { MemoryExtractionStateSchema } from "./memory.js";
 import { AgentRouterStateSchema } from "./router.js";
 
 export const GoalStateSchema = z.object({
@@ -27,6 +28,12 @@ export const JobSummarySchema = z.object({
   outputBytes: z.number(),
 });
 
+/** The agent's project auto memory key and background extraction status. */
+export const AgentMemoryStateSchema = z.object({
+  projectKey: z.string(),
+  extraction: MemoryExtractionStateSchema.optional(),
+});
+
 /** What the plugin's UI shows for one paseo-harness agent. `live` is false when no session runs. */
 export const AgentUiStateSchema = z.object({
   agentId: z.string(),
@@ -35,13 +42,17 @@ export const AgentUiStateSchema = z.object({
   jobs: z.array(JobSummarySchema),
   /** The Model Router the agent uses (ADR 35), or null. */
   router: AgentRouterStateSchema.nullable(),
+  /** Auto memory state, or null when the session has not reported one. */
+  memory: AgentMemoryStateSchema.nullable(),
 });
 
 export type AgentUiState = z.infer<typeof AgentUiStateSchema>;
 export type GoalStateView = z.infer<typeof GoalStateSchema>;
 export type JobSummaryView = z.infer<typeof JobSummarySchema>;
+export type AgentMemoryStateView = z.infer<typeof AgentMemoryStateSchema>;
+export type MemoryExtractionStateView = z.infer<typeof MemoryExtractionStateSchema>;
 
-/** The goal and jobs of every paseo-harness agent that has either, resent whole on each change. */
+/** The UI state of every paseo-harness agent with something to show, resent whole on each change. */
 export const agentStatesSubscription = defineSubscription({
   name: "agents.state",
   input: z.object({}).strict(),

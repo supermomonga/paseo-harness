@@ -4,7 +4,8 @@ import { normalizeRouter } from "./router-settings.js";
 import { promptText, toDshContent } from "./content.js";
 import { rewindBoundary } from "./rewind.js";
 import { MODE_ICONS, modeById, MODES, PLAN_CONTROL, PLAN_OPTION, READ_ONLY_TOOLS } from "./modes.js";
-import { allowKey, permissionDescription } from "./permissions.js";
+import { mcpToolIdentity } from "./mcp-tool.js";
+import { allowKey, isPreapprovedMcpTool, permissionDescription } from "./permissions.js";
 import { ChildDirectory, childName, settledNoticeText } from "./subagent-tools.js";
 import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
 import { toolJobsNoticeItem } from "./tool-jobs-notice.js";
@@ -166,6 +167,24 @@ describe("permissions", () => {
   test("shell approvals are remembered per exact command, other tools per name", () => {
     expect(allowKey("bash", { command: "npm test" })).toBe("bash\u0000npm test");
     expect(allowKey("write", { file_path: "a" })).toBe("write");
+  });
+  test("reads dsh's MCP tool names into a server and tool identity", () => {
+    expect(mcpToolIdentity("mcp__paseo__list_agents")).toEqual({ server: "paseo", tool: "list_agents" });
+    expect(mcpToolIdentity("mcp__my_server__read_file")).toEqual({ server: "my_server", tool: "read_file" });
+    expect(mcpToolIdentity("mcp__my-server__a__b")).toEqual({ server: "my-server", tool: "a__b" });
+    expect(mcpToolIdentity("bash")).toBeUndefined();
+    expect(mcpToolIdentity("mcp__only_server")).toBeUndefined();
+    expect(mcpToolIdentity("mcp__server__")).toBeUndefined();
+    expect(mcpToolIdentity("mcp_server_tool")).toBeUndefined();
+  });
+  test("matches MCP preapproval by server and tool, leaving other tools alone", () => {
+    const policy = { preapproved: [{ kind: "mcp" as const, server: "paseo", tool: "list_agents" }] };
+    expect(isPreapprovedMcpTool("mcp__paseo__list_agents", policy)).toBe(true);
+    expect(isPreapprovedMcpTool("mcp__paseo__create_agent", policy)).toBe(false);
+    expect(isPreapprovedMcpTool("mcp__other__list_agents", policy)).toBe(false);
+    expect(isPreapprovedMcpTool("bash", policy)).toBe(false);
+    expect(isPreapprovedMcpTool("mcp__paseo__list_agents", undefined)).toBe(false);
+    expect(isPreapprovedMcpTool("mcp__paseo__list_agents", { preapproved: [] })).toBe(false);
   });
 });
 
