@@ -259,7 +259,7 @@ If the user explicitly asks you to remember something, save the non-obvious dura
 
 Return operations that update existing topics with small edits:
 - create writes a new topic.
-- edit applies exact string replacements to an existing topic. Each old_text must appear exactly once in the topic body; include enough surrounding text to be unique. Use new_text "" to delete text. Include title, description, or type only when they should change.
+- edit applies exact string replacements to an existing topic. Each old_text must be copied verbatim from the topic's body section only and appear exactly once in the body; include enough surrounding text to be unique. Never include metadata lines (title, type, modified, description) in old_text. Use new_text "" to delete text. Set title, description, or type only when they should change; edits may be empty when only metadata changes.
 - replace rewrites an existing topic whose current body is small (at most ${EXTRACTION_MAX_REPLACE_BODY_BYTES} bytes); prefer edit for larger topics.
 Prefer updating an existing topic over creating a near-duplicate. Do not modify topics whose body is marked omitted. Keep topics concise and delete stale details instead of growing a running log. Each response may contain at most ${EXTRACTION_MAX_OPERATIONS} operations and at most ${EXTRACTION_MAX_WRITE_BYTES} bytes of new body text; a topic body after applying operations must be at most ${EXTRACTION_MAX_RESULT_BODY_BYTES} bytes.
 
@@ -287,11 +287,14 @@ export function buildExtractionPrompt(input: ExtractionPromptInput): { system: s
       sections.push(
         [
           `### ${summary.name}`,
-          `title: ${summary.title ?? summary.name}`,
-          `type: ${summary.type}`,
-          `modified: ${summary.modified}`,
-          `description: ${summary.description}`,
-          `body: ${topic.body ?? ""}`,
+          "metadata (not part of body; never copy these lines into old_text; change them with the operation's title, description, or type fields):",
+          `- title: ${summary.title ?? summary.name}`,
+          `- type: ${summary.type}`,
+          `- modified: ${summary.modified}`,
+          `- description: ${summary.description}`,
+          "",
+          "body (copy old_text verbatim from this text only):",
+          topic.body ?? "",
         ].join("\n"),
       );
     }
@@ -301,6 +304,14 @@ export function buildExtractionPrompt(input: ExtractionPromptInput): { system: s
     sections.push(omitted.map((topic) => `- ${topic.summary.name} [${topic.summary.type}]: ${topic.summary.description}`).join("\n"));
   }
   return { system: EXTRACTION_SYSTEM_PROMPT, user: sections.join("\n\n") };
+}
+
+const EXTRACTION_REPAIR_GUIDANCE =
+  "For edits, copy old_text verbatim from a topic's body section only, never from its metadata lines (title, type, modified, description). To change only title, description, or type, set those fields on the edit operation and leave edits empty.";
+
+/** Build the user text for the single repair request after a failed extraction attempt. */
+export function buildExtractionRepairText(user: string, lastError: string): string {
+  return `${user}\n\nYour previous answer could not be used: ${lastError}\nReturn only the JSON object matching the schema with at most one operation, the smallest necessary change, and at most ${EXTRACTION_MAX_WRITE_BYTES} bytes of new content. ${EXTRACTION_REPAIR_GUIDANCE}`;
 }
 
 export class ExtractionResponseError extends Error {
@@ -510,11 +521,20 @@ export function parseExtractionResponse(text: string): MemoryExtractionOperation
       result.push(op === "create" ? { op: "create", ...fields } : { op: "replace", ...fields });
       continue;
     }
-    if (!Array.isArray(entry.edits) || entry.edits.length === 0) {
-      throw new ExtractionResponseError(`The edit for "${entry.name}" needs a non-empty edits array.`);
+    const metadata = extractionEditMetadata(entry, entry.name);
+    const hasMetadataChange =
+      metadata.title !== undefined || metadata.description !== undefined || metadata.type !== undefined;
+    if (entry.edits !== undefined && !Array.isArray(entry.edits)) {
+      throw new ExtractionResponseError(`The edit for "${entry.name}" needs an edits array.`);
+    }
+    const rawEdits = entry.edits ?? [];
+    if (rawEdits.length === 0 && !hasMetadataChange) {
+      throw new ExtractionResponseError(
+        `The edit for "${entry.name}" needs at least one edit or a title, description, or type change.`,
+      );
     }
     const edits: MemoryExtractionEditChange[] = [];
-    for (const rawChange of entry.edits) {
+    for (const rawChange of rawEdits) {
       if (rawChange === null || typeof rawChange !== "object" || Array.isArray(rawChange)) {
         throw new ExtractionResponseError("Each edit must be an object with old_text and new_text strings.");
       }
@@ -528,7 +548,6 @@ export function parseExtractionResponse(text: string): MemoryExtractionOperation
       writeBytes += utf8ByteLength(change.new_text);
       edits.push({ old_text: change.old_text, new_text: change.new_text });
     }
-    const metadata = extractionEditMetadata(entry, entry.name);
     result.push({ op: "edit", name: entry.name, ...metadata, edits });
   }
   if (writeBytes > EXTRACTION_MAX_WRITE_BYTES) {

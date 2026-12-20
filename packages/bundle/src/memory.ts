@@ -8,7 +8,6 @@ import {
   DEFAULT_MEMORY_SETTINGS,
   EXTRACTION_MAX_EXISTING_BODY_BYTES,
   EXTRACTION_MAX_OUTPUT_TOKENS,
-  EXTRACTION_MAX_WRITE_BYTES,
   MEMORY_EXTRACTION_CONFLICT_MESSAGE,
   MEMORY_TYPES,
   truncateUtf8,
@@ -37,6 +36,7 @@ import {
 } from "../../provider/server/memory-store.js";
 import {
   buildExtractionPrompt,
+  buildExtractionRepairText,
   ExtractionResponseError,
   extractionUserMessages,
   MEMORY_EXTRACTION_PURPOSE,
@@ -744,7 +744,7 @@ export class MemoryController {
       const userText =
         attempt === 1
           ? args.user
-          : `${args.user}\n\nYour previous answer could not be used: ${lastError}\nReturn only the JSON object matching the schema with at most one operation, the smallest necessary change, and at most ${EXTRACTION_MAX_WRITE_BYTES} bytes of new content.`;
+          : buildExtractionRepairText(args.user, lastError);
       const messages = extractionUserMessages(userText);
       const requestRecord: MemoryExtractionRequestRecord = {
         purpose: MEMORY_EXTRACTION_PURPOSE,

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { SessionEvent } from "@deepseek-ai/dsh-session";
 import {
   buildExtractionPrompt,
+  buildExtractionRepairText,
   ExtractionResponseError,
   latestCompletedTurn,
   parseExtractionResponse,
@@ -199,7 +200,20 @@ describe("memory extraction output", () => {
       parseExtractionResponse(
         JSON.stringify({ operations: [{ op: "edit", name: "feedback-testing", edits: [] }] }),
       ),
-    ).toThrow(/non-empty edits/u);
+    ).toThrow(/at least one edit or a title, description, or type change/u);
+    expect(
+      parseExtractionResponse(
+        JSON.stringify({
+          operations: [
+            { op: "edit", name: "feedback-testing", description: "updated hook", edits: [] },
+            { op: "edit", name: "feedback-other", title: "Updated title" },
+          ],
+        }),
+      ),
+    ).toEqual([
+      { op: "edit", name: "feedback-testing", description: "updated hook", edits: [] },
+      { op: "edit", name: "feedback-other", title: "Updated title", edits: [] },
+    ]);
     expect(() =>
       parseExtractionResponse(
         JSON.stringify({
@@ -313,9 +327,13 @@ describe("memory extraction output", () => {
     expect(prompt.system).toContain('"operations"');
     expect(prompt.system).toContain("per-run status log");
     expect(prompt.system).toContain("old_text");
+    expect(prompt.system).toContain("Never include metadata lines");
+    expect(prompt.system).toContain("edits may be empty");
     expect(prompt.user).toContain("Recent completed turns");
     expect(prompt.user).toContain("please remember the database rule");
     expect(prompt.user).toContain("### feedback-testing");
+    expect(prompt.user).toContain("metadata (not part of body");
+    expect(prompt.user).toContain("body (copy old_text verbatim from this text only)");
     expect(prompt.user).toContain("Use the real database.");
     expect(prompt.user).toContain("Existing topics whose body was omitted");
     expect(prompt.user).toContain("omitted-topic");
@@ -329,5 +347,13 @@ describe("memory extraction output", () => {
     const trunc = truncateMemoryIndex("- line");
     expect(trunc.truncated).toBe(false);
     expect(utf8ByteLength("abc")).toBe(3);
+  });
+
+  test("adds targeted edit guidance to the repair request", () => {
+    const repair = buildExtractionRepairText("original prompt", "The edit used metadata");
+    expect(repair).toContain("original prompt");
+    expect(repair).toContain("previous answer could not be used: The edit used metadata");
+    expect(repair).toContain("copy old_text verbatim from a topic's body section only");
+    expect(repair).toContain("leave edits empty");
   });
 });

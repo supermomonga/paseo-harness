@@ -54,3 +54,4 @@
 * [54. Bundle a Fireworks Nexus route with its plan usage](0054-bundle-a-fireworks-nexus-route-with-its-plan-usage.md)
 * [55. Turn background memory extraction off by default](0055-turn-background-memory-extraction-off-by-default.md)
 * [56. Give new Fireworks Nexus models their known family's reasoning levels](0056-give-new-fireworks-nexus-models-their-known-family-s-reasoning-levels.md)
+* [57. Separate auto-memory metadata from the body in extraction prompts](0057-separate-auto-memory-metadata-from-the-body-in-extraction-prompts.md)
