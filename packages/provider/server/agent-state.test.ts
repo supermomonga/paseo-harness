@@ -43,7 +43,15 @@ describe("agent UI state", () => {
         projectKey: "--project-0123456789--",
         extraction: {
           running: false,
-          last: { at: "2026-12-20T00:00:00.000Z", outcome: "error", message: "The extraction model request failed." },
+          last: {
+            at: "2026-12-20T00:00:00.000Z",
+            outcome: "error",
+            message: "The extraction model request failed.",
+            attempts: 2,
+            finish: "max-tokens",
+            droppedTurns: { from: 1, to: 2 },
+            usage: { inputTokens: 10, outputTokens: 20, reasoningTokens: 5 },
+          },
           error: "The extraction model request failed.",
         },
       },

@@ -41,6 +41,7 @@ export const MemoryExtractionUsageSchema = z.object({
   inputTokens: z.number().int().nonnegative(),
   outputTokens: z.number().int().nonnegative(),
   cachedTokens: z.number().int().nonnegative().optional(),
+  reasoningTokens: z.number().int().nonnegative().optional(),
 });
 
 export const MemoryExtractionOutcomeSchema = z.object({
@@ -49,6 +50,14 @@ export const MemoryExtractionOutcomeSchema = z.object({
   message: z.string().optional(),
   saved: z.array(z.string()).optional(),
   usage: MemoryExtractionUsageSchema.optional(),
+  attempts: z.number().int().nonnegative().optional(),
+  finish: z.string().optional(),
+  droppedTurns: z
+    .object({
+      from: z.number().int().nonnegative(),
+      to: z.number().int().nonnegative(),
+    })
+    .optional(),
 });
 
 export const MemoryExtractionStateSchema = z.object({

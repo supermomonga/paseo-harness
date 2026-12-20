@@ -68,9 +68,15 @@ export interface MemoryExtractionUsage {
   inputTokens: number;
   outputTokens: number;
   cachedTokens?: number;
+  reasoningTokens?: number;
 }
 
 export type MemoryExtractionOutcomeKind = "saved" | "nothing" | "skipped" | "error";
+
+export interface MemoryExtractionDroppedTurns {
+  from: number;
+  to: number;
+}
 
 export interface MemoryExtractionOutcome {
   at: string;
@@ -78,7 +84,37 @@ export interface MemoryExtractionOutcome {
   message?: string;
   saved?: string[];
   usage?: MemoryExtractionUsage;
+  attempts?: number;
+  finish?: string;
+  droppedTurns?: MemoryExtractionDroppedTurns;
 }
+
+export interface MemoryExtractionEditChange {
+  readonly old_text: string;
+  readonly new_text: string;
+}
+
+export interface ExtractionCreateOperation extends MemoryTopicFields {
+  readonly op: "create";
+}
+
+export interface ExtractionEditOperation {
+  readonly op: "edit";
+  readonly name: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly type?: MemoryType;
+  readonly edits: readonly MemoryExtractionEditChange[];
+}
+
+export interface ExtractionReplaceOperation extends MemoryTopicFields {
+  readonly op: "replace";
+}
+
+export type MemoryExtractionOperation =
+  | ExtractionCreateOperation
+  | ExtractionEditOperation
+  | ExtractionReplaceOperation;
 
 export const MEMORY_EXTRACTION_CONFLICT_MESSAGE = "Auto memory changed while the extraction was running.";
 
@@ -117,8 +153,11 @@ export interface MemoryIndexSnapshot {
 export const EXTRACTION_MAX_TURN_BYTES = 16_000;
 export const EXTRACTION_MAX_INDEX_BYTES = 8_000;
 export const EXTRACTION_MAX_EXISTING_BODY_BYTES = 16_000;
-export const EXTRACTION_MAX_OUTPUT_TOKENS = 2_048;
-export const EXTRACTION_MAX_OPERATIONS = 16;
+export const EXTRACTION_MAX_OUTPUT_TOKENS = 4_096;
+export const EXTRACTION_MAX_OPERATIONS = 4;
+export const EXTRACTION_MAX_WRITE_BYTES = 6_000;
+export const EXTRACTION_MAX_RESULT_BODY_BYTES = 8_000;
+export const EXTRACTION_MAX_REPLACE_BODY_BYTES = 2_000;
 
 const MEMORY_NAME = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u;
 const RESERVED_MEMORY_NAMES = new Set([

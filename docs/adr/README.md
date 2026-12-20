@@ -50,3 +50,4 @@
 * [50. Warn before archiving about running dsh background jobs and standalone workspace auto memory](0050-warn-before-archiving-about-running-dsh-jobs-and-standalone-workspace-auto-memory.md)
 * [51. Show the auto-save chat footer card only for failures and conflicts](0051-show-the-auto-save-chat-footer-card-only-for-failures-and-conflicts.md)
 * [52. Show the current model provider's quota in the context-window popup](0052-show-the-current-model-provider-s-quota-in-the-context-window-popup.md)
+* [53. Extract auto memory with edit operations and a range cursor](0053-extract-auto-memory-with-edit-operations-and-a-range-cursor.md)

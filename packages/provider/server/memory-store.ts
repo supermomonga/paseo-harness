@@ -4,6 +4,9 @@ import { dirname, join, resolve } from "node:path";
 import {
   DEFAULT_MEMORY_SETTINGS,
   EXTRACTION_MAX_OPERATIONS,
+  EXTRACTION_MAX_REPLACE_BODY_BYTES,
+  EXTRACTION_MAX_RESULT_BODY_BYTES,
+  EXTRACTION_MAX_WRITE_BYTES,
   MEMORY_INDEX_NAME,
   MEMORY_MAX_TOPICS,
   MEMORY_TOPIC_MAX_BYTES,
@@ -15,6 +18,8 @@ import {
   renderMemoryIndex,
   renderMemoryMarkdown,
   truncateMemoryIndex,
+  utf8ByteLength,
+  type MemoryExtractionOperation,
   type MemoryExtractionOutcome,
   type MemoryIndexSnapshot,
   type MemoryProjectState,
@@ -295,6 +300,29 @@ export async function readMemoryProjectState(project: MemoryProject): Promise<Me
               ...(typeof (value.usage as Record<string, unknown>).cachedTokens === "number"
                 ? { cachedTokens: (value.usage as Record<string, unknown>).cachedTokens as number }
                 : {}),
+              ...(typeof (value.usage as Record<string, unknown>).reasoningTokens === "number"
+                ? { reasoningTokens: (value.usage as Record<string, unknown>).reasoningTokens as number }
+                : {}),
+            },
+          }
+        : {}),
+      ...(typeof value.attempts === "number" && Number.isInteger(value.attempts) && value.attempts >= 0
+        ? { attempts: value.attempts }
+        : {}),
+      ...(typeof value.finish === "string" ? { finish: value.finish } : {}),
+      ...(value.droppedTurns !== null &&
+      typeof value.droppedTurns === "object" &&
+      !Array.isArray(value.droppedTurns) &&
+      typeof (value.droppedTurns as Record<string, unknown>).from === "number" &&
+      typeof (value.droppedTurns as Record<string, unknown>).to === "number" &&
+      Number.isInteger((value.droppedTurns as Record<string, unknown>).from) &&
+      Number.isInteger((value.droppedTurns as Record<string, unknown>).to) &&
+      ((value.droppedTurns as Record<string, unknown>).from as number) >= 0 &&
+      ((value.droppedTurns as Record<string, unknown>).to as number) >= 0
+        ? {
+            droppedTurns: {
+              from: (value.droppedTurns as Record<string, unknown>).from as number,
+              to: (value.droppedTurns as Record<string, unknown>).to as number,
             },
           }
         : {}),
@@ -604,47 +632,173 @@ export async function deleteMemoryTopic(project: MemoryProject, input: DeleteMem
   });
 }
 
-export interface ExtractionUpsert extends MemoryTopicFields {}
-
 export interface ExtractionApplyResult extends MemoryMutationResult {
   readonly changed: string[];
   readonly unchanged: string[];
 }
 
+function checkExtractionResultBody(name: string, body: string): void {
+  const bytes = utf8ByteLength(body);
+  if (bytes > EXTRACTION_MAX_RESULT_BODY_BYTES) {
+    throw new MemoryStoreError(
+      "LIMIT",
+      `The memory "${name}" would be ${bytes} bytes after extraction, over the ${EXTRACTION_MAX_RESULT_BODY_BYTES}-byte extraction limit. Delete stale details and try again.`,
+    );
+  }
+}
+
+function validateExtractionOperations(operations: readonly MemoryExtractionOperation[]): void {
+  if (operations.length > EXTRACTION_MAX_OPERATIONS) {
+    throw new MemoryStoreError("INVALID", `At most ${EXTRACTION_MAX_OPERATIONS} operations can be applied at once.`);
+  }
+  const names = new Set<string>();
+  let writeBytes = 0;
+  for (const operation of operations) {
+    if (operation.op !== "create" && operation.op !== "edit" && operation.op !== "replace") {
+      throw new MemoryStoreError("INVALID", 'Each extraction operation needs an "op" of "create", "edit", or "replace".');
+    }
+    const problem = memoryNameProblem(operation.name);
+    if (problem !== undefined) throw new MemoryStoreError("INVALID_NAME", problem);
+    if (names.has(operation.name)) {
+      throw new MemoryStoreError("INVALID", `The extraction returned "${operation.name}" more than once.`);
+    }
+    names.add(operation.name);
+    if (operation.op === "create" || operation.op === "replace") {
+      writeBytes += utf8ByteLength(operation.body);
+      continue;
+    }
+    if (!Array.isArray(operation.edits) || operation.edits.length === 0) {
+      throw new MemoryStoreError("INVALID", `The edit for "${operation.name}" needs a non-empty edits array.`);
+    }
+    for (const change of operation.edits) {
+      if (
+        change === null ||
+        typeof change !== "object" ||
+        typeof change.old_text !== "string" ||
+        typeof change.new_text !== "string" ||
+        change.old_text === ""
+      ) {
+        throw new MemoryStoreError("INVALID", `Each edit for "${operation.name}" needs non-empty old_text and string new_text.`);
+      }
+      writeBytes += utf8ByteLength(change.new_text);
+    }
+  }
+  if (writeBytes > EXTRACTION_MAX_WRITE_BYTES) {
+    throw new MemoryStoreError(
+      "LIMIT",
+      `The extraction may add or replace at most ${EXTRACTION_MAX_WRITE_BYTES} bytes of memory content per response.`,
+    );
+  }
+}
+
 /**
- * Apply extraction upserts only when memory is still at the snapshot the extraction read, folding
- * every validation and index check into one locked transaction.
+ * Apply extraction operations against the per-topic versions the extraction saw. Unrelated topics
+ * may change meanwhile; only each target topic's version is checked. Every validation, edit,
+ * limit, and index check runs before the first write, so the transaction stays all-or-nothing.
  */
 export async function applyExtractionChanges(
   project: MemoryProject,
-  snapshot: string,
-  upserts: readonly ExtractionUpsert[],
+  baseVersions: ReadonlyMap<string, string | null>,
+  operations: readonly MemoryExtractionOperation[],
 ): Promise<ExtractionApplyResult> {
-  if (upserts.length > EXTRACTION_MAX_OPERATIONS) {
-    throw new MemoryStoreError("INVALID", `At most ${EXTRACTION_MAX_OPERATIONS} memories can be saved at once.`);
-  }
-  const normalized: MemoryTopicFields[] = [];
-  const names = new Set<string>();
-  for (const input of upserts) {
-    const problem = memoryNameProblem(input.name);
-    if (problem !== undefined) throw new MemoryStoreError("INVALID_NAME", problem);
-    if (names.has(input.name)) throw new MemoryStoreError("INVALID", `The extraction returned "${input.name}" more than once.`);
-    names.add(input.name);
-    normalized.push(normalizeFields(input));
-  }
+  validateExtractionOperations(operations);
   return withProjectLock(project, async () => {
     await ensureMemoryProject(project);
     const stored = await loadStoredTopics(project);
-    if (snapshotOf(stored) !== snapshot) {
-      throw new MemoryStoreError("CONFLICT", "Auto memory changed while the extraction was running.");
-    }
     const changed: string[] = [];
     const unchanged: string[] = [];
     const next = new Map(stored);
     const pending = new Map<string, string>();
     const now = new Date().toISOString();
-    for (const fields of normalized) {
-      const existing = stored.get(fields.name);
+    for (const operation of operations) {
+      const baseVersion = baseVersions.get(operation.name);
+      const existing = stored.get(operation.name);
+      const path = join(project.projectDir, `${operation.name}.md`);
+      let fields: MemoryTopicFields;
+      if (operation.op === "create") {
+        if (baseVersion !== undefined && baseVersion !== null) {
+          throw new MemoryStoreError(
+            "EXISTS",
+            `A memory named "${operation.name}" already exists. Use edit or replace instead of create.`,
+          );
+        }
+        if (existing !== undefined || (await lstat(path).catch(() => undefined)) !== undefined) {
+          throw new MemoryStoreError(
+            "EXISTS",
+            `A memory named "${operation.name}" already exists. Use edit or replace instead of create.`,
+          );
+        }
+        fields = normalizeFields(operation);
+        checkExtractionResultBody(operation.name, fields.body);
+      } else {
+        if (typeof baseVersion !== "string") {
+          throw new MemoryStoreError(
+            "NOT_FOUND",
+            `The memory "${operation.name}" was not available for update in this extraction.`,
+          );
+        }
+        if (existing === undefined) {
+          throw new MemoryStoreError(
+            "CONFLICT",
+            `The memory "${operation.name}" changed or was removed while the extraction was running.`,
+          );
+        }
+        if (existing.summary.version !== baseVersion) {
+          throw new MemoryStoreError("CONFLICT", "Auto memory changed while the extraction was running.");
+        }
+        if (operation.op === "replace") {
+          if (utf8ByteLength(existing.detail.body) > EXTRACTION_MAX_REPLACE_BODY_BYTES) {
+            throw new MemoryStoreError(
+              "INVALID",
+              `Use edit operations for "${operation.name}"; replace is only allowed when the current body is at most ${EXTRACTION_MAX_REPLACE_BODY_BYTES} bytes.`,
+            );
+          }
+          fields = normalizeFields(operation);
+          checkExtractionResultBody(operation.name, fields.body);
+        } else {
+          const replaceUnique = (body: string, change: { old_text: string; new_text: string }): string => {
+            const first = body.indexOf(change.old_text);
+            if (first < 0) {
+              throw new MemoryStoreError(
+                "INVALID",
+                `The edit for "${operation.name}" could not find old_text; copy an exact passage from the current body.`,
+              );
+            }
+            if (body.indexOf(change.old_text, first + change.old_text.length) >= 0) {
+              throw new MemoryStoreError(
+                "INVALID",
+                `The edit for "${operation.name}" matched old_text more than once; include more surrounding text.`,
+              );
+            }
+            return `${body.slice(0, first)}${change.new_text}${body.slice(first + change.old_text.length)}`;
+          };
+          const baseBody = existing.detail.body;
+          // Each old_text must match the base version exactly once; overlapping or repeated
+          // passages are rejected before any replacement is applied.
+          for (const change of operation.edits) replaceUnique(baseBody, { old_text: change.old_text, new_text: change.old_text });
+          let body = baseBody;
+          for (const change of operation.edits) {
+            body = replaceUnique(body, change);
+          }
+          try {
+            fields = normalizeFields({
+              name: operation.name,
+              ...(operation.title !== undefined
+                ? { title: operation.title }
+                : existing.detail.title !== undefined
+                  ? { title: existing.detail.title }
+                  : {}),
+              description: operation.description !== undefined ? operation.description : existing.detail.description,
+              type: operation.type !== undefined ? operation.type : existing.detail.type,
+              body,
+            });
+          } catch (error) {
+            if (error instanceof MemoryStoreError) throw error;
+            throw new MemoryStoreError("INVALID", error instanceof Error ? error.message : String(error));
+          }
+          checkExtractionResultBody(operation.name, fields.body);
+        }
+      }
       if (
         existing !== undefined &&
         existing.summary.title === fields.title &&
@@ -652,7 +806,7 @@ export async function applyExtractionChanges(
         existing.summary.type === fields.type &&
         existing.detail.body === fields.body
       ) {
-        unchanged.push(fields.name);
+        unchanged.push(operation.name);
         continue;
       }
       const markdown = renderMemoryMarkdown(
@@ -675,7 +829,7 @@ export async function applyExtractionChanges(
         bytes: Buffer.byteLength(markdown, "utf8"),
       });
       next.set(fields.name, {
-        file: join(project.projectDir, `${fields.name}.md`),
+        file: path,
         summary,
         detail: { ...summary, body: fields.body },
         unknownTop: existing?.unknownTop ?? [],
