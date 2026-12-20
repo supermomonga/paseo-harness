@@ -80,4 +80,35 @@ describe("the catalog revision", () => {
     await write("k2", 5, "Mistral Large 4", 262_144);
     expect(await catalogRevision(home, "1")).not.toBe(resized);
   });
+
+  test("follows Fireworks Nexus's key, plan, and coding models, not when they were read", async () => {
+    home = await mkdtemp(join(tmpdir(), "ph-revision-"));
+    const cache = join(home, "cache", "paseo-harness");
+    await mkdir(cache, { recursive: true });
+    const write = (key: string, fetchedAt: number, allowModelChoice: boolean, ids: string[]) =>
+      writeFile(
+        join(cache, "fireworks-nexus-catalog.json"),
+        JSON.stringify({
+          format: 1,
+          key,
+          fetchedAt,
+          plan: { tier: "PRO", state: "ACTIVE", catalogTier: "PRO", allowModelChoice },
+          models: ids.map((id) => ({ id, name: id })),
+        }),
+      );
+    const none = await catalogRevision(home, "1");
+    await write("k1", 1, false, ["auto"]);
+    const first = await catalogRevision(home, "1");
+    expect(first).not.toBe(none);
+    await write("k1", 2, false, ["auto"]);
+    expect(await catalogRevision(home, "1")).toBe(first);
+    await write("k1", 3, true, ["auto", "glm-latest"]);
+    const opened = await catalogRevision(home, "1");
+    expect(opened).not.toBe(first);
+    await write("k1", 4, true, ["auto", "glm-latest", "kimi-k3"]);
+    const more = await catalogRevision(home, "1");
+    expect(more).not.toBe(opened);
+    await write("k2", 5, true, ["auto", "glm-latest", "kimi-k3"]);
+    expect(await catalogRevision(home, "1")).not.toBe(more);
+  });
 });

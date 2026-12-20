@@ -849,3 +849,226 @@ describe("Mistral Vibe", () => {
     expect(mistralUsage({ api_budget: { usage_percentage: 10, initial_budget: 10 } }, { plan_name: "TEAM", enterprise: true }, "api").planLabel).toBe("Enterprise");
   });
 });
+
+describe("Fireworks Nexus", () => {
+  const plans = (tier: string, state: string, allowModelChoice: boolean) => ({
+    nexusPlans: [{ tier, state, allowModelChoice, currentPeriodStartTime: "2026-12-20T00:00:00Z", currentPeriodEndTime: "2026-12-28T00:00:00Z" }],
+  });
+  const catalog = {
+    data: [
+      {
+        id: "accounts/fireworks/models/deepseek-v4p1-flash",
+        object: "model",
+        serverless_mode: "standard",
+        inference_geo: "global",
+        display_name: "DeepSeek V4.1 Flash",
+        context_length: 1_048_576,
+        input_modalities: ["text", "image"],
+        pricing: [
+          { sku: "LLM input tokens (cached)", amount: "0.006", unit: "1M tokens" },
+          { sku: "LLM input tokens (uncached)", amount: "0.3", unit: "1M tokens" },
+          { sku: "LLM output tokens", amount: "1.2", unit: "1M tokens" },
+        ],
+        created: 1789019014,
+      },
+      {
+        id: "accounts/fireworks/models/deepseek-v4p1-flash-1017",
+        object: "model",
+        serverless_mode: "standard",
+        inference_geo: "global",
+        display_name: "DeepSeek V4.1 Flash 1017",
+        context_length: 1_048_576,
+        input_modalities: ["text", "image"],
+        aliases: ["accounts/fireworks/routers/deepseek-flash-latest"],
+        pricing: [{ sku: "LLM input tokens (uncached)", amount: "0.3", unit: "1M tokens" }, { sku: "LLM output tokens", amount: "1.2", unit: "1M tokens" }],
+        created: 1790000000,
+      },
+      {
+        id: "accounts/fireworks/models/glm-5p3",
+        object: "model",
+        serverless_mode: "standard",
+        inference_geo: "global",
+        display_name: "GLM-5.3",
+        context_length: 1_048_576,
+        input_modalities: ["text"],
+        aliases: ["accounts/fireworks/routers/glm-latest"],
+        pricing: [
+          { sku: "LLM input tokens (cached)", amount: "0.26", unit: "1M tokens" },
+          { sku: "LLM input tokens (uncached)", amount: "1.4", unit: "1M tokens" },
+          { sku: "LLM output tokens", amount: "4.4", unit: "1M tokens" },
+        ],
+        created: 1789000000,
+      },
+      {
+        id: "accounts/fireworks/models/glm-5p3",
+        object: "model",
+        serverless_mode: "fast",
+        inference_geo: "global",
+        display_name: "GLM-5.3",
+        context_length: 1_048_576,
+        input_modalities: ["text"],
+        usage_identifier: "accounts/fireworks/routers/glm-5p3-fast",
+        aliases: ["accounts/fireworks/routers/glm-fast-latest"],
+        pricing: [{ sku: "LLM input tokens (uncached)", amount: "2.1", unit: "1M tokens" }, { sku: "LLM output tokens", amount: "6.6", unit: "1M tokens" }],
+        created: 1789000000,
+      },
+      {
+        id: "accounts/fireworks/models/minimax-m4",
+        object: "model",
+        serverless_mode: "standard",
+        inference_geo: "global",
+        display_name: "MiniMax M4",
+        context_length: 1_048_576,
+        input_modalities: ["text", "image"],
+        pricing: [{ sku: "LLM input tokens (uncached)", amount: "0.8", unit: "1M tokens" }, { sku: "LLM output tokens", amount: "3.1", unit: "1M tokens" }],
+        created: 1791000000,
+      },
+      { id: "firerouter/auto", object: "model", kind: "router", usage_identifier: "auto", display_name: "FireRouter Auto" },
+    ],
+  };
+
+  test("reads the account's plan and limits the picker to Nexus Auto on plans without model choice", async () => {
+    const { parseNexusPlans, planLimitsToAuto } = await import("./fireworks-nexus.js");
+    expect(parseNexusPlans(plans("PRO", "ACTIVE", true))).toEqual({ tier: "PRO", state: "ACTIVE", catalogTier: "PRO", allowModelChoice: true });
+    expect(parseNexusPlans(plans("PRO", "ACTIVE", false))).toEqual({ tier: "PRO", state: "ACTIVE", catalogTier: "PRO", allowModelChoice: false });
+    expect(parseNexusPlans({ nexusPlans: [{ tier: "TEAMS", state: "ENDED" }, { tier: "PRO", state: "ACTIVE", allowModelChoice: true }] })).toMatchObject({
+      tier: "PRO",
+      catalogTier: "PRO",
+      allowModelChoice: true,
+    });
+    expect(parseNexusPlans({ nexusPlans: [] })).toEqual({ tier: "", state: "", catalogTier: "", allowModelChoice: false });
+    expect(() => parseNexusPlans({})).toThrow(/no nexusPlans array/);
+    expect(planLimitsToAuto(parseNexusPlans(plans("PRO", "ACTIVE", false)))).toBe(true);
+    expect(planLimitsToAuto(parseNexusPlans(plans("TEAMS", "ACTIVE", false)))).toBe(true);
+    expect(planLimitsToAuto(parseNexusPlans(plans("PRO", "ACTIVE", true)))).toBe(false);
+    expect(planLimitsToAuto(parseNexusPlans(plans("ENTERPRISE", "ACTIVE", false)))).toBe(false);
+    expect(planLimitsToAuto(parseNexusPlans({ nexusPlans: [] }))).toBe(false);
+    expect(planLimitsToAuto(undefined)).toBe(true);
+  });
+
+  test("reads the coding catalog, its aliases and mode routers, pricing, and capabilities", async () => {
+    const { parseNexusCatalog, AUTO_MODEL, availableModels } = await import("./fireworks-nexus.js");
+    const parsed = parseNexusCatalog(catalog, "fw_live_key", 1);
+    expect(parsed.key).not.toContain("fw_live_key");
+    expect(parsed.models.map((model) => model.id)).toEqual([
+      "deepseek-flash-latest",
+      "glm-latest",
+      "glm-fast-latest",
+      "minimax-m4",
+      "deepseek-v4p1-flash-1017",
+      "deepseek-v4p1-flash",
+      "glm-5p3",
+      "glm-5p3-fast",
+    ]);
+    const byId = new Map(parsed.models.map((model) => [model.id, model]));
+    expect(byId.get("glm-5p3")).toMatchObject({
+      name: "GLM-5.3",
+      contextWindow: 1_048_576,
+      input: ["text"],
+      cost: { input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite: 0 },
+    });
+    expect(byId.get("minimax-m4")).toMatchObject({
+      name: "MiniMax M4",
+      input: ["text", "image"],
+      cost: { input: 0.8, output: 3.1 },
+      reasoning: true,
+      efforts: ["low", "medium", "high"],
+    });
+    expect(byId.get("glm-fast-latest")?.cost).toMatchObject({ input: 2.1, output: 6.6 });
+    // Nexus Auto is a static entry, not the catalog's router row, and leads the served list.
+    expect(parsed.models.some((model) => model.id === "auto")).toBe(false);
+    expect(availableModels(undefined)).toEqual([AUTO_MODEL]);
+    expect(availableModels({ ...parsed, plan: { tier: "PRO", state: "ACTIVE", catalogTier: "PRO", allowModelChoice: true } }).map((model) => model.id)).toEqual([
+      "auto",
+      ...parsed.models.map((model) => model.id),
+    ]);
+    expect(availableModels({ ...parsed, plan: { tier: "PRO", state: "ACTIVE", catalogTier: "PRO", allowModelChoice: false } }).map((model) => model.id)).toEqual(["auto"]);
+    expect(() => parseNexusCatalog({ object: "list" }, "k")).toThrow(/no data array/);
+  });
+
+  test("builds pi-ai models for Nexus Auto, known Fireworks models, and unknown new ones", async () => {
+    const { AUTO_MODEL, nexusPiModel, nexusThinkingLevelMap, parseNexusCatalog } = await import("./fireworks-nexus.js");
+    const parsed = parseNexusCatalog(catalog, "k", 1);
+    const byId = new Map(parsed.models.map((model) => [model.id, nexusPiModel(model)]));
+    const auto = nexusPiModel(AUTO_MODEL);
+    expect(auto).toMatchObject({
+      id: "auto",
+      name: "Nexus Auto",
+      provider: "fireworks-nexus",
+      api: "openai-completions",
+      baseUrl: "https://api.fireworks.ai/inference/v1",
+      contextWindow: 1_048_575,
+      maxTokens: 131_072,
+      input: ["text", "image"],
+      reasoning: true,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      compat: {
+        supportsStore: false,
+        supportsDeveloperRole: false,
+        supportsReasoningEffort: true,
+        maxTokensField: "max_tokens",
+        requiresReasoningContentOnAssistantMessages: true,
+        thinkingFormat: "openai",
+      },
+    });
+    expect(auto.thinkingLevelMap).toEqual({ off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" });
+    // Known models keep pi-ai's Fireworks wire and compatibility flags; unknown ones use Chat Completions.
+    expect(byId.get("deepseek-flash-latest")).toMatchObject({ provider: "fireworks-nexus", api: "anthropic-messages", baseUrl: "https://api.fireworks.ai/inference" });
+    expect(byId.get("glm-latest")).toMatchObject({ provider: "fireworks-nexus", api: "openai-completions", baseUrl: "https://api.fireworks.ai/inference/v1" });
+    expect(byId.get("glm-latest")?.compat).toMatchObject({ supportsStore: false, sendSessionAffinityHeaders: true });
+    expect(byId.get("minimax-m4")).toMatchObject({
+      provider: "fireworks-nexus",
+      api: "openai-completions",
+      baseUrl: "https://api.fireworks.ai/inference/v1",
+      contextWindow: 1_048_576,
+      maxTokens: 131_072,
+      input: ["text", "image"],
+      reasoning: true,
+      compat: { supportsStore: false, supportsReasoningEffort: true, maxTokensField: "max_tokens" },
+    });
+    expect(byId.get("minimax-m4")?.thinkingLevelMap).toEqual({ off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: null, max: null });
+    expect(nexusThinkingLevelMap({ efforts: ["none", "low", "high"] })).toEqual({
+      off: "none",
+      minimal: null,
+      low: "low",
+      medium: null,
+      high: "high",
+      xhigh: null,
+      max: null,
+    });
+  });
+
+  test("reads the monthly and 5-hour usage windows, plan label, and reset times", async () => {
+    const { fireworksNexusUsage, quotaSupported } = await import("./quota.js");
+    const usage = {
+      monthly: { usedPercent: 0.0350985, startTime: "2026-12-20T00:00:00Z", endTime: "2026-12-28T00:00:00Z" },
+      rollingWindow: { usedPercent: 0.1754925, startTime: "2026-12-20T11:38:09Z", endTime: "2026-12-20T16:38:09Z" },
+      overageStatus: "OVERAGE_STATUS_DISABLED",
+    };
+    expect(fireworksNexusUsage(usage, plans("PRO", "ACTIVE", true))).toEqual({
+      planLabel: "Pro",
+      windows: [
+        { id: "monthly", label: "Monthly limit", shortLabel: "mo", usedPct: 0.0350985, limited: false, resetsAt: "2026-12-28T00:00:00.000Z" },
+        { id: "rolling", label: "5-hour limit", shortLabel: "5h", usedPct: 0.1754925, limited: false, resetsAt: "2026-12-20T16:38:09.000Z", durationSeconds: 18_000 },
+      ],
+    });
+    expect(fireworksNexusUsage({ ...usage, monthly: { usedPercent: 100.2 }, rollingWindow: { usedPercent: 100 } }, plans("TEAMS", "ACTIVE", false))).toMatchObject({
+      planLabel: "Team",
+      windows: [{ id: "monthly", usedPct: 100, limited: true }, { id: "rolling", usedPct: 100, limited: true }],
+    });
+    expect(fireworksNexusUsage({ ...usage, overageStatus: "OVERAGE_STATUS_ACTIVE", monthly: { usedPercent: 120 } }, plans("ENTERPRISE", "ACTIVE", false))).toMatchObject({
+      planLabel: "Enterprise",
+      windows: [{ id: "monthly", usedPct: 100, limited: false }, { id: "rolling", limited: false }],
+    });
+    expect(fireworksNexusUsage({ monthly: { usedPercent: 12.5 } })).toEqual({
+      windows: [{ id: "monthly", label: "Monthly limit", shortLabel: "mo", usedPct: 12.5, limited: false }],
+    });
+    expect(fireworksNexusUsage(usage, { nexusPlans: "bad" })).toEqual({
+      windows: [
+        { id: "monthly", label: "Monthly limit", shortLabel: "mo", usedPct: 0.0350985, limited: false, resetsAt: "2026-12-28T00:00:00.000Z" },
+        { id: "rolling", label: "5-hour limit", shortLabel: "5h", usedPct: 0.1754925, limited: false, resetsAt: "2026-12-20T16:38:09.000Z", durationSeconds: 18_000 },
+      ],
+    });
+    expect(quotaSupported("fireworks-nexus")).toBe(true);
+  });
+});

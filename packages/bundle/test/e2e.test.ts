@@ -168,6 +168,7 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
           DEEPSEEK_BASE_URL: `${baseURL}/v1`,
           PASEO_HARNESS_COMMANDCODE_CATALOG: "off",
           PASEO_HARNESS_EXPLABS_CATALOG: "off",
+          PASEO_HARNESS_FIREWORKS_NEXUS_CATALOG: "off",
           PASEO_HARNESS_SAKURA_CATALOG: "off",
           PASEO_HARNESS_MISTRAL_VIBE_CATALOG: "off",
         },
@@ -277,6 +278,12 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       active: true,
       apiKeyEnv: "MISTRAL_VIBE_API_KEY",
     });
+    expect(before.value.rows.find((row: { provider: string }) => row.provider === "fireworks-nexus")).toMatchObject({
+      displayName: "Fireworks Nexus",
+      settingsNs: "llm-fireworks-nexus",
+      active: true,
+      apiKeyEnv: "FIREWORKS_NEXUS_API_KEY",
+    });
     const sakuraModels = await admin({ kind: "route.models", provider: "sakura-ai-engine" });
     expect(sakuraModels.ok).toBe(true);
     expect(sakuraModels.value.models.map((model: { id: string }) => model.id)).toEqual([
@@ -299,6 +306,9 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       "zai-glm-5-3-flash-vibe-free",
       "deepseek-v4-1-flash-1017",
     ]);
+    const nexusModels = await admin({ kind: "route.models", provider: "fireworks-nexus" });
+    expect(nexusModels.ok).toBe(true);
+    expect(nexusModels.value.models.map((model: { id: string }) => model.id)).toEqual(["auto"]);
 
     const keyed = await admin({ kind: "models.apply", steps: [{ kind: "credential.set", ref: "DEEPSEEK_API_KEY", value: "sk-test-123456" }], versions: {} });
     expect(keyed.ok).toBe(true);
@@ -1521,6 +1531,7 @@ rl.on("line", (line) => {
     DEEPSEEK_BASE_URL: `${baseURL}/v1`,
     PASEO_HARNESS_COMMANDCODE_CATALOG: "off",
     PASEO_HARNESS_EXPLABS_CATALOG: "off",
+    PASEO_HARNESS_FIREWORKS_NEXUS_CATALOG: "off",
     PASEO_HARNESS_SAKURA_CATALOG: "off",
     PASEO_HARNESS_MISTRAL_VIBE_CATALOG: "off",
   });

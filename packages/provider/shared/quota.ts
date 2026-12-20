@@ -11,6 +11,7 @@ export const QUOTA_PROVIDERS: Readonly<Record<string, { label: string; defaultIn
   explabs: { label: "Experiential Labs", defaultIntervalMinutes: 10 },
   mistral: { label: "Mistral", defaultIntervalMinutes: 10 },
   "mistral-vibe": { label: "Mistral Vibe", defaultIntervalMinutes: 10 },
+  "fireworks-nexus": { label: "Fireworks Nexus", defaultIntervalMinutes: 10 },
 };
 
 export const quotaSupported = (provider: string): boolean => Object.hasOwn(QUOTA_PROVIDERS, provider);

@@ -24,7 +24,7 @@ export function RouteModelList({
   disabled,
   theme,
 }: {
-  /** The route: commandcode, explabs, sakura-ai-engine, or mistral-vibe. */
+  /** The route: commandcode, explabs, sakura-ai-engine, mistral-vibe, or fireworks-nexus. */
   provider: string;
   /** The chosen model IDs; empty lists every model the plan includes. */
   chosen: readonly string[];
@@ -45,8 +45,9 @@ export function RouteModelList({
   const gated = provider === "commandcode";
   const sakura = provider === "sakura-ai-engine";
   const vibe = provider === "mistral-vibe";
-  const listed = sakura || vibe;
-  const label = gated ? "Command Code" : sakura ? "Sakura AI Engine" : vibe ? "Mistral Vibe" : "Experiential Labs";
+  const nexus = provider === "fireworks-nexus";
+  const listed = sakura || vibe || nexus;
+  const label = gated ? "Command Code" : sakura ? "Sakura AI Engine" : vibe ? "Mistral Vibe" : nexus ? "Fireworks Nexus" : "Experiential Labs";
   const possessive = `${label}${label.endsWith("s") ? "'" : "'s"}`;
 
   const load = async (key: string): Promise<RouteModelsView | undefined> => {
@@ -115,7 +116,9 @@ export function RouteModelList({
             ? `Paseo's model list shows the ${label} models that support tool calls. Choose models to list only those, in the order shown here.`
             : vibe
               ? `Paseo's model list shows the models in Mistral Vibe's catalog. Choose models to list only those, in the order shown here.`
-              : `Paseo's model list shows every model your ${label} key may call. Choose models to list only those, in the order shown here.`
+              : nexus
+                ? `Paseo's model list shows Nexus Auto and, when your Nexus plan allows choosing open models, Fireworks' coding models. Choose models to list only those, in the order shown here.`
+                : `Paseo's model list shows every model your ${label} key may call. Choose models to list only those, in the order shown here.`
       }
       theme={theme}
     >
@@ -137,7 +140,9 @@ export function RouteModelList({
                   ? `These are the ${label} models. Checked models make up Paseo's list.`
                   : vibe
                     ? "These are the Mistral Vibe models. Checked models make up Paseo's list."
-                    : "These are the models your key may call. Checked models make up Paseo's list."
+                    : nexus
+                      ? "These are the Fireworks Nexus models. Checked models make up Paseo's list."
+                      : "These are the models your key may call. Checked models make up Paseo's list."
             }
             onChange={setPicker}
             onAdopt={() => {

@@ -3,6 +3,11 @@ import type { RouteModels } from "../../provider/server/protocol.js";
 import { fetchPlan, loadCatalog, loadPlan, planIncludes, planName, type PlanReading } from "./commandcode-catalog.js";
 import { loadExplabsCatalog } from "./explabs-catalog.js";
 import {
+  availableModels as availableNexusModels,
+  KEY_REFS as FIREWORKS_NEXUS_KEY_REFS,
+  loadFireworksNexusCatalog,
+} from "./fireworks-nexus-catalog.js";
+import {
   availableModels as availableVibeModels,
   KEY_REFS as MISTRAL_VIBE_KEY_REFS,
   loadMistralVibeCatalog,
@@ -85,5 +90,20 @@ export async function mistralVibeModels(ctx: Context, typedKey: string | undefin
   return {
     catalog: true,
     models: availableVibeModels(catalog).map((model) => ({ id: model.id, name: model.name, zdr: true, included: true })),
+  };
+}
+
+/**
+ * Fireworks Nexus's models for the picker (ADR 54): Nexus Auto, plus the coding models the
+ * account's plan allows choosing when the catalog could be read.
+ */
+export async function fireworksNexusModels(ctx: Context, typedKey: string | undefined): Promise<RouteModels> {
+  const log = (message: string) => ctx.logger.warn(`route.models: ${message}`);
+  const typed = typedKey?.trim() || undefined;
+  const key = typed ?? (await profileKey(ctx, "llm-fireworks-nexus", [], FIREWORKS_NEXUS_KEY_REFS));
+  const catalog = key === undefined ? undefined : await loadFireworksNexusCatalog(key, log, { fresh: typed !== undefined });
+  return {
+    catalog: catalog !== undefined,
+    models: availableNexusModels(catalog).map((model) => ({ id: model.id, name: model.name, zdr: true, included: true })),
   };
 }
