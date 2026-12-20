@@ -269,7 +269,7 @@ export function ProviderEditor({
               );
             })}
           </Field>
-        ) : layout === "explabs" || layout === "sakura-ai-engine" || layout === "mistral-vibe" ? null : (
+        ) : layout === "explabs" || layout === "sakura-ai-engine" || layout === "mistral-vibe" || layout === "fireworks-nexus" ? null : (
           <Field label="Base URL" hint={baseUrlHint} theme={theme}>
             <TextBox
               label="Base URL"

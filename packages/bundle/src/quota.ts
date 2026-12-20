@@ -2,6 +2,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import type { QuotaReading, QuotaWindowState } from "../../provider/server/protocol.js";
 import { activePlan, KEY_REFS, planMonthlyCredits, planName, rememberPlan } from "./commandcode-catalog.js";
+import { KEY_REFS as FIREWORKS_NEXUS_KEY_REFS, parseNexusPlans } from "./fireworks-nexus-catalog.js";
 import { proxyRouteHeaders } from "./provider-proxy.js";
 
 /**
@@ -90,6 +91,7 @@ const SOURCES: Record<string, QuotaSource> = {
   },
   mistral: mistralSource("mistral", "api"),
   "mistral-vibe": mistralSource("mistral-vibe", "vibe"),
+  "fireworks-nexus": fireworksNexusSource(),
   commandcode: {
     profile: { ns: "llm-commandcode", path: [] },
     fallbackRefs: KEY_REFS,
@@ -126,6 +128,100 @@ const SOURCES: Record<string, QuotaSource> = {
 };
 
 type MistralScope = "vibe" | "api";
+
+const NEXUS_GATEWAY = "https://api.fireworks.ai";
+const NEXUS_PLAN_LABELS: Record<string, string> = { PRO: "Pro", TEAMS: "Team", ENTERPRISE: "Enterprise" };
+
+/**
+ * Fireworks Nexus's monthly and 5-hour plan usage (ADR 54). The reading keeps the key in dsh's
+ * credential store and asks the gateway for the key's account and user, its plan usage, and its
+ * plan tier. An active overage lets requests continue past the plan limits, so a reached 100% is
+ * not marked as limiting while overage is on.
+ */
+function fireworksNexusSource(): QuotaSource {
+  const route = "fireworks-nexus";
+  return {
+    profile: { ns: "llm-fireworks-nexus", path: [] },
+    fallbackRefs: FIREWORKS_NEXUS_KEY_REFS,
+    async read(key, signal) {
+      const headers = { authorization: `Bearer ${key}`, accept: "application/json", "user-agent": USER_AGENT, ...proxyRouteHeaders(route) };
+      const get = async (path: string): Promise<{ status: number; body: unknown; headers: Headers }> => {
+        const response = await fetch(`${NEXUS_GATEWAY}${path}`, { headers, signal });
+        const text = await response.text();
+        let body: unknown;
+        try {
+          body = JSON.parse(text);
+        } catch {
+          body = undefined;
+        }
+        return { status: response.status, body, headers: response.headers };
+      };
+      const verify = await get("/verifyApiKey");
+      if (verify.status === 401 || verify.status === 403)
+        return { status: "rejected", httpStatus: verify.status, message: errorMessageOf(verify.body) ?? `Fireworks Nexus answered ${verify.status}` };
+      if (verify.status !== 200) return { status: "error", message: errorMessageOf(verify.body) ?? `Fireworks Nexus answered ${verify.status}` };
+      const account = (verify.headers.get("x-fireworks-account-id") ?? "").trim().replace(/^accounts\//u, "");
+      if (account === "") return { status: "error", message: "Fireworks Nexus answered without an account id" };
+      const email = (verify.headers.get("x-fireworks-developer-email") ?? "").trim();
+      let userId: string | undefined;
+      if (email !== "") {
+        const query = new URLSearchParams({ filter: `email="${email}"`, pageSize: "2" });
+        const users = await get(`/v1/accounts/${encodeURIComponent(account)}/users?${query.toString()}`);
+        if (users.status === 401 || users.status === 403)
+          return { status: "rejected", httpStatus: users.status, message: errorMessageOf(users.body) ?? `Fireworks Nexus answered ${users.status}` };
+        if (users.status !== 200) return { status: "error", message: errorMessageOf(users.body) ?? `Fireworks Nexus answered ${users.status}` };
+        const list = (users.body as { users?: unknown } | undefined)?.users;
+        const user = Array.isArray(list)
+          ? list.find((entry): entry is { name: string } => entry !== null && typeof entry === "object" && typeof (entry as { name?: unknown }).name === "string")
+          : undefined;
+        userId = user === undefined ? undefined : /^accounts\/[^/\s]+\/users\/([^/\s]+)$/u.exec(user.name)?.[1];
+      }
+      if (userId === undefined) return { status: "error", message: "Fireworks Nexus could not find the user for this API key" };
+      const [usage, plans] = await Promise.all([
+        get(`/v1/accounts/${encodeURIComponent(account)}/users/${encodeURIComponent(userId)}/nexusPlanUsage`),
+        get(`/v1/accounts/${encodeURIComponent(account)}/nexusPlans?pageSize=10`),
+      ]);
+      if (usage.status === 401 || usage.status === 403)
+        return { status: "rejected", httpStatus: usage.status, message: errorMessageOf(usage.body) ?? `Fireworks Nexus answered ${usage.status}` };
+      if (usage.status !== 200) return { status: "error", message: errorMessageOf(usage.body) ?? `Fireworks Nexus answered ${usage.status}` };
+      return { status: "available", ...fireworksNexusUsage(usage.body, plans.status === 200 ? plans.body : undefined) };
+    },
+  };
+}
+
+/** Fireworks Nexus's plan usage answer as the monthly and 5-hour windows, with the plan tier. */
+export function fireworksNexusUsage(usageBody: unknown, plansBody?: unknown): { windows: QuotaWindowState[]; planLabel?: string } {
+  const root = (unwrap(usageBody) ?? {}) as Record<string, unknown>;
+  const overageActive = root.overageStatus === "OVERAGE_STATUS_ACTIVE";
+  const windows: QuotaWindowState[] = [];
+  const add = (id: string, label: string, shortLabel: string, counter: unknown, extra: { durationSeconds?: number } = {}): void => {
+    const value = (counter ?? {}) as Record<string, unknown>;
+    const raw = typeof value.usedPercent === "number" && Number.isFinite(value.usedPercent) ? value.usedPercent : undefined;
+    if (raw === undefined) return;
+    const resetsAt = resetIso(value.endTime);
+    windows.push({
+      id,
+      label,
+      shortLabel,
+      usedPct: Math.max(0, Math.min(100, raw)),
+      limited: raw >= 100 && !overageActive,
+      ...(resetsAt ? { resetsAt } : {}),
+      ...(extra.durationSeconds !== undefined ? { durationSeconds: extra.durationSeconds } : {}),
+    });
+  };
+  add("monthly", "Monthly limit", "mo", root.monthly);
+  add("rolling", "5-hour limit", "5h", root.rollingWindow, { durationSeconds: 5 * 3600 });
+  let planLabel: string | undefined;
+  if (plansBody !== undefined) {
+    try {
+      const plan = parseNexusPlans(plansBody);
+      if (plan.tier !== "") planLabel = NEXUS_PLAN_LABELS[plan.tier] ?? `${plan.tier.charAt(0)}${plan.tier.slice(1).toLowerCase()}`;
+    } catch {
+      // The plan label is optional; the windows still stand.
+    }
+  }
+  return { windows, ...(planLabel === undefined ? {} : { planLabel }) };
+}
 
 const MISTRAL_BUDGET_URL = "https://api.mistral.ai/v1/billing/budget";
 const MISTRAL_SUBSCRIPTION_URL = "https://api.mistral.ai/v1/billing/subscription";

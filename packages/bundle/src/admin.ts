@@ -2,7 +2,8 @@ import type { Context } from "@deepseek-ai/cordis";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import type {} from "@deepseek-ai/dsh-settings";
 import { DEEPSEEK_API_KEY_REF, type AdminAction, type AdminResults, type CredentialSummary } from "../../provider/server/protocol.js";
-import { commandCodeModels, explabsModels, mistralVibeModels, sakuraModels } from "./commandcode-models.js";
+import { commandCodeModels, explabsModels, fireworksNexusModels, mistralVibeModels, sakuraModels } from "./commandcode-models.js";
+import { ROUTE as FIREWORKS_NEXUS_ROUTE } from "./fireworks-nexus-catalog.js";
 import { applyGoalSettings, goalSettings } from "./goal-settings.js";
 import { applyPluginSettings, pluginSettings } from "./plugin-settings.js";
 import { applySystemPromptSettings } from "./system-prompt-settings.js";
@@ -65,6 +66,7 @@ export async function runAdmin(ctx: Context, action: AdminAction): Promise<Admin
       if (action.provider === "commandcode") return commandCodeModels(ctx, action.apiKey);
       if (action.provider === SAKURA_ROUTE) return sakuraModels(ctx, action.apiKey);
       if (action.provider === MISTRAL_VIBE_ROUTE) return mistralVibeModels(ctx, action.apiKey);
+      if (action.provider === FIREWORKS_NEXUS_ROUTE) return fireworksNexusModels(ctx, action.apiKey);
       throw new Error(`paseo-harness has no model list for ${action.provider}`);
     case "goals.settings":
       return goalSettings(ctx);
