@@ -145,26 +145,30 @@ export function TextBox({
 
 export function Check({
   label,
+  description,
   checked,
   onToggle,
   disabled,
   theme,
 }: {
   label: string;
+  /** A muted second line under the label. */
+  description?: string | undefined;
   checked: boolean;
   onToggle: () => void;
   disabled?: boolean;
   theme: PluginTheme;
 }) {
   const font = fontSizes(theme);
+  const lines = description !== undefined && description !== "";
   return (
     <Pressable
       accessibilityRole="checkbox"
-      accessibilityLabel={label}
+      accessibilityLabel={lines ? `${label}, ${description}` : label}
       accessibilityState={{ checked, disabled: !!disabled }}
       disabled={disabled}
       onPress={onToggle}
-      style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 2, opacity: disabled ? 0.5 : 1 }}
+      style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: lines ? 4 : 2, opacity: disabled ? 0.5 : 1 }}
     >
       <View
         style={{
@@ -180,7 +184,14 @@ export function Check({
       >
         {checked ? <Icon name="Check" size={12} color={theme.colors.accentForeground} /> : null}
       </View>
-      <Text style={{ color: theme.colors.foreground, fontSize: font.base }}>{label}</Text>
+      {lines ? (
+        <View style={{ flex: 1, gap: 1 }}>
+          <Text style={{ color: theme.colors.foreground, fontSize: font.base }}>{label}</Text>
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: font.code, fontFamily: MONO }}>{description}</Text>
+        </View>
+      ) : (
+        <Text style={{ color: theme.colors.foreground, fontSize: font.base }}>{label}</Text>
+      )}
     </Pressable>
   );
 }

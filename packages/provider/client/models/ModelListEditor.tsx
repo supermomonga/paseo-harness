@@ -20,7 +20,7 @@ import {
 } from "../../shared/models-logic";
 import { Button } from "../controls";
 import { fontSizes } from "../typography";
-import { Check, Field, IconButton, Line, MONO, Segmented, TextBox } from "./kit";
+import { Check, Field, IconButton, Line, Segmented, TextBox } from "./kit";
 
 export interface FetchSource {
   /** Why fetching is blocked, or undefined. */
@@ -427,9 +427,10 @@ export function ModelPicker({
       <ScrollView style={{ maxHeight: 320 }} nestedScrollEnabled>
         <View style={{ gap: 2 }}>
           {visible.map((candidate) => (
-            <View key={candidate.id} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <View key={candidate.id} style={{ flexDirection: "row" }}>
               <Check
                 label={candidate.id}
+                description={candidate.name && candidate.name !== candidate.id ? candidate.name : undefined}
                 checked={picker.picked.has(candidate.id)}
                 onToggle={() => {
                   const picked = new Set(picker.picked);
@@ -439,11 +440,6 @@ export function ModelPicker({
                 }}
                 theme={theme}
               />
-              {candidate.name && candidate.name !== candidate.id ? (
-                <Text numberOfLines={1} style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: font.code, fontFamily: MONO }}>
-                  {candidate.name}
-                </Text>
-              ) : null}
             </View>
           ))}
         </View>
