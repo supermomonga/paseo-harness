@@ -3,6 +3,9 @@ number: 54
 title: Bundle a Fireworks Nexus route with its plan usage
 status: accepted
 date: 2026-12-20
+links:
+- target: 56
+  kind: amendedby
 ---
 
 # Bundle a Fireworks Nexus route with its plan usage

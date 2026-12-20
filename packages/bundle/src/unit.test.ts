@@ -1038,6 +1038,43 @@ describe("Fireworks Nexus", () => {
     });
   });
 
+  test("gives a new model its known Fireworks family's reasoning levels", async () => {
+    const { nexusPiModel, parseNexusCatalog } = await import("./fireworks-nexus.js");
+    const parsed = parseNexusCatalog(
+      {
+        data: [
+          {
+            id: "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+            serverless_mode: "standard",
+            inference_geo: "global",
+            display_name: "DeepSeek V4.1 Flash 1214",
+            context_length: 1_048_576,
+            input_modalities: ["text", "image"],
+            pricing: [{ sku: "LLM input tokens (uncached)", amount: "0.15", unit: "1M tokens" }, { sku: "LLM output tokens", amount: "0.6", unit: "1M tokens" }],
+            created: 1797258981,
+          },
+          {
+            id: "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+            serverless_mode: "ultrafast",
+            inference_geo: "global",
+            display_name: "DeepSeek V4.1 Flash 1214",
+            context_length: 1_048_576,
+            input_modalities: ["text", "image"],
+            usage_identifier: "accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast",
+            pricing: [{ sku: "LLM input tokens (uncached)", amount: "0.375", unit: "1M tokens" }, { sku: "LLM output tokens", amount: "1.5", unit: "1M tokens" }],
+            created: 1797258981,
+          },
+        ],
+      },
+      "k",
+      1,
+    );
+    const byId = new Map(parsed.models.map((model) => [model.id, nexusPiModel(model)]));
+    for (const id of ["deepseek-v4p1-flash-1214", "deepseek-v4p1-flash-1214-ultrafast"]) {
+      expect(byId.get(id)?.thinkingLevelMap).toEqual({ off: "none", minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: "max" });
+    }
+  });
+
   test("reads the monthly and 5-hour usage windows, plan label, and reset times", async () => {
     const { fireworksNexusUsage, quotaSupported } = await import("./quota.js");
     const usage = {

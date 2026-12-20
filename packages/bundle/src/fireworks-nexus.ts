@@ -8,6 +8,7 @@ import { listedModels } from "./commandcode-catalog.js";
 import {
   AUTO_ID,
   availableModels,
+  fireworksPiFamilyModel,
   fireworksPiModel,
   KEY_REFS,
   loadFireworksNexusCatalog,
@@ -49,7 +50,7 @@ export const Config = z.object({
   retryPolicy: RetryPolicySchema.volatile(),
 });
 
-/** pi-ai's thinking-level map for a model pi-ai's Fireworks catalog does not describe. */
+/** pi-ai's thinking-level map for a model neither pi-ai's Fireworks catalog nor a known family describes. */
 export function nexusThinkingLevelMap(entry: Pick<FireworksNexusModel, "efforts">): Record<string, string | null> {
   const map: Record<string, string | null> = {};
   for (const level of THINKING_LEVELS) {
@@ -76,6 +77,7 @@ export function nexusPiModel(entry: FireworksNexusModel): Model<Api> {
   }
   const reasoning = entry.reasoning;
   const auto = entry.id === AUTO_ID;
+  const family = auto ? undefined : fireworksPiFamilyModel(entry.id);
   const compat = {
     supportsStore: false,
     supportsDeveloperRole: false,
@@ -90,7 +92,7 @@ export function nexusPiModel(entry: FireworksNexusModel): Model<Api> {
   const thinkingLevelMap = auto
     ? { off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" }
     : reasoning
-      ? nexusThinkingLevelMap(entry)
+      ? (family?.thinkingLevelMap ?? nexusThinkingLevelMap(entry))
       : undefined;
   return {
     id: entry.id,
