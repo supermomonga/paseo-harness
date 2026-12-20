@@ -3,6 +3,9 @@ number: 58
 title: Show decode speed as tok/s in the context-window popup
 status: accepted
 date: 2026-12-20
+links:
+- target: 59
+  kind: amendedby
 ---
 
 # Show decode speed as tok/s in the context-window popup

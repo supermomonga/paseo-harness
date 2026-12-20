@@ -9,7 +9,8 @@ import { allowKey, isPreapprovedMcpTool, permissionDescription } from "./permiss
 import { ChildDirectory, childName, settledNoticeText } from "./subagent-tools.js";
 import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
 import { toolJobsNoticeItem } from "./tool-jobs-notice.js";
-import { formatTokensPerSecond, tokensPerSecond } from "./session.js";
+import { formatTokensPerSecond } from "../../provider/shared/format.js";
+import { tokensPerSecond } from "./session.js";
 import type { ProviderContent } from "@getpaseo/plugin/server/provider";
 
 describe("routes", () => {
@@ -59,8 +60,11 @@ describe("modes", () => {
 });
 
 describe("session metrics", () => {
-  test("formats decode speed like dsh Web", () => {
+  test("formats decode speed like dsh Web, with grouped digits", () => {
     expect(formatTokensPerSecond(20.4)).toBe("20");
+    expect(formatTokensPerSecond(1585)).toBe("1,585");
+    expect(formatTokensPerSecond(1000)).toBe("1,000");
+    expect(formatTokensPerSecond(999.6)).toBe("1,000");
     expect(formatTokensPerSecond(9.94)).toBe("9.9");
     expect(formatTokensPerSecond(0)).toBe("0");
     expect(formatTokensPerSecond(-1)).toBe("0");

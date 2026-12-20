@@ -65,7 +65,7 @@
       name: '@supermomonga/paseo-harness-bundle/router'
     - id: auto-review
       name: '@deepseek-ai/dsh-experimental-auto-review'
-    # Whole-log turn/step counts and decode timing for the context popup's tok/s (ADR 58).
+    # Whole-log turn/step counts and decode timing for the context popup's Tokens/s row (ADR 58, ADR 59).
     - id: session-stats
       name: '@deepseek-ai/dsh-session-stats'
     - id: tool-ask-user

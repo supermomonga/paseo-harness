@@ -10,6 +10,7 @@ import {
   type TrajectoryList,
   type TrajectoryRowView,
 } from "../shared/agent-ui";
+import { formatTokensPerSecond } from "../shared/format";
 import { Badge, Button, formatDuration, formatTokens } from "./controls";
 import { useAgentPanelTitle } from "./panel-title";
 import { fontSizes, leading } from "./typography";
@@ -242,7 +243,7 @@ export function TrajectoryPanel({ params, theme, layout, tab, workspaceId }: Plu
             summary.inputTokens > 0 ? `cache ${Math.round((summary.cachedTokens / summary.inputTokens) * 100)}%` : undefined,
             `model ${formatDuration(summary.modelMs)}`,
             `tools ${formatDuration(summary.toolMs)}`,
-            summary.tokensPerSecond !== undefined ? `${summary.tokensPerSecond} tok/s` : undefined,
+            summary.tokensPerSecond !== undefined ? `${formatTokensPerSecond(summary.tokensPerSecond)} Tokens/s` : undefined,
           ]
             .filter(Boolean)
             .join(" · ")}
