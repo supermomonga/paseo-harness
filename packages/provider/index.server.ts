@@ -25,6 +25,7 @@ import { routerApplyRpc, routerSettingsRpc, routerStatusRpc } from "./shared/rou
 import { MemoryProjectDirectory, registerMemoryUi } from "./server/memory.js";
 import { registerInstructionsUi } from "./server/instructions.js";
 import { checkWorkspaceArchive } from "./server/workspace-archive.js";
+import { UsageTargets } from "./server/usage-target.js";
 
 const log = (level: "info" | "warn" | "error", message: string) =>
   (level === "error" ? console.error : level === "warn" ? console.warn : console.log)(`[paseo-harness] ${message}`);
@@ -36,6 +37,7 @@ export default function contribute(server: PluginServerContext): () => void {
   const states = new AgentStateStore();
   const quotas = new QuotaStore();
   const router = new RouterHub(quotas);
+  const usageTargets = new UsageTargets();
   const memory = new MemoryProjectDirectory();
   const children = new ChildAgents(api, (parentId, notice) => {
     if (!directory.deliver(parentId, notice))
@@ -90,6 +92,7 @@ export default function contribute(server: PluginServerContext): () => void {
       states,
       quotas,
       router,
+      usageTargets,
       memory,
       log,
       environment,
@@ -100,7 +103,7 @@ export default function contribute(server: PluginServerContext): () => void {
   registerAgentUi(server, directory, states);
   registerMemoryUi(server, memory, environment);
   registerInstructionsUi(server, environment);
-  const stopQuota = registerQuota(server, quotas, environment, (message) => log("warn", message));
+  const stopQuota = registerQuota(server, quotas, environment, (message) => log("warn", message), usageTargets);
 
   const setup = createRuntimeSetupHandlers(installer, environment);
   server.handle(runtimeStatusRpc, () => setup.status());
@@ -148,8 +151,8 @@ export default function contribute(server: PluginServerContext): () => void {
     const inUse = await agentsUsingRouters(paseo, router).catch(() => Object.fromEntries(router.running()));
     return { ...router.state(), inUse };
   });
-  server.registerUsageSource(createUsageSource(environment));
-  server.registerUsageSource(createSakuraUsageSource(environment));
+  server.registerUsageSource(createUsageSource(environment, usageTargets));
+  server.registerUsageSource(createSakuraUsageSource(environment, usageTargets));
 
   return () => {
     stopQuota();

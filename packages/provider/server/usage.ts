@@ -3,6 +3,7 @@ import type { UsageReport, UsageSourceRegistration } from "@getpaseo/plugin/serv
 import { z } from "zod";
 import { runAdminAction } from "./admin.js";
 import { errorMessage, HarnessError } from "./errors.js";
+import { usageScopeMatchesProvider, type UsageTargets } from "./usage-target.js";
 
 const CACHE_MS = 5 * 60_000;
 
@@ -10,7 +11,7 @@ const CACHE_MS = 5 * 60_000;
  * The DeepSeek balance of the key in the Harness Home, on Paseo's usage screen. dsh reads the key
  * and asks DeepSeek's `/user/balance`; the plugin only sees the result.
  */
-export function createUsageSource(environment: NodeJS.ProcessEnv = process.env): UsageSourceRegistration {
+export function createUsageSource(environment: NodeJS.ProcessEnv = process.env, targets?: UsageTargets): UsageSourceRegistration {
   let cached: { at: number; report: UsageReport } | undefined;
   return {
     id: "deepseek-balance",
@@ -18,7 +19,8 @@ export function createUsageSource(environment: NodeJS.ProcessEnv = process.env):
     icon: "icon.svg",
     providers: [PROVIDER_ID],
     input: z.object({}),
-    async discover() {
+    async discover(scope) {
+      if (!usageScopeMatchesProvider(scope, "deepseek-official", targets)) return [];
       try {
         const { deepseek } = await runAdminAction({ kind: "credentials.describe" }, environment);
         return deepseek.configured ? [{ key: "deepseek-api-key", label: "DeepSeek API key", harness: "Paseo Harness", provider: PROVIDER_ID, input: {} }] : [];
@@ -77,14 +79,15 @@ export function sakuraUsageReport(): UsageReport {
  * Shows Sakura AI Engine's plan label and free monthly allowance in Paseo's usage screen. The
  * service reports no remaining request count, so no window is invented.
  */
-export function createSakuraUsageSource(environment: NodeJS.ProcessEnv = process.env): UsageSourceRegistration {
+export function createSakuraUsageSource(environment: NodeJS.ProcessEnv = process.env, targets?: UsageTargets): UsageSourceRegistration {
   return {
     id: "sakura-ai-engine-plan",
     label: "Sakura AI Engine",
     icon: "icon.svg",
     providers: [PROVIDER_ID],
     input: z.object({}),
-    async discover() {
+    async discover(scope) {
+      if (!usageScopeMatchesProvider(scope, "sakura-ai-engine", targets)) return [];
       try {
         const { sakura } = await runAdminAction({ kind: "credentials.describe" }, environment);
         return sakura.configured

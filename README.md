@@ -34,7 +34,7 @@ Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepse
 - **Global instructions**: edit the Harness Home's `AGENTS.md`, which every agent receives alongside each project's `AGENTS.md`, on the plugin's **Plugins** tab.
 - **Any model provider**: add providers, keys, endpoints, model lists, reasoning levels, retry policies, and per-provider proxies on the plugin's **Models** tab.
 - **Model Routers**: pick a named list of models as the agent's model. When one plan's quota or credit runs out, the next model takes over within the same request, and the Router goes back when the plan recovers.
-- **Plan limits at a glance**: OpenCode Go, Command Code, Experiential Labs, Mistral, and Mistral Vibe usage, your DeepSeek balance, and Sakura AI Engine's **Free** plan label, in Paseo's Usage view.
+- **Plan limits at a glance**: OpenCode Go, Command Code, Experiential Labs, Mistral, and Mistral Vibe usage, your DeepSeek balance, and Sakura AI Engine's **Free** plan label, in Paseo's Usage view and in the context-window popup for the current model's provider (the active Route's provider for a Model Router).
 - **One-click setup**: the plugin installs its own pinned Node.js and dsh. Your own `~/.dsh` is never read or written.
 
 <details>
@@ -143,7 +143,7 @@ Create routers on the **Model Router** tab. Each has a name, an ID that cannot b
 - **Going back**: when a Route above the serving one recovers, the agent goes back to it at its next request, or, if you choose, at its next turn.
 - **When every Route rests**: the request waits for the first one to recover. Stop the agent to cancel the wait.
 - **Reasoning level**: **Router Default** gives each Route the level set for it on the tab. A level you pick goes to each Route that takes it; the others get their own level.
-- **What you see**: the timeline notes each switch and wait, a pill above the composer shows the Route serving the agent, and the turn details show the Route that answered.
+- **What you see**: the timeline notes each switch and wait, a pill above the composer shows the Route serving the agent, the context-window popup shows the active Route's provider quota, and the turn details show the Route that answered.
 
 The router reports the context window and image support of its first Route. A conversation too long for another Route, or with images that Route does not take, skips it.
 

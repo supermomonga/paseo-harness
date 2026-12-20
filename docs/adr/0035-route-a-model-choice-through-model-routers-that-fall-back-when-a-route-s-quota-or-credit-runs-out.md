@@ -8,6 +8,8 @@ links:
   kind: amends
 - target: 36
   kind: amendedby
+- target: 52
+  kind: amendedby
 ---
 
 # Route a model choice through Model Routers that fall back when a Route's quota or credit runs out

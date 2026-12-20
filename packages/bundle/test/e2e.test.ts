@@ -33,6 +33,7 @@ const CONTEXT: HarnessSessionContext = {
 class Session {
   readonly events: ProviderEvent[] = [];
   readonly states: Array<Partial<HarnessState>> = [];
+  readonly usageTargets: Array<string | null> = [];
   private readonly queries = new Map<string, (result: { ok: boolean; value?: any; error?: { message: string } }) => void>();
   private queryCount = 0;
   readonly rpcs: Array<{ id: string; call: { method: string; params: unknown } }> = [];
@@ -56,6 +57,10 @@ class Session {
       }
       if (message.type === "state") {
         this.states.push(message.state);
+        return;
+      }
+      if (message.type === "usage.target") {
+        this.usageTargets.push(message.provider);
         return;
       }
       if (message.type === "query.result") {
@@ -769,6 +774,7 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       await session.next("session.ready");
       const opened = await session.next("session.config");
       expect(opened.config.models.map((model: { id: string }) => model.id)).not.toContain("first-gw/mock-model");
+      expect(session.usageTargets).toContain("first-gw");
       const turn = await promptAndWait(session, "p1", "Hello");
       expect(turn.state).toBe("completed");
       const items = session.events.flatMap((e) => (e.type === "timeline.item" ? [e.item] : []));
@@ -786,6 +792,7 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       const state = await session.state((candidate) => candidate.router?.serving !== undefined);
       expect(state.router).toMatchObject({ id: "mock", serving: { provider: "second-gw" } });
       expect(state.router?.routes.map((entry) => entry.status)).toEqual(["blocked", "ready"]);
+      expect(session.usageTargets.at(-1)).toBe("second-gw");
 
       // The first Route rests: the next request goes straight to the second.
       const asked = first.requests.length;
@@ -797,6 +804,14 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       const failed = await promptAndWait(session, "p3", "Once more");
       expect(failed.state).toBe("failed");
       expect((failed as { error?: { message: string } }).error?.message).toContain('The Model Router "mock" no longer exists');
+
+      // Changing the model in the picker to another provider changes the quota target.
+      session.send({ type: "session.configure", requestId: "cfg-1", sessionId: "s", changes: { model: "first-gw/mock-model" } });
+      await session.next("session.config", (event) => event.config.model === "first-gw/mock-model");
+      expect(session.usageTargets.at(-1)).toBe("first-gw");
+      session.send({ type: "session.configure", requestId: "cfg-2", sessionId: "s", changes: { model: "second-gw/mock-model" } });
+      await session.next("session.config", (event) => event.config.model === "second-gw/mock-model");
+      expect(session.usageTargets.at(-1)).toBe("second-gw");
       await session.process.close();
     } finally {
       const cleared = await admin({ kind: "router.settings" });

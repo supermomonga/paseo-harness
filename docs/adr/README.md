@@ -49,3 +49,4 @@
 * [49. Declare Paseo's tool policy capability and scale plugin text with theme.fontSize](0049-declare-paseo-s-tool-policy-capability-and-scale-plugin-text-with-theme-font-size.md)
 * [50. Warn before archiving about running dsh background jobs and standalone workspace auto memory](0050-warn-before-archiving-about-running-dsh-jobs-and-standalone-workspace-auto-memory.md)
 * [51. Show the auto-save chat footer card only for failures and conflicts](0051-show-the-auto-save-chat-footer-card-only-for-failures-and-conflicts.md)
+* [52. Show the current model provider's quota in the context-window popup](0052-show-the-current-model-provider-s-quota-in-the-context-window-popup.md)

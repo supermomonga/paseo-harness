@@ -5,6 +5,7 @@ import { z } from "zod";
 import { intervalMinutes, QUOTA_PROVIDERS, quotaListRpc, quotaRefreshRpc, quotaSettings } from "../shared/quota.js";
 import { runAdminAction } from "./admin.js";
 import { errorMessage } from "./errors.js";
+import { usageScopeMatchesProvider, type UsageTargets } from "./usage-target.js";
 
 const TICK_MS = 60_000;
 const FIRST_TICK_MS = 5_000;
@@ -87,7 +88,7 @@ export function usageReport(reading: QuotaReading): UsageReport {
  * session), serves the readings to Paseo's usage display and the Models tab, and reads one on
  * request.
  */
-export function registerQuota(server: PluginServerContext, store: QuotaStore, environment: NodeJS.ProcessEnv, log: (message: string) => void): () => void {
+export function registerQuota(server: PluginServerContext, store: QuotaStore, environment: NodeJS.ProcessEnv, log: (message: string) => void, targets?: UsageTargets): () => void {
   const settings = server.registerSettings(quotaSettings);
   let intervals: Record<string, number> = {};
   const inFlight = new Map<string, Promise<QuotaReading>>();
@@ -149,7 +150,7 @@ export function registerQuota(server: PluginServerContext, store: QuotaStore, en
     return read(provider);
   });
 
-  for (const [provider, { label }] of Object.entries(QUOTA_PROVIDERS)) server.registerUsageSource(usageSource(provider, label, store, read));
+  for (const [provider, { label }] of Object.entries(QUOTA_PROVIDERS)) server.registerUsageSource(usageSource(provider, label, store, read, targets));
 
   return () => {
     clearTimeout(first);
@@ -158,13 +159,14 @@ export function registerQuota(server: PluginServerContext, store: QuotaStore, en
   };
 }
 
-function usageSource(provider: string, label: string, store: QuotaStore, read: (provider: string) => Promise<QuotaReading>): UsageSourceRegistration {
+function usageSource(provider: string, label: string, store: QuotaStore, read: (provider: string) => Promise<QuotaReading>, targets?: UsageTargets): UsageSourceRegistration {
   return {
     id: `quota-${provider}`,
     label,
     providers: [PROVIDER_ID],
     input: z.object({}),
-    async discover() {
+    async discover(scope) {
+      if (!usageScopeMatchesProvider(scope, provider, targets)) return [];
       const reading = store.get(provider) ?? (await read(provider));
       return reading.result.status === "not-configured"
         ? []
