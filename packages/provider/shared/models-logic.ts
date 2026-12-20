@@ -8,7 +8,7 @@ import type { CredentialState, ProviderRow, RetryFieldSpec, SettingsOp } from ".
 import { apiKeyFailure, deriveKeyRef, GEMINI, protocolNeedsKey } from "./provider-rules.js";
 
 export type JsonObject = Record<string, unknown>;
-export type Layout = "deepseek" | "pi-ai" | "commandcode" | "explabs" | "sakura-ai-engine" | "mistral-vibe" | "fireworks-nexus" | "unknown";
+export type Layout = "deepseek" | "pi-ai" | "commandcode" | "explabs" | "sakura-ai-engine" | "mistral-vibe" | "fireworks-nexus" | "vercel-token-pass" | "unknown";
 
 export const isPlainObject = (value: unknown): value is JsonObject =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -35,11 +35,18 @@ export const layoutOf = (ns: string): Layout =>
               ? "mistral-vibe"
               : ns === "llm-fireworks-nexus"
                 ? "fireworks-nexus"
-                : "unknown";
+                : ns === "llm-vercel-token-pass"
+                  ? "vercel-token-pass"
+                  : "unknown";
 
-/** Bundled routes whose models come from the provider's own catalog, chosen with the model picker (ADR 20, ADR 27, ADR 39, ADR 41, ADR 54). */
-export const catalogLayout = (layout: Layout): layout is "commandcode" | "explabs" | "sakura-ai-engine" | "mistral-vibe" | "fireworks-nexus" =>
-  layout === "commandcode" || layout === "explabs" || layout === "sakura-ai-engine" || layout === "mistral-vibe" || layout === "fireworks-nexus";
+/** Bundled routes whose models come from the provider's own catalog, chosen with the model picker (ADR 20, ADR 27, ADR 39, ADR 41, ADR 54, ADR 60). */
+export const catalogLayout = (layout: Layout): layout is "commandcode" | "explabs" | "sakura-ai-engine" | "mistral-vibe" | "fireworks-nexus" | "vercel-token-pass" =>
+  layout === "commandcode" ||
+  layout === "explabs" ||
+  layout === "sakura-ai-engine" ||
+  layout === "mistral-vibe" ||
+  layout === "fireworks-nexus" ||
+  layout === "vercel-token-pass";
 
 export const clone = <T>(value: T): T => (value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T));
 
@@ -599,7 +606,9 @@ export function chosenProblem(id: string, models: readonly CommandCodeModelFacts
           ? "Not in Mistral Vibe's model list"
           : provider === "fireworks-nexus"
             ? "Not in Fireworks Nexus's model list"
-            : "Not in Experiential Labs' model list";
+            : provider === "vercel-token-pass"
+              ? "Not in Vercel Token Pass's model list"
+              : "Not in Experiential Labs' model list";
   if (!model.included) return model.needsPlan ? `Not listed: needs the ${model.needsPlan} plan or higher` : "Not listed: your plan does not include it";
   if (zdrOnly && !model.zdr) return "Not listed: no zero data retention";
   return undefined;

@@ -14,6 +14,7 @@ import {
 } from "./mistral-vibe-catalog.js";
 import { providerKey, profileKey } from "./quota.js";
 import { availableModels, KEY_REFS as SAKURA_KEY_REFS, loadSakuraCatalog } from "./sakura-catalog.js";
+import { availableModels as availableTokenPassModels } from "./vercel-token-pass-catalog.js";
 
 /**
  * Command Code's visible models with the key's plan, for the Models tab's model picker (ADR 20).
@@ -105,5 +106,16 @@ export async function fireworksNexusModels(ctx: Context, typedKey: string | unde
   return {
     catalog: catalog !== undefined,
     models: availableNexusModels(catalog).map((model) => ({ id: model.id, name: model.name, zdr: true, included: true })),
+  };
+}
+
+/**
+ * Vercel Token Pass's featured models for the picker (ADR 60). Vercel publishes the featured list
+ * in its documentation rather than through an API, so the route serves this fixed list.
+ */
+export async function vercelTokenPassModels(): Promise<RouteModels> {
+  return {
+    catalog: true,
+    models: availableTokenPassModels().map((model) => ({ id: model.id, name: model.name, zdr: true, included: true })),
   };
 }

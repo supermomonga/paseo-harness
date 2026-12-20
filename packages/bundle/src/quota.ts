@@ -4,6 +4,11 @@ import type { QuotaReading, QuotaWindowState } from "../../provider/server/proto
 import { activePlan, KEY_REFS, planMonthlyCredits, planName, rememberPlan } from "./commandcode-catalog.js";
 import { KEY_REFS as FIREWORKS_NEXUS_KEY_REFS, parseNexusPlans } from "./fireworks-nexus-catalog.js";
 import { proxyRouteHeaders } from "./provider-proxy.js";
+import {
+  KEY_REFS as VERCEL_TOKEN_PASS_KEY_REFS,
+  ORIGIN as VERCEL_AI_GATEWAY_ORIGIN,
+  ROUTE as VERCEL_TOKEN_PASS_ROUTE,
+} from "./vercel-token-pass-catalog.js";
 
 /**
  * Subscription usage of model providers that publish it, read inside dsh so the key stays in dsh's
@@ -92,6 +97,7 @@ const SOURCES: Record<string, QuotaSource> = {
   mistral: mistralSource("mistral", "api"),
   "mistral-vibe": mistralSource("mistral-vibe", "vibe"),
   "fireworks-nexus": fireworksNexusSource(),
+  "vercel-token-pass": vercelTokenPassSource(),
   commandcode: {
     profile: { ns: "llm-commandcode", path: [] },
     fallbackRefs: KEY_REFS,
@@ -221,6 +227,91 @@ export function fireworksNexusUsage(usageBody: unknown, plansBody?: unknown): { 
     }
   }
   return { windows, ...(planLabel === undefined ? {} : { planLabel }) };
+}
+
+/** Vercel Token Pass's monthly allowance and 5-hour window, read from AI Gateway's credits API (ADR 60). */
+function vercelTokenPassSource(): QuotaSource {
+  return {
+    profile: { ns: "llm-vercel-token-pass", path: [] },
+    fallbackRefs: VERCEL_TOKEN_PASS_KEY_REFS,
+    async read(key, signal) {
+      const response = await fetch(`${VERCEL_AI_GATEWAY_ORIGIN}/v1/credits`, {
+        headers: { authorization: `Bearer ${key}`, accept: "application/json", "user-agent": USER_AGENT, ...proxyRouteHeaders(VERCEL_TOKEN_PASS_ROUTE) },
+        signal,
+      });
+      const text = await response.text();
+      let body: unknown;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        body = undefined;
+      }
+      if (response.status === 401 || response.status === 403)
+        return { status: "rejected", httpStatus: response.status, message: errorMessageOf(body) ?? `Vercel AI Gateway answered ${response.status}` };
+      if (!response.ok) return { status: "error", message: errorMessageOf(body) ?? `Vercel AI Gateway answered ${response.status}` };
+      return { status: "available", ...vercelTokenPassUsage(body) };
+    },
+  };
+}
+
+const tokenPassNum = (value: unknown): number | undefined => {
+  const number = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : Number.NaN;
+  return Number.isFinite(number) ? number : undefined;
+};
+
+/**
+ * Vercel AI Gateway's `/v1/credits` answer as Token Pass usage (ADR 60). Token Pass has a monthly
+ * allowance, and on Token Pass ($5) a fixed 5-hour window capped at 20% of it. The API's
+ * `token_pass.granted` is optional; when it is absent, the documented 20% window limit recovers
+ * the monthly allowance. Without a readable percentage, the remaining pass credit is shown as USD.
+ */
+export function vercelTokenPassUsage(body: unknown): {
+  windows: QuotaWindowState[];
+  balances?: Array<{ id: string; label: string; remaining: number; unit: "usd" }>;
+} {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Vercel AI Gateway answered without a credits object");
+  const root = body as Record<string, unknown>;
+  const rawPass = root.token_pass;
+  const pass = rawPass && typeof rawPass === "object" && !Array.isArray(rawPass) ? (rawPass as Record<string, unknown>) : undefined;
+  const balance = tokenPassNum(root.balance);
+  if (pass === undefined && balance === undefined) throw new Error("Vercel AI Gateway answered without Token Pass or AI Gateway credits");
+  const windows: QuotaWindowState[] = [];
+  const remaining = pass === undefined ? undefined : tokenPassNum(pass.remaining);
+  const granted = pass === undefined ? undefined : tokenPassNum(pass.granted);
+  const rawWindow = pass?.window;
+  const window = rawWindow && typeof rawWindow === "object" && !Array.isArray(rawWindow) ? (rawWindow as Record<string, unknown>) : undefined;
+  const windowLimit = tokenPassNum(window?.limit);
+  const windowUsed = tokenPassNum(window?.used) ?? 0;
+  const monthlyGrant = granted !== undefined && granted > 0 ? granted : windowLimit !== undefined && windowLimit > 0 ? windowLimit * 5 : undefined;
+  if (monthlyGrant !== undefined && remaining !== undefined) {
+    const resetsAt = resetIso(pass?.resets_at);
+    windows.push({
+      id: "monthly",
+      label: "Monthly limit",
+      shortLabel: "mo",
+      usedPct: Math.max(0, Math.min(100, ((monthlyGrant - remaining) / monthlyGrant) * 100)),
+      limited: remaining <= 0,
+      summary: true,
+      ...(resetsAt ? { resetsAt } : {}),
+    });
+  }
+  if (window !== undefined && windowLimit !== undefined && windowLimit > 0) {
+    const resetsAt = resetIso(window.resets_at);
+    windows.push({
+      id: "rolling",
+      label: "5-hour limit",
+      shortLabel: "5h",
+      usedPct: Math.max(0, Math.min(100, (windowUsed / windowLimit) * 100)),
+      limited: windowUsed >= windowLimit,
+      ...(resetsAt ? { resetsAt } : {}),
+      durationSeconds: 5 * 3600,
+    });
+  }
+  if (windows.length === 0 && remaining !== undefined)
+    return { windows, balances: [{ id: "token-pass", label: "Token Pass credit", remaining: Math.max(0, remaining), unit: "usd" }] };
+  if (windows.length === 0 && balance !== undefined)
+    return { windows, balances: [{ id: "credits", label: "AI Gateway credits", remaining: Math.max(0, balance), unit: "usd" }] };
+  return { windows };
 }
 
 const MISTRAL_BUDGET_URL = "https://api.mistral.ai/v1/billing/budget";

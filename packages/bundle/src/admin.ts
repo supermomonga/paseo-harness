@@ -2,7 +2,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import type {} from "@deepseek-ai/dsh-settings";
 import { DEEPSEEK_API_KEY_REF, type AdminAction, type AdminResults, type CredentialSummary } from "../../provider/server/protocol.js";
-import { commandCodeModels, explabsModels, fireworksNexusModels, mistralVibeModels, sakuraModels } from "./commandcode-models.js";
+import { commandCodeModels, explabsModels, fireworksNexusModels, mistralVibeModels, sakuraModels, vercelTokenPassModels } from "./commandcode-models.js";
 import { ROUTE as FIREWORKS_NEXUS_ROUTE } from "./fireworks-nexus-catalog.js";
 import { applyGoalSettings, goalSettings } from "./goal-settings.js";
 import { applyPluginSettings, pluginSettings } from "./plugin-settings.js";
@@ -12,6 +12,7 @@ import { fetchQuota } from "./quota.js";
 import { applyRouterSettings, routerSettings } from "./router-settings.js";
 import { ROUTE as MISTRAL_VIBE_ROUTE } from "./mistral-vibe-catalog.js";
 import { KEY_REFS as SAKURA_KEY_REFS, ROUTE as SAKURA_ROUTE } from "./sakura-catalog.js";
+import { ROUTE as VERCEL_TOKEN_PASS_ROUTE } from "./vercel-token-pass-catalog.js";
 import { applyWebSettings } from "./web-settings.js";
 
 const DEEPSEEK_API = "https://api.deepseek.com";
@@ -67,6 +68,7 @@ export async function runAdmin(ctx: Context, action: AdminAction): Promise<Admin
       if (action.provider === SAKURA_ROUTE) return sakuraModels(ctx, action.apiKey);
       if (action.provider === MISTRAL_VIBE_ROUTE) return mistralVibeModels(ctx, action.apiKey);
       if (action.provider === FIREWORKS_NEXUS_ROUTE) return fireworksNexusModels(ctx, action.apiKey);
+      if (action.provider === VERCEL_TOKEN_PASS_ROUTE) return vercelTokenPassModels();
       throw new Error(`paseo-harness has no model list for ${action.provider}`);
     case "goals.settings":
       return goalSettings(ctx);

@@ -279,6 +279,12 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       active: true,
       apiKeyEnv: "FIREWORKS_NEXUS_API_KEY",
     });
+    expect(before.value.rows.find((row: { provider: string }) => row.provider === "vercel-token-pass")).toMatchObject({
+      displayName: "Vercel Token Pass",
+      settingsNs: "llm-vercel-token-pass",
+      active: true,
+      apiKeyEnv: "VERCEL_TOKEN_PASS_API_KEY",
+    });
     const sakuraModels = await admin({ kind: "route.models", provider: "sakura-ai-engine" });
     expect(sakuraModels.ok).toBe(true);
     expect(sakuraModels.value.models.map((model: { id: string }) => model.id)).toEqual([
@@ -304,6 +310,18 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     const nexusModels = await admin({ kind: "route.models", provider: "fireworks-nexus" });
     expect(nexusModels.ok).toBe(true);
     expect(nexusModels.value.models.map((model: { id: string }) => model.id)).toEqual(["auto"]);
+    const tokenPassModels = await admin({ kind: "route.models", provider: "vercel-token-pass" });
+    expect(tokenPassModels.ok).toBe(true);
+    expect(tokenPassModels.value.models.map((model: { id: string }) => model.id)).toEqual([
+      "moonshotai/kimi-k3",
+      "moonshotai/kimi-k3.1-pro",
+      "zai/glm-5.3",
+      "zai/glm-5.3-flash",
+      "deepseek/deepseek-v4.1-flash",
+      "deepseek/deepseek-v4.1-flash-1017",
+      "deepseek/deepseek-v4.1-flash-1214",
+      "amazon/ergo-1.0",
+    ]);
 
     const keyed = await admin({ kind: "models.apply", steps: [{ kind: "credential.set", ref: "DEEPSEEK_API_KEY", value: "sk-test-123456" }], versions: {} });
     expect(keyed.ok).toBe(true);

@@ -57,3 +57,4 @@
 * [57. Separate auto-memory metadata from the body in extraction prompts](0057-separate-auto-memory-metadata-from-the-body-in-extraction-prompts.md)
 * [58. Show decode speed as tok/s in the context-window popup](0058-show-decode-speed-as-tok-s-in-the-context-window-popup.md)
 * [59. Label decode speed as Tokens/s with grouped digits in the context-window popup](0059-label-decode-speed-as-tokens-s-with-grouped-digits-in-the-context-window-popup.md)
+* [60. Bundle a Vercel Token Pass route with its quota](0060-bundle-a-vercel-token-pass-route-with-its-quota.md)
