@@ -37,6 +37,20 @@ export function fireworksPiModel(id: string): Model<Api> | undefined {
   return PI_MODELS[`accounts/fireworks/models/${id}`] ?? PI_MODELS[`accounts/fireworks/routers/${id}`];
 }
 
+/**
+ * The installed pi-ai catalog's Fireworks model for the closest known family of a new model ID:
+ * `deepseek-v4p1-flash-1214` finds `deepseek-v4p1-flash`, so a version refresh keeps its family's
+ * reasoning levels until pi-ai lists it.
+ */
+export function fireworksPiFamilyModel(id: string): Model<Api> | undefined {
+  const parts = id.split("-");
+  for (let end = parts.length - 1; end > 0; end--) {
+    const known = fireworksPiModel(parts.slice(0, end).join("-"));
+    if (known !== undefined) return known;
+  }
+  return undefined;
+}
+
 /** One Fireworks Nexus model, as paseo-harness serves it. */
 export interface FireworksNexusModel {
   id: string;
@@ -46,7 +60,7 @@ export interface FireworksNexusModel {
   input: Array<"text" | "image">;
   cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
   reasoning: boolean;
-  /** Reasoning efforts used when pi-ai's catalog does not describe this model. */
+  /** Reasoning efforts used when neither pi-ai's catalog nor a known family describes this model. */
   efforts: string[];
   /** Nexus Auto, which picks a model for each turn rather than naming one. */
   auto?: boolean;
