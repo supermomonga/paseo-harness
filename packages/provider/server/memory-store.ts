@@ -667,8 +667,16 @@ function validateExtractionOperations(operations: readonly MemoryExtractionOpera
       writeBytes += utf8ByteLength(operation.body);
       continue;
     }
-    if (!Array.isArray(operation.edits) || operation.edits.length === 0) {
-      throw new MemoryStoreError("INVALID", `The edit for "${operation.name}" needs a non-empty edits array.`);
+    if (!Array.isArray(operation.edits)) {
+      throw new MemoryStoreError("INVALID", `The edit for "${operation.name}" needs an edits array.`);
+    }
+    const hasMetadataChange =
+      operation.title !== undefined || operation.description !== undefined || operation.type !== undefined;
+    if (operation.edits.length === 0 && !hasMetadataChange) {
+      throw new MemoryStoreError(
+        "INVALID",
+        `The edit for "${operation.name}" needs at least one edit or a title, description, or type change.`,
+      );
     }
     for (const change of operation.edits) {
       if (
@@ -689,6 +697,19 @@ function validateExtractionOperations(operations: readonly MemoryExtractionOpera
       `The extraction may add or replace at most ${EXTRACTION_MAX_WRITE_BYTES} bytes of memory content per response.`,
     );
   }
+}
+
+function editUsesTopicMetadata(oldText: string, detail: MemoryTopicDetail): boolean {
+  const metadataLines = new Set([
+    `title: ${detail.title ?? detail.name}`,
+    `type: ${detail.type}`,
+    `modified: ${detail.modified}`,
+    `description: ${detail.description}`,
+  ]);
+  return oldText.split("\n").some((line) => {
+    const normalized = line.trim().replace(/^-\s+/u, "").trim();
+    return normalized !== "" && metadataLines.has(normalized);
+  });
 }
 
 /**
@@ -759,6 +780,12 @@ export async function applyExtractionChanges(
           const replaceUnique = (body: string, change: { old_text: string; new_text: string }): string => {
             const first = body.indexOf(change.old_text);
             if (first < 0) {
+              if (editUsesTopicMetadata(change.old_text, existing.detail)) {
+                throw new MemoryStoreError(
+                  "INVALID",
+                  `The edit for "${operation.name}" used topic metadata, not body text; copy old_text verbatim from the body only. Change title, description, or type with the operation's top-level fields.`,
+                );
+              }
               throw new MemoryStoreError(
                 "INVALID",
                 `The edit for "${operation.name}" could not find old_text; copy an exact passage from the current body.`,

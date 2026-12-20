@@ -8,6 +8,8 @@ links:
   kind: amends
 - target: 55
   kind: amendedby
+- target: 57
+  kind: amendedby
 ---
 
 # Extract auto memory with edit operations and a range cursor

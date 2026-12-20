@@ -274,6 +274,15 @@ describe("memory store", () => {
     expect(afterEdit.description).toBe("Updated hook");
     expect(afterEdit.body).toContain("stub tests missed a migration failure");
 
+    // A metadata-only edit needs no body replacements.
+    const metadataOnly = await applyExtractionChanges(project, new Map([[afterEdit.name, afterEdit.version]]), [
+      { op: "edit", name: "feedback-testing", title: "Renamed hook", edits: [] },
+    ]);
+    expect(metadataOnly.saved).toEqual(["feedback-testing"]);
+    const afterMetadata = await readMemoryTopic(project, "feedback-testing");
+    expect(afterMetadata.title).toBe("Renamed hook");
+    expect(afterMetadata.body).toBe(afterEdit.body);
+
     // A target topic whose version moved on is a conflict.
     await expect(
       applyExtractionChanges(project, base, [{ op: "replace", ...sample }]),
@@ -298,12 +307,34 @@ describe("memory store", () => {
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
 
     // A missing or ambiguous old_text is rejected.
-    const currentBase = new Map([[afterEdit.name, afterEdit.version]]);
+    const currentBase = new Map([[afterMetadata.name, afterMetadata.version]]);
+    await expect(
+      applyExtractionChanges(project, currentBase, [{ op: "edit", name: "feedback-testing", edits: [] }]),
+    ).rejects.toMatchObject({ code: "INVALID" });
     await expect(
       applyExtractionChanges(project, currentBase, [
         { op: "edit", name: "feedback-testing", edits: [{ old_text: "not there", new_text: "x" }] },
       ]),
     ).rejects.toMatchObject({ code: "INVALID" });
+    await expect(
+      applyExtractionChanges(project, currentBase, [
+        {
+          op: "edit",
+          name: "feedback-testing",
+          edits: [
+            {
+              old_text: [
+                `title: ${afterMetadata.title ?? afterMetadata.name}`,
+                `type: ${afterMetadata.type}`,
+                `modified: ${afterMetadata.modified}`,
+                `description: ${afterMetadata.description}`,
+              ].join("\n"),
+              new_text: "replacement",
+            },
+          ],
+        },
+      ]),
+    ).rejects.toThrow(/used topic metadata, not body text/u);
     await expect(
       applyExtractionChanges(project, currentBase, [
         { op: "edit", name: "feedback-testing", edits: [{ old_text: "tests", new_text: "checks" }] },
