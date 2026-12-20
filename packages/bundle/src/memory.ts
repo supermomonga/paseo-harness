@@ -661,6 +661,9 @@ export class MemoryController {
           messages,
           system: args.system,
           maxTokens: EXTRACTION_MAX_OUTPUT_TOKENS,
+          // OpenCode Go and DeepSeek attribute the call to the session; the extraction request
+          // belongs to the same session as the turn it examines.
+          sessionId: this.options.agent.session.id,
           purpose: MEMORY_EXTRACTION_PURPOSE,
           signal: args.signal,
         });
