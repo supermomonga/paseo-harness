@@ -25,6 +25,7 @@ import { randomUUID } from "node:crypto";
 import type { AgentStateStore } from "./agent-state.js";
 import type { QuotaStore } from "./quota.js";
 import type { RouterHub } from "./router.js";
+import type { UsageTargets } from "./usage-target.js";
 import type { ChildAgents, ChildParent } from "./children.js";
 import { errorMessage, HarnessError } from "./errors.js";
 import { describeExit, HarnessProcess, type HarnessLaunch } from "./harness-process.js";
@@ -58,6 +59,8 @@ export interface ConnectionDependencies {
   readonly quotas?: QuotaStore;
   /** Where Model Routers share what they learn about their Routes (ADR 35). */
   readonly router?: RouterHub;
+  /** The model provider each running session's current model or active Router Route uses (ADR 52). */
+  readonly usageTargets?: UsageTargets;
   /** The project key each session reported for the Memory panel. */
   readonly memory?: MemoryProjectDirectory;
   /** Finds the Managed Runtime or its override; throws a HarnessError when there is none. */
@@ -282,6 +285,9 @@ export async function connectHarness(
         case "quota":
           dependencies.quotas?.update(message.reading);
           return;
+        case "usage.target":
+          if (agentId !== undefined) dependencies.usageTargets?.set(agentId, input.sessionId, message.provider);
+          return;
         case "router.block":
           dependencies.router?.block(message.block);
           return;
@@ -296,6 +302,7 @@ export async function connectHarness(
     harness.onExit((exit) => {
       sessions.delete(input.sessionId);
       directory.remove(session);
+      dependencies.usageTargets?.forget(agentId, input.sessionId);
       detachRouter?.();
       session.failQueries();
       if (agentId !== undefined) dependencies.states?.offline(agentId);
@@ -308,6 +315,7 @@ export async function connectHarness(
     } catch (error) {
       sessions.delete(input.sessionId);
       directory.remove(session);
+      dependencies.usageTargets?.forget(agentId, input.sessionId);
       session.closing = true;
       fail(input.requestId, error);
       return;
@@ -390,6 +398,7 @@ export async function connectHarness(
     await session.process.close();
     sessions.delete(input.sessionId);
     directory.remove(session);
+    dependencies.usageTargets?.forget(session.context.agentId, input.sessionId);
     // The Bundle reports completion itself; report it when the process ended first.
     if (!reported) emit({ type: "request.completed", requestId: input.requestId });
   };
@@ -452,6 +461,7 @@ export async function connectHarness(
       const closing = [...sessions.values()].map(async (session) => {
         session.closing = true;
         directory.remove(session);
+        dependencies.usageTargets?.forget(session.context.agentId, session.sessionId);
         await session.process.close(3_000);
       });
       const catalogsClosing = [...catalogs.values()].map((catalog) => catalog.kill());

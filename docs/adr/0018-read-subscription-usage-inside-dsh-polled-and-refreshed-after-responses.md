@@ -12,6 +12,8 @@ links:
   kind: amendedby
 - target: 41
   kind: amendedby
+- target: 52
+  kind: amendedby
 ---
 
 # Read subscription usage inside dsh, polled and refreshed after responses

@@ -26,7 +26,7 @@ Paseo Harness 是专为 Paseo 打造的智能体运行框架。使用它的智�
 ## 设置页面
 
 - **Models**：密钥、接口地址、模型列表、推理级别和重试策略，与 dsh Web 的 Models 页面相同。每个提供方都可以设置自己的 HTTP 或 HTTPS 代理。对于 OpenCode Go、Command Code、Experiential Labs、Mistral 和 Mistral Vibe，该标签页和 Paseo 的用量视图会显示套餐额度的使用情况；Command Code 的月度百分比与 Command Code CLI 一样按套餐的月度额度计算，剩余的 Credits 余额也以美元显示；Mistral 读取其 API 月度预算，Mistral Vibe 读取其 Vibe 月度预算。
-- **Model Router**：可作为智能体模型选择的、带名称的 Model Router。每个 Router 按优先级列出你的提供方中的模型，每个请求都会发送给第一个能够处理它的模型。当某个套餐的额度或余额用完，或某个模型在重试后仍然失败时，会在同一个请求内由下一个模型接替；第一个模型恢复后，Router 会切换回去。一个智能体得知的情况会应用到所有智能体，该标签页会显示每个模型的状态和用量。
+- **Model Router**：可作为智能体模型选择的、带名称的 Model Router。每个 Router 按优先级列出你的提供方中的模型，每个请求都会发送给第一个能够处理它的模型。当某个套餐的额度或余额用完，或某个模型在重试后仍然失败时，会在同一个请求内由下一个模型接替；第一个模型恢复后，Router 会切换回去。一个智能体得知的情况会应用到所有智能体；该标签页会显示每个模型的状态和用量，上下文窗口弹窗会显示当前活动模型提供方的额度。
 - **Plugins**：dsh 自带插件的设置：shell 超时和输出上限、并行工具调用数、网页搜索和抓取提供方的顺序及其 API 密钥、子智能体的深度和数量、目标的轮数上限、系统提示词中的人设文本，以及会话日志上传；还有 Harness Home 中的全局 `AGENTS.md`，每个智能体都会在共享的 `~/.agents/AGENTS.md` 和各项目的 `AGENTS.md` 之外收到它。
 - **Memory**：全局的 **Auto memory** 和 **Auto-save memories** 开关，并指引用户到单个智能体的 `/memory` 面板编辑项目或工作区的记忆主题。
 - **Runtime**：安装、修复或删除运行时。
@@ -36,7 +36,7 @@ Paseo Harness 是专为 Paseo 打造的智能体运行框架。使用它的智�
 - 提示词、对话、智能体读取的文件以及工具结果会发送给所选模型的提供方；如果为该提供方设置了代理，则经由该代理发送。使用 Model Router 时，它们会发送给处理每个请求的模型的提供方，该模型由插件在你的机器上选择。在 Read only、Workspace write 和 Ask 模式下，dsh 在沙箱中运行命令；Full access 和 Auto review 模式不使用沙箱。
 - dsh 的会话日志上传默认关闭：除非你在 Plugins 标签页将其开启以帮助改进 DeepSeek 的模型，否则不会在请求官方 DeepSeek API 时附带会话日志。dsh 的遥测处于默认的仅反馈模式：只有当你用 dsh 的 `/feedback` 命令发送反馈时才会上传该会话的日志。在守护进程的环境中将 `DSH_TELEMETRY_DISABLED` 设为任意非空值即可关闭。
 - `web_search` 和 `web_fetch` 工具无需密钥。它们会把搜索查询，以及 Direct fetch（从你的机器直接抓取）无法处理的 URL，按顺序发送给已开启的网页提供方，直到有一个返回结果。默认情况下，搜索依次使用 Exa、Parallel、Keenable 和 Firecrawl，抓取依次使用 Jina Reader、Exa、Parallel、Firecrawl 和 Keenable，均无需密钥。Keenable 会记录并保存它在无密钥情况下收到的查询和 URL。TinyFish、Tavily、Brave Search，以及 Exa、Parallel、Firecrawl、Keenable 和 Jina 的密钥版 API，在你添加相应密钥后才会使用；DeepSeek 的搜索和抓取服务默认关闭。你的机器或本地网络上的 URL 只会交给 Direct fetch。请求会以 paseo-harness 的名义标明自己。
-- 用量读取会使用已保存的密钥调用各提供方自己的用量 API：OpenCode Go、Command Code、Experiential Labs、Mistral（其 API 月度预算）、Mistral Vibe（其 Vibe 月度预算）以及 DeepSeek 的余额。会话使用该提供方期间，插件会在每次响应后几秒读取一次，并在 Model Router 向该提供方发出的请求因额度或速率限制失败后立即读取一次；其余时间每 10 分钟读取一次。Sakura AI Engine 会在 Paseo 的用量视图中显示 **Free** 套餐标签和每月 3,000 次聊天请求额度；该服务不提供已用次数，请在 Sakura 的控制面板中查看。插件还会读取 Command Code 和 Experiential Labs 的模型目录、Mistral Vibe 的 Vibe Code 模型目录以及 Sakura AI Engine 的模型列表。
+- 用量读取会使用已保存的密钥调用各提供方自己的用量 API：OpenCode Go、Command Code、Experiential Labs、Mistral（其 API 月度预算）、Mistral Vibe（其 Vibe 月度预算）以及 DeepSeek 的余额。会话使用该提供方期间，插件会在每次响应后几秒读取一次，并在 Model Router 向该提供方发出的请求因额度或速率限制失败后立即读取一次；其余时间每 10 分钟读取一次。Paseo 的用量视图列出所有已配置的账号，而智能体的上下文窗口弹窗只显示当前模型的提供方（使用 Model Router 时为当前活动 Route 的提供方）。Sakura AI Engine 会在 Paseo 的用量视图中显示 **Free** 套餐标签和每月 3,000 次聊天请求额度；该服务不提供已用次数，请在 Sakura 的控制面板中查看。插件还会读取 Command Code 和 Experiential Labs 的模型目录、Mistral Vibe 的 Vibe Code 模型目录以及 Sakura AI Engine 的模型列表。
 - 数据保存在守护进程用户的数据目录中（默认为 `~/.local/share/paseo-harness`，Windows 上为 `%LOCALAPPDATA%\paseo-harness`）：包括运行时，以及包含配置文件、凭据和会话的 dsh 主目录。你自己的 `~/.dsh` 不会被读取或写入。插件更新后，插件会在下一个会话开始前用自带的副本重写配置文件中的 Bundle，你的设置文件会被保留。
 - 自动记忆以纯 Markdown 文件的形式保存在 dsh 主目录的 `memory/` 中，按项目的规范根目录或工作区的文件夹路径分键。智能体使用的索引和主题会随提示词发送给所选模型提供方，并写入会话日志。自动保存记忆默认开启：每轮完成后，插件会把最近一轮对话和现有记忆作为额外请求发送给会话当前使用的 Route，消耗其额度；在 Ask 和 Read only 模式下会跳过。记忆存储会拒绝明显的密钥，记忆不会被单独上传，也不与 Claude Code 共享。
 - 在 **Plugins** 标签页编辑的全局 `AGENTS.md` 以纯 Markdown 文件保存在 Harness Home 中。每当智能体收到它时，它会随提示词发送给所选模型提供方，并记录在会话日志中。

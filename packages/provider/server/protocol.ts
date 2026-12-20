@@ -689,6 +689,8 @@ export type HarnessMessage =
   | { type: "admin.result"; id: string; result: HarnessRpcResult }
   | { type: "query.result"; id: string; result: HarnessRpcResult }
   | { type: "state"; state: Partial<HarnessState> }
+  /** The model provider the session's current model or active Model Router Route uses (ADR 52). */
+  | { type: "usage.target"; provider: string | null }
   /** A session read a provider's subscription usage after a response from it. */
   | { type: "quota"; reading: QuotaReading }
   /** A Router learned that a Route or provider cannot serve until a time; the host shares it with every session. */

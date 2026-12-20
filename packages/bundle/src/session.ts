@@ -127,6 +127,7 @@ export class HarnessSession {
   private closed = false;
   /** The Model Router this agent uses, as its pill shows it (ADR 35). */
   private routerState: AgentRouterState | null = null;
+  private reportedUsageProvider: string | null | undefined = undefined;
   private routerNotices = 0;
   private memory: MemoryController | undefined;
 
@@ -336,6 +337,7 @@ export class HarnessSession {
     if (id && !models.some((model) => model.id === id)) models.push({ id, label: id });
     const thinkingOptions = route ? await thinkingOptionsFor(this.ctx, route, info) : [];
     this.refreshRouterState();
+    this.sendUsageTarget();
     this.channel.emit({
       type: "session.config",
       sessionId: this.sessionId,
@@ -645,8 +647,26 @@ export class HarnessSession {
     return routerServiceOf(this.ctx)?.served(this.routerKey());
   }
 
+  /** The model provider of the current model, or of a Model Router's active Route. */
+  private activeModelProvider(): string | undefined {
+    if (this.agent === undefined) return undefined;
+    const route = this.currentRoute();
+    if (route === undefined) return undefined;
+    if (route.provider !== ROUTER_PROVIDER) return route.provider;
+    return routerServiceOf(this.ctx)?.activeRoute(route.model, this.routerKey())?.provider;
+  }
+
+  /** Tells the Provider Plugin which provider's usage belongs to this session before model changes reach Paseo. */
+  private sendUsageTarget(): void {
+    const provider = this.activeModelProvider() ?? null;
+    if (provider === this.reportedUsageProvider) return;
+    this.reportedUsageProvider = provider;
+    this.channel.send({ type: "usage.target", provider });
+  }
+
   private onRouterEvent(event: RouterEvent): void {
     if (this.closed) return;
+    this.sendUsageTarget();
     if (event.type !== "changed") {
       if (event.session !== this.routerKey()) return;
       void this.routerNotice(event).catch((error: unknown) => this.channel.log("warn", `A Model Router notice failed: ${error instanceof Error ? error.message : String(error)}`));

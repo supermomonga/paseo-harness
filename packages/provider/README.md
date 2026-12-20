@@ -21,7 +21,7 @@ Paseo Harness is a [Paseo](https://paseo.sh) plugin that adds an agent provider 
 - **Auto memory**: agents save durable notes for a project or workspace, `/memory` opens a panel to edit topics and control automatic extraction, and a card at the bottom of the chat shows when auto-save failed or was skipped by a conflict.
 - **Global instructions**: edit the Harness Home's `AGENTS.md`, which every agent receives alongside each project's `AGENTS.md`, on the **Plugins** tab.
 - **Any model provider**: DeepSeek's API, dsh's provider catalog, Command Code, Experiential Labs, Mistral Vibe, Sakura AI Engine, or any compatible endpoint.
-- **Plan limits at a glance** in Paseo's Usage view.
+- **Plan limits at a glance** in Paseo's Usage view and the context-window popup for the current model's provider.
 - **One-click setup** of its own pinned Node.js and dsh.
 
 ## Installation

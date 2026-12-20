@@ -1,14 +1,16 @@
+import { existsSync } from "node:fs";
+import { isAbsolute } from "node:path";
 import type {
   ProviderInspection,
   ProviderInstallation,
   ProviderRegistration,
   ProviderUpdateCheck,
 } from "@getpaseo/plugin/server/provider";
-import { PROVIDER_ID } from "./protocol.js";
+import { PROFILE_NAME, PROVIDER_ID } from "./protocol.js";
 import { connectHarness, SessionDirectory, type ConnectionDependencies } from "./connection.js";
 import { errorMessage } from "./errors.js";
 import { installedRuntime, type ManagedRuntimeInstaller } from "./runtime/installer.js";
-import { OVERRIDE_ENV } from "./runtime/layout.js";
+import { managedLayout, OVERRIDE_ENV } from "./runtime/layout.js";
 import { MANAGED_DSH_VERSION, MANAGED_NODE_VERSION } from "./runtime/pins.js";
 import { resolveRuntime } from "./runtime/resolve.js";
 
@@ -31,6 +33,7 @@ export function createProvider(dependencies: ProviderDependencies): ProviderRegi
     description: "DeepSeek Harness (dsh) as a Paseo-dedicated agent",
     icon: "icon.svg",
     docsUrl: DOCS_URL,
+    command: providerCommand(environment),
     launchWrap: true,
     catalogRefresh: "on_demand",
     async getCatalogCacheKey() {
@@ -55,6 +58,22 @@ export function createProvider(dependencies: ProviderDependencies): ProviderRegi
     connect: (request) =>
       connectHarness(request, { ...dependencies, resolveLaunch: () => resolveRuntime(environment) }, dependencies.directory),
   };
+}
+
+/**
+ * The command Paseo resolves for this provider. The plugin launches dsh itself, but Paseo builds a
+ * session's usage scope from a resolved provider launch (ADR 52). Use the real Managed Runtime when
+ * it is installed; otherwise point at the running Node.js so Paseo still asks `status()` for setup.
+ */
+export function providerCommand(environment: NodeJS.ProcessEnv = process.env): readonly [string, ...string[]] {
+  const overrideNode = environment[OVERRIDE_ENV.node];
+  const overrideDsh = environment[OVERRIDE_ENV.dsh];
+  if (overrideNode && overrideDsh && isAbsolute(overrideNode) && isAbsolute(overrideDsh) && existsSync(overrideNode) && existsSync(overrideDsh))
+    return [overrideNode, overrideDsh, "--profile", PROFILE_NAME];
+  const layout = managedLayout(environment);
+  if (layout && existsSync(layout.node.executable) && existsSync(layout.dsh.entry))
+    return [layout.node.executable, layout.dsh.entry, "--profile", PROFILE_NAME];
+  return [process.execPath];
 }
 
 function createInstallation(installer: ManagedRuntimeInstaller, environment: NodeJS.ProcessEnv): ProviderInstallation {

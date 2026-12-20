@@ -235,6 +235,31 @@ describe("Model Router requests", () => {
     expect(info.reasoning?.efforts.map((effort) => String(effort.id))).toEqual(["low", "high", "turbo", "off", "minimal", "medium", "xhigh", "max"]);
     expect((await f.service.thinkingOptions("flash")).map((option) => option.id)).toEqual(["default", "low", "high"]);
   });
+
+  test("a session's active Route is the Route serving it, else the first Route that can serve next", async () => {
+    const other: RouterConfig = {
+      id: "other",
+      name: "Other Router",
+      returnTo: "request",
+      routes: [{ provider: "third", model: "other-model", enabled: true, effort: "default" }],
+    };
+    const f = fake([ROUTER, other]);
+    expect(f.service.activeRoute("flash", "s1")?.provider).toBe("go");
+    expect(f.service.activeRoute("other", "s1")?.provider).toBe("third");
+    expect(f.service.activeRoute("missing", "s1")).toBeUndefined();
+
+    const until = Date.now() + 60_000;
+    f.service.setShared({ blocks: [{ scope: "provider", provider: "go", until, reason: "quota or credit used up", at: Date.now() }], readings: [] });
+    expect(f.service.activeRoute("flash", "s1")?.provider).toBe("goat");
+    f.service.setShared({ blocks: [], readings: [] });
+
+    f.scripts.go = [fail("QUOTA")];
+    f.scripts.goat = [text("ok")];
+    await run(f.service);
+    expect(f.service.activeRoute("flash", "s1")?.provider).toBe("goat");
+    // A serving Route of one Router is not inherited by another Router in the same session.
+    expect(f.service.activeRoute("other", "s1")?.provider).toBe("third");
+  });
 });
 
 describe("Model Router replay state", () => {

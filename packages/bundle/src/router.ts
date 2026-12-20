@@ -389,6 +389,25 @@ export class RouterService {
     return { provider: served.key.slice(0, slash), model: served.key.slice(slash + 1) };
   }
 
+  /**
+   * The Route that currently serves a session, else the first Route that can serve next. The
+   * Provider Plugin uses its provider for the context-window popup's usage (ADR 52).
+   */
+  activeRoute(routerId: string, session?: string): RouterRoute | undefined {
+    const router = this.router(routerId);
+    if (router === undefined) return undefined;
+    const shared = this.shared();
+    const now = Date.now();
+    const served = session === undefined ? undefined : this.lastServed.get(session);
+    const servedRoute =
+      served?.router === routerId
+        ? router.routes.find((candidate) => candidate.enabled && routeKey(candidate) === served.key)
+        : undefined;
+    if (servedRoute !== undefined && routeAvailability(servedRoute, shared, now).ready) return servedRoute;
+    const enabled = this.enabled(router);
+    return enabled.find((candidate) => routeAvailability(candidate, shared, now).ready) ?? servedRoute ?? enabled[0];
+  }
+
   /** A new turn started in a session: a Router that goes back at the next turn starts from its top again. */
   turnStarted(session: string): void {
     this.turns.set(session, (this.turns.get(session) ?? 0) + 1);
