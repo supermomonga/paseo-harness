@@ -444,14 +444,26 @@ export function MemoryPanel({ params, theme, layout, tab, workspaceId }: PluginA
         {last === null ? (
           <Text style={styles.muted}>No extraction has run yet.</Text>
         ) : (
-          <Text selectable style={styles.muted}>
-            {last.outcome} · {formatWhen(last.at)}
-            {last.message !== undefined ? ` · ${last.message}` : ""}
-            {last.saved !== undefined && last.saved.length > 0 ? ` · saved: ${last.saved.join(", ")}` : ""}
-            {last.usage !== undefined
-              ? ` · ${last.usage.inputTokens} in / ${last.usage.outputTokens} out tokens`
-              : ""}
-          </Text>
+          <>
+            <Text selectable style={styles.muted}>
+              {last.outcome} · {formatWhen(last.at)}
+              {last.message !== undefined ? ` · ${last.message}` : ""}
+              {last.saved !== undefined && last.saved.length > 0 ? ` · saved: ${last.saved.join(", ")}` : ""}
+            </Text>
+            <Text selectable style={styles.muted}>
+              {last.attempts !== undefined ? `attempts: ${last.attempts}` : "attempts: —"}
+              {last.finish !== undefined ? ` · finish: ${last.finish}` : ""}
+              {last.usage !== undefined
+                ? ` · ${last.usage.inputTokens} in / ${last.usage.outputTokens} out tokens`
+                : ""}
+              {last.usage?.reasoningTokens !== undefined
+                ? ` · ${last.usage.reasoningTokens} reasoning tokens`
+                : ""}
+              {last.droppedTurns !== undefined
+                ? ` · discarded turns ${last.droppedTurns.from}–${last.droppedTurns.to}`
+                : ""}
+            </Text>
+          </>
         )}
       </View>
     </ScrollView>

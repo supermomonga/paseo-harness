@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, stat, writeFile, mkdir } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  EXTRACTION_MAX_RESULT_BODY_BYTES,
   MEMORY_INDEX_MAX_BYTES,
   memoryNameProblem,
   normalizeMemoryTopicFields,
@@ -241,30 +242,128 @@ describe("memory store", () => {
     expect(utf8ByteLength(snapshot.rawText)).toBeGreaterThan(MEMORY_INDEX_MAX_BYTES);
   });
 
-  test("applies extraction changes only against the expected snapshot", async () => {
+  test("applies extraction operations against per-topic base versions", async () => {
     const { home, cwd } = await workspaceWithGit();
     const project = await resolveMemoryProject(home, cwd);
-    const empty = await snapshotMemory(project);
-    const applied = await applyExtractionChanges(project, empty, [sample]);
+    const applied = await applyExtractionChanges(project, new Map(), [{ op: "create", ...sample }]);
     expect(applied.saved).toEqual(["feedback-testing"]);
-    const after = await snapshotMemory(project);
-    expect(after).not.toBe(empty);
-    const same = await applyExtractionChanges(project, after, [sample]);
+    const saved = await readMemoryTopic(project, "feedback-testing");
+    const base = new Map([[saved.name, saved.version]]);
+    const same = await applyExtractionChanges(project, base, [{ op: "replace", ...sample }]);
     expect(same.saved).toEqual([]);
     expect(same.unchanged).toEqual(["feedback-testing"]);
+
+    // An unrelated topic changing meanwhile does not conflict with the target topic's base.
+    await saveMemoryTopic(project, {
+      name: "other",
+      description: "Another topic",
+      type: "user",
+      body: "Another topic body.",
+      expectedVersion: null,
+    });
+    const edited = await applyExtractionChanges(project, base, [
+      {
+        op: "edit",
+        name: "feedback-testing",
+        description: "Updated hook",
+        edits: [{ old_text: "mocked tests", new_text: "stub tests" }],
+      },
+    ]);
+    expect(edited.saved).toEqual(["feedback-testing"]);
+    const afterEdit = await readMemoryTopic(project, "feedback-testing");
+    expect(afterEdit.description).toBe("Updated hook");
+    expect(afterEdit.body).toContain("stub tests missed a migration failure");
+
+    // A target topic whose version moved on is a conflict.
     await expect(
-      applyExtractionChanges(project, empty, [{ ...sample, name: "other" }]),
+      applyExtractionChanges(project, base, [{ op: "replace", ...sample }]),
     ).rejects.toMatchObject({ code: "CONFLICT" });
-    await expect(applyExtractionChanges(project, after, [sample, sample])).rejects.toMatchObject({ code: "INVALID" });
-    const saved = await readMemoryTopic(project, "feedback-testing");
-    expect(saved.title).toBe(sample.title);
+
+    // Creating a name that already exists is rejected rather than overwriting it.
+    await expect(
+      applyExtractionChanges(project, new Map(), [{ op: "create", ...sample }]),
+    ).rejects.toMatchObject({ code: "EXISTS" });
+    await expect(
+      applyExtractionChanges(project, new Map(), [
+        { op: "create", ...sample },
+        { op: "create", ...sample },
+      ]),
+    ).rejects.toMatchObject({ code: "INVALID" });
+
+    // Editing a topic that was not offered (no base version) is rejected.
+    await expect(
+      applyExtractionChanges(project, new Map(), [
+        { op: "edit", name: "feedback-testing", edits: [{ old_text: "stub", new_text: "mock" }] },
+      ]),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    // A missing or ambiguous old_text is rejected.
+    const currentBase = new Map([[afterEdit.name, afterEdit.version]]);
+    await expect(
+      applyExtractionChanges(project, currentBase, [
+        { op: "edit", name: "feedback-testing", edits: [{ old_text: "not there", new_text: "x" }] },
+      ]),
+    ).rejects.toMatchObject({ code: "INVALID" });
+    await expect(
+      applyExtractionChanges(project, currentBase, [
+        { op: "edit", name: "feedback-testing", edits: [{ old_text: "tests", new_text: "checks" }] },
+      ]),
+    ).rejects.toMatchObject({ code: "INVALID" });
+
+    // Replace is limited to a small current body, and the extraction result body has its own cap.
+    const large = { ...sample, name: "large-topic", body: "x".repeat(2_001) };
+    await saveMemoryTopic(project, { ...large, expectedVersion: null });
+    const largeBase = new Map([[large.name, (await readMemoryTopic(project, large.name)).version]]);
+    await expect(
+      applyExtractionChanges(project, largeBase, [{ op: "replace", ...large, body: "small replacement" }]),
+    ).rejects.toMatchObject({ code: "INVALID" });
+    await expect(
+      applyExtractionChanges(project, new Map(), [
+        { op: "create", ...sample, name: "too-big", body: "x".repeat(EXTRACTION_MAX_RESULT_BODY_BYTES + 1) },
+      ]),
+    ).rejects.toMatchObject({ code: "LIMIT" });
+
+    // Every operation is validated before the first write: a failing second op leaves the first untouched.
+    const baseWithLarge = new Map([
+      ...currentBase,
+      [large.name, (await readMemoryTopic(project, large.name)).version] as const,
+    ]);
+    await expect(
+      applyExtractionChanges(project, baseWithLarge, [
+        { op: "edit", name: "feedback-testing", edits: [{ old_text: "stub tests", new_text: "mocks" }] },
+        { op: "replace", ...large, body: "small replacement" },
+      ]),
+    ).rejects.toMatchObject({ code: "INVALID" });
+    expect((await readMemoryTopic(project, "feedback-testing")).body).toContain("stub tests");
+
+    // Secrets in an edit result are rejected by the shared store validation.
+    await expect(
+      applyExtractionChanges(project, currentBase, [
+        {
+          op: "edit",
+          name: "feedback-testing",
+          edits: [{ old_text: "stub tests", new_text: "sk-proj-abcdefghijklmnopqrstuvwx" }],
+        },
+      ]),
+    ).rejects.toThrow(/Refusing to save/u);
+
+    const emptySnapshot = await snapshotMemory(project);
+    expect(emptySnapshot).toBeString();
     await recordMemoryExtractionOutcome(project, {
       at: "2026-12-17T00:00:00.000Z",
       outcome: "saved",
       saved: ["feedback-testing"],
-      usage: { inputTokens: 10, outputTokens: 5 },
+      attempts: 2,
+      finish: "stop",
+      droppedTurns: { from: 3, to: 4 },
+      usage: { inputTokens: 10, outputTokens: 5, reasoningTokens: 3 },
     });
-    expect((await readMemoryProjectState(project)).lastExtraction?.outcome).toBe("saved");
+    const stored = (await readMemoryProjectState(project)).lastExtraction;
+    expect(stored?.outcome).toBe("saved");
+    expect(stored?.attempts).toBe(2);
+    expect(stored?.finish).toBe("stop");
+    expect(stored?.droppedTurns).toEqual({ from: 3, to: 4 });
+    expect(stored?.usage?.reasoningTokens).toBe(3);
   });
 
   test("protects concurrent writers with the project lock", async () => {

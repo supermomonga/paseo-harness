@@ -6,6 +6,8 @@ date: 2026-12-17
 links:
 - target: 42
   kind: amendedby
+- target: 53
+  kind: amendedby
 ---
 
 # Add a file-based auto memory and a Memory panel

@@ -14,7 +14,7 @@ import type { ProviderEvent, ProviderInput } from "@getpaseo/plugin/server/provi
 import type { HarnessSessionContext, HarnessState } from "../../provider/server/protocol.js";
 import { HarnessProcess } from "../../provider/server/harness-process.js";
 import { profileDirectory, provisionProfile } from "../../provider/server/runtime/profile.js";
-import { resolveMemoryProject, saveMemoryTopic } from "../../provider/server/memory-store.js";
+import { readMemoryTopic, resolveMemoryProject, saveMemoryTopic } from "../../provider/server/memory-store.js";
 import { MEMORY_EXTRACTION_CONFLICT_MESSAGE } from "../../provider/shared/memory-rules.js";
 
 const MISE = join(process.env.HOME ?? "", ".local", "share", "mise", "installs");
@@ -1581,8 +1581,9 @@ rl.on("line", (line) => {
     const isolatedHome = await mkdtemp(join(tmpdir(), "ph-memory-e2e-home-"));
     const isolatedWork = await mkdtemp(join(tmpdir(), "ph-memory-e2e-work-"));
     const extractionResponse = {
-      memories: [
+      operations: [
         {
+          op: "create",
           name: "feedback-testing",
           title: "Use a real database in tests",
           description: "Integration tests need a real database",
@@ -1707,6 +1708,22 @@ rl.on("line", (line) => {
       );
       expect(failed.memory?.extraction?.last?.outcome).toBe("error");
       expect(failed.memory?.extraction?.error).toMatch(/not valid JSON|extraction response/iu);
+      expect(failed.memory?.extraction?.last?.attempts).toBe(2);
+      expect(failed.memory?.extraction?.last?.finish).toBe("stop");
+      expect(failed.memory?.extraction?.last?.droppedTurns).toBeUndefined();
+
+      // The failed turn stays pending and is retried with the next completed turn. After a
+      // second failed run for the same cursor range, the range is discarded and recorded.
+      expect((await promptIsolated(session, "m2", "Remember this as well.")).state).toBe("completed");
+      const dropped = await session.state(
+        (candidate) =>
+          candidate.memory?.extraction?.running === false &&
+          candidate.memory.extraction.last?.droppedTurns?.from === 1 &&
+          candidate.memory.extraction.last?.droppedTurns?.to === 2,
+        60_000,
+      );
+      expect(dropped.memory?.extraction?.last?.outcome).toBe("error");
+      expect(dropped.memory?.extraction?.last?.attempts).toBe(2);
       await session.process.close();
       session = undefined;
     } finally {
@@ -1717,17 +1734,93 @@ rl.on("line", (line) => {
     }
   }, 240_000);
 
+  test("retries a max-tokens extraction once and applies its edit operation", async () => {
+    const isolatedHome = await mkdtemp(join(tmpdir(), "ph-memory-max-tokens-home-"));
+    const isolatedWork = await mkdtemp(join(tmpdir(), "ph-memory-max-tokens-work-"));
+    const editResponse = {
+      operations: [
+        {
+          op: "edit",
+          name: "feedback-testing",
+          edits: [{ old_text: "mocked tests missed a migration failure", new_text: "stub tests missed a migration failure" }],
+        },
+      ],
+    };
+    const maxTokensLlm = await startMockLlmServer({
+      apiKey: "mock-key",
+      sequence: ["success", "max_tokens", "success"],
+      repeatLast: true,
+      successText: JSON.stringify(editResponse),
+      chunkSize: 8,
+    });
+    let session: Session | undefined;
+    try {
+      await provisionProfile({ home: isolatedHome, node, entry });
+      const harness = HarnessProcess.spawn(
+        { node, entry, home: isolatedHome },
+        { role: "session", cwd: isolatedWork, env: isolatedEnv(isolatedHome, isolatedWork, maxTokensLlm.baseURL) },
+      );
+      session = new Session(harness);
+      await openIsolated(session, isolatedWork, "workspace-write");
+      const project = await resolveMemoryProject(isolatedHome, isolatedWork);
+      await saveMemoryTopic(project, {
+        name: "feedback-testing",
+        title: "Use a real database",
+        description: "Integration tests need a real database",
+        type: "feedback",
+        body: "Integration tests need a real database.\n\n**Why:** mocked tests missed a migration failure.",
+        expectedVersion: null,
+      });
+      expect((await promptIsolated(session, "m1", "Remember that tests use a real database.")).state).toBe("completed");
+      const saved = await session.state(
+        (candidate) =>
+          candidate.memory?.extraction?.running === false &&
+          candidate.memory.extraction.last?.outcome === "saved",
+        60_000,
+      );
+      expect(saved.memory?.extraction?.last?.attempts).toBe(2);
+      expect(saved.memory?.extraction?.last?.finish).toBe("stop");
+      expect((await readMemoryTopic(project, "feedback-testing")).body).toContain("stub tests missed a migration failure");
+      const extractionRequests = maxTokensLlm.requests.filter((request) =>
+        JSON.stringify(request.body).includes("## Recent completed turns"),
+      );
+      expect(extractionRequests).toHaveLength(2);
+      expect(JSON.stringify(extractionRequests[0]!.body)).not.toContain("previous answer could not be used");
+      expect(JSON.stringify(extractionRequests[1]!.body)).toContain("previous answer could not be used");
+      session.send({ type: "session.close", requestId: "close-max-tokens", sessionId: "s" });
+      await session.next("request.completed", (event) => event.requestId === "close-max-tokens", 60_000);
+      await session.process.close();
+      session = undefined;
+      const sessionRoot = join(isolatedHome, "sessions");
+      const logs = (await readdir(sessionRoot, { recursive: true })).filter((path) => path.endsWith(".jsonl.zstd"));
+      const text = decompressZstdFrames(await readFile(join(sessionRoot, logs[0]!)));
+      const records = text
+        .split("\n")
+        .filter((line) => line.includes("plugin:paseo-memory/extraction-result"))
+        .map((line) => JSON.parse(line) as { type?: string; data?: Record<string, unknown> });
+      const results = records.filter((record) => record.type === "plugin:paseo-memory/extraction-result");
+      expect(results).toHaveLength(2);
+      expect(results[0]!.data?.finish).toBe("max-tokens");
+      expect(String(results[0]!.data?.responseText ?? "")).toContain("mocked tests");
+      expect(results[0]!.data?.usage).toBeDefined();
+      expect(results[1]!.data?.ok).toBe(true);
+    } finally {
+      await session?.process.close().catch(() => {});
+      await maxTokensLlm.close();
+      await rm(isolatedHome, { recursive: true, force: true });
+      await rm(isolatedWork, { recursive: true, force: true });
+    }
+  }, 240_000);
+
   test("reports a conflicting auto memory extraction in session state", async () => {
     const isolatedHome = await mkdtemp(join(tmpdir(), "ph-memory-conflict-home-"));
     const isolatedWork = await mkdtemp(join(tmpdir(), "ph-memory-conflict-work-"));
     const response = {
-      memories: [
+      operations: [
         {
+          op: "edit",
           name: "feedback-testing",
-          title: "Use a real database",
-          description: "Integration tests need a real database",
-          type: "user",
-          body: "Use the real database in integration tests. " + "Extra detail. ".repeat(30),
+          edits: [{ old_text: "mocked tests", new_text: "stub tests" }],
         },
       ],
     };
@@ -1749,14 +1842,24 @@ rl.on("line", (line) => {
       session = new Session(harness);
       await openIsolated(session, isolatedWork, "workspace-write");
       const project = await resolveMemoryProject(isolatedHome, isolatedWork);
+      await saveMemoryTopic(project, {
+        name: "feedback-testing",
+        title: "Use a real database",
+        description: "Integration tests need a real database",
+        type: "feedback",
+        body: "Integration tests need a real database.\n\n**Why:** mocked tests missed a migration failure.",
+        expectedVersion: null,
+      });
       expect((await promptIsolated(session, "m1", "Remember that we use a real database.")).state).toBe("completed");
       await session.state((candidate) => candidate.memory?.extraction?.running === true, 30_000);
+      const before = await readMemoryTopic(project, "feedback-testing");
       await saveMemoryTopic(project, {
-        name: "user-role",
-        description: "The user works on backend services",
-        type: "user",
-        body: "The user works on backend services.",
-        expectedVersion: null,
+        name: "feedback-testing",
+        title: before.title ?? "Use a real database",
+        description: "Changed while extraction was running",
+        type: "feedback",
+        body: before.body,
+        expectedVersion: before.version,
       });
       const conflict = await session.state(
         (candidate) =>
