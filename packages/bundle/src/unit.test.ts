@@ -9,6 +9,7 @@ import { allowKey, isPreapprovedMcpTool, permissionDescription } from "./permiss
 import { ChildDirectory, childName, settledNoticeText } from "./subagent-tools.js";
 import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
 import { toolJobsNoticeItem } from "./tool-jobs-notice.js";
+import { formatTokensPerSecond, tokensPerSecond } from "./session.js";
 import type { ProviderContent } from "@getpaseo/plugin/server/provider";
 
 describe("routes", () => {
@@ -54,6 +55,21 @@ describe("modes", () => {
     expect(MODES.filter((mode) => mode.mode.isUnattended).map((mode) => mode.id)).toEqual(["full-access"]);
     expect(PLAN_CONTROL).toMatchObject({ type: "toggle", key: PLAN_OPTION, defaultValue: false });
     expect(READ_ONLY_TOOLS.has("bash")).toBe(false);
+  });
+});
+
+describe("session metrics", () => {
+  test("formats decode speed like dsh Web", () => {
+    expect(formatTokensPerSecond(20.4)).toBe("20");
+    expect(formatTokensPerSecond(9.94)).toBe("9.9");
+    expect(formatTokensPerSecond(0)).toBe("0");
+    expect(formatTokensPerSecond(-1)).toBe("0");
+  });
+  test("computes tok/s from dsh's decode totals and rejects empty timing", () => {
+    expect(tokensPerSecond(60, 3000)).toBe(20);
+    expect(tokensPerSecond(0, 1000)).toBe(0);
+    expect(tokensPerSecond(10, 0)).toBeUndefined();
+    expect(tokensPerSecond(-1, 1000)).toBeUndefined();
   });
 });
 

@@ -5,6 +5,7 @@ import type { Agent, AgentHandle } from "@deepseek-ai/dsh-agent";
 import { createUserMessage, type ContentBlock, type TokenUsage, type UserMessage } from "@deepseek-ai/dsh-llm";
 import * as McpClient from "@deepseek-ai/dsh-mcp-client";
 import { buildForkSeed, SessionLogOffset, type SessionEvent, type SessionId, type SessionSeq } from "@deepseek-ai/dsh-session";
+import type { SessionStatsProjection } from "@deepseek-ai/dsh-session-stats/types";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
 import type {
@@ -79,6 +80,10 @@ interface StreamBlock {
   text: string;
 }
 
+interface SessionProjectionReader {
+  getProjections(session: unknown, keys: readonly string[]): { values: { sessionStats?: SessionStatsProjection } };
+}
+
 const STREAM_FLUSH_MS = 60;
 /** Watchers can report several skill changes at once; send Paseo one updated command catalog. */
 const COMMANDS_REFRESH_MS = 100;
@@ -99,6 +104,8 @@ export class HarnessSession {
   private readonly turnQueue: string[] = [];
   private turn: TurnState | undefined;
   private readonly totals = { turns: 0, input: 0, cached: 0, output: 0 };
+  /** dsh's whole-log decode timing at open, so tok/s covers this process's turns like the other session metrics. */
+  private statsBaseline = { decodeMs: 0, decodeTokens: 0 };
   private readonly streams = new Map<string, { turn: number; step: number; blocks: Map<number, StreamBlock> }>();
   private readonly dirty = new Set<string>();
   private flushTimer: NodeJS.Timeout | undefined;
@@ -191,6 +198,8 @@ export class HarnessSession {
     }
     this.agent = this.handle.agent;
     await this.ctx.sessions.flush(this.agent.session);
+    const stats = this.sessionStats();
+    if (stats !== undefined) this.statsBaseline = { decodeMs: stats.decodeMs, decodeTokens: stats.decodeTokens };
     // A resumed session restores dsh's own permission preset; Paseo's saved mode wins.
     if (!persisted || this.ctx.permissionPresets.current(this.agent.session) !== this.mode.preset) this.applyMode(this.mode);
     // Paseo stores the plan toggle with the agent; a resumed dsh session restores its own state,
@@ -767,6 +776,22 @@ export class HarnessSession {
     return this.agent.session.snapshotEvents() as readonly TrajectoryEvent[];
   }
 
+  /** dsh's whole-log decode timing, or undefined when the session-stats unit is not mounted. */
+  private sessionStats(): SessionStatsProjection | undefined {
+    const projections = this.ctx.get("sessionProjections" as never) as SessionProjectionReader | undefined;
+    try {
+      return projections?.getProjections(this.agent.session, ["sessionStats"]).values.sessionStats;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private sessionTokensPerSecond(): number | undefined {
+    const stats = this.sessionStats();
+    if (stats === undefined) return undefined;
+    return tokensPerSecond(stats.decodeTokens - this.statsBaseline.decodeTokens, stats.decodeMs - this.statsBaseline.decodeMs);
+  }
+
   // --- events -------------------------------------------------------------------------------
 
   private persistence(): ProviderPersistence {
@@ -984,7 +1009,8 @@ export class HarnessSession {
         error: { message: error?.message ?? (kind === "blocked" ? "The turn was blocked" : "The turn failed"), ...(error?.code ? { code: error.code } : {}) },
       });
     } else this.channel.emit({ ...base, state: "completed", metrics: this.turnMetrics(turn) });
-    if (this.has("session.metrics"))
+    if (this.has("session.metrics")) {
+      const tps = this.sessionTokensPerSecond();
       this.channel.emit({
         type: "session.metrics",
         sessionId: this.sessionId,
@@ -992,8 +1018,10 @@ export class HarnessSession {
           { label: "Turns", value: String(this.totals.turns) },
           { label: "Tokens", value: `${formatTokens(this.totals.input)} ↑ · ${formatTokens(this.totals.output)} ↓` },
           ...(this.totals.input > 0 ? [{ label: "Cache", value: `${Math.round((this.totals.cached / this.totals.input) * 100)}%` }] : []),
+          ...(tps !== undefined ? [{ label: "tok/s", value: formatTokensPerSecond(tps) }] : []),
         ],
       });
+    }
   }
 
   private turnMetrics(turn: TurnState): ProviderMetric[] {
@@ -1124,4 +1152,16 @@ export function formatTokens(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
   if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
   return String(value);
+}
+
+/** dsh Web's tok/s display: whole numbers at 10 or above, one decimal below. */
+export function formatTokensPerSecond(value: number): string {
+  const clamped = Math.max(0, value);
+  return clamped >= 10 ? String(Math.round(clamped)) : String(Math.round(clamped * 10) / 10);
+}
+
+/** Output tokens over decode wall time, or undefined when no timed output exists. */
+export function tokensPerSecond(decodeTokens: number, decodeMs: number): number | undefined {
+  if (decodeMs <= 0 || decodeTokens < 0) return undefined;
+  return (decodeTokens / decodeMs) * 1000;
 }

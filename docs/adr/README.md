@@ -55,3 +55,4 @@
 * [55. Turn background memory extraction off by default](0055-turn-background-memory-extraction-off-by-default.md)
 * [56. Give new Fireworks Nexus models their known family's reasoning levels](0056-give-new-fireworks-nexus-models-their-known-family-s-reasoning-levels.md)
 * [57. Separate auto-memory metadata from the body in extraction prompts](0057-separate-auto-memory-metadata-from-the-body-in-extraction-prompts.md)
+* [58. Show decode speed as tok/s in the context-window popup](0058-show-decode-speed-as-tok-s-in-the-context-window-popup.md)
