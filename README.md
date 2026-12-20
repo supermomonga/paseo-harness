@@ -60,16 +60,33 @@ You need:
 - About 1.1 GB of disk space for the runtime.
 - An API key for at least one model provider.
 
-Install the plugin from Paseo's plugin gallery, or by package name:
+Install the plugin from [Paseo's plugin gallery](https://paseo.sh/plugins/supermomonga/paseo-harness), or with its registry name:
+
+```bash
+paseo plugin add supermomonga/paseo-harness
+```
+
+> [!NOTE]
+> The plugin's ID is `paseo-harness`, which you pass to other commands such as `paseo plugin update paseo-harness` and `paseo plugin logs paseo-harness`.
+>
+> The app asks once per host before it runs a plugin's code. Choose **Allow** so Paseo Harness's panels and settings tabs can run; you can change the choice later under **Settings → Plugins**.
+
+<details>
+<summary>Other methods</summary>
+
+Install from npm (needs `npm` on the daemon's `PATH`):
 
 ```bash
 paseo plugin add npm:@supermomonga/paseo-harness-provider
 ```
 
-> [!NOTE]
-> The npm source needs `npm` on the daemon's `PATH`. The plugin's ID is `paseo-harness`, which you pass to other commands such as `paseo plugin update paseo-harness` and `paseo plugin logs paseo-harness`.
->
-> The app asks once per host before it runs a plugin's code. Choose **Allow** so Paseo Harness's panels and settings tabs can run; you can change the choice later under **Settings → Plugins**.
+Install from the GitHub repository (needs `git` on the daemon's `PATH`):
+
+```bash
+paseo plugin add github:supermomonga/paseo-harness:packages/provider
+```
+
+</details>
 
 ## Getting started
 
