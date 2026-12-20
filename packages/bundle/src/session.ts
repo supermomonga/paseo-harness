@@ -27,6 +27,7 @@ import {
   type HarnessState,
 } from "../../provider/server/protocol.js";
 import { routeKey, waitText } from "../../provider/shared/router-rules.js";
+import { formatTokensPerSecond } from "../../provider/shared/format.js";
 import { GoalController } from "./goal.js";
 import { JobsController } from "./jobs.js";
 import { fetchQuota, quotaSupported } from "./quota.js";
@@ -104,7 +105,7 @@ export class HarnessSession {
   private readonly turnQueue: string[] = [];
   private turn: TurnState | undefined;
   private readonly totals = { turns: 0, input: 0, cached: 0, output: 0 };
-  /** dsh's whole-log decode timing at open, so tok/s covers this process's turns like the other session metrics. */
+  /** dsh's whole-log decode timing at open, so Tokens/s covers this process's turns like the other session metrics. */
   private statsBaseline = { decodeMs: 0, decodeTokens: 0 };
   private readonly streams = new Map<string, { turn: number; step: number; blocks: Map<number, StreamBlock> }>();
   private readonly dirty = new Set<string>();
@@ -1018,7 +1019,7 @@ export class HarnessSession {
           { label: "Turns", value: String(this.totals.turns) },
           { label: "Tokens", value: `${formatTokens(this.totals.input)} ↑ · ${formatTokens(this.totals.output)} ↓` },
           ...(this.totals.input > 0 ? [{ label: "Cache", value: `${Math.round((this.totals.cached / this.totals.input) * 100)}%` }] : []),
-          ...(tps !== undefined ? [{ label: "tok/s", value: formatTokensPerSecond(tps) }] : []),
+          ...(tps !== undefined ? [{ label: "Tokens/s", value: formatTokensPerSecond(tps) }] : []),
         ],
       });
     }
@@ -1152,12 +1153,6 @@ export function formatTokens(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
   if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
   return String(value);
-}
-
-/** dsh Web's tok/s display: whole numbers at 10 or above, one decimal below. */
-export function formatTokensPerSecond(value: number): string {
-  const clamped = Math.max(0, value);
-  return clamped >= 10 ? String(Math.round(clamped)) : String(Math.round(clamped * 10) / 10);
 }
 
 /** Output tokens over decode wall time, or undefined when no timed output exists. */

@@ -56,3 +56,4 @@
 * [56. Give new Fireworks Nexus models their known family's reasoning levels](0056-give-new-fireworks-nexus-models-their-known-family-s-reasoning-levels.md)
 * [57. Separate auto-memory metadata from the body in extraction prompts](0057-separate-auto-memory-metadata-from-the-body-in-extraction-prompts.md)
 * [58. Show decode speed as tok/s in the context-window popup](0058-show-decode-speed-as-tok-s-in-the-context-window-popup.md)
+* [59. Label decode speed as Tokens/s with grouped digits in the context-window popup](0059-label-decode-speed-as-tokens-s-with-grouped-digits-in-the-context-window-popup.md)

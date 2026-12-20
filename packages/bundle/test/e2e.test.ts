@@ -857,7 +857,7 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     return session.next("session.turn", (e) => e.turnId === turnId && e.state !== "started", 60_000);
   };
 
-  test("reports decode speed as tok/s in the session metrics", async () => {
+  test("reports decode speed as Tokens/s in the session metrics", async () => {
     const slow = await startMockLlmServer({
       apiKey: "mock-key",
       sequence: ["slow_success"],
@@ -871,10 +871,10 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       await openSession(session, "full-access");
       const done = await promptAndWait(session, "speed-1", "Say hello slowly");
       expect(done.state).toBe("completed");
-      const metrics = await session.next("session.metrics", (e) => e.metrics.some((metric) => metric.label === "tok/s"));
-      const speed = metrics.metrics.find((metric) => metric.label === "tok/s");
-      expect(speed?.value).toMatch(/^[0-9]+(?:\.[0-9])?$/);
-      expect(Number(speed?.value)).toBeGreaterThan(0);
+      const metrics = await session.next("session.metrics", (e) => e.metrics.some((metric) => metric.label === "Tokens/s"));
+      const speed = metrics.metrics.find((metric) => metric.label === "Tokens/s");
+      expect(speed?.value).toMatch(/^[0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9])?$/);
+      expect(Number(speed?.value.replace(/,/g, ""))).toBeGreaterThan(0);
       await session.process.close();
     } finally {
       await slow.close();
