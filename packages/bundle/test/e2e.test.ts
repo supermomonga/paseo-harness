@@ -1607,6 +1607,11 @@ rl.on("line", (line) => {
       );
       session = new Session(harness);
       await openIsolated(session, isolatedWork, "workspace-write");
+      const opened = session.events.find((event) => event.type === "session.opened") as
+        | Extract<ProviderEvent, { type: "session.opened" }>
+        | undefined;
+      const dshSessionId = (opened?.persistence?.data as { dshSessionId?: string } | undefined)?.dshSessionId;
+      expect(dshSessionId).toBeString();
       const state = await session.state((candidate) => candidate.memory?.projectKey !== undefined, 30_000);
       const project = await resolveMemoryProject(isolatedHome, isolatedWork);
       expect(state.memory?.projectKey).toBe(project.key);
@@ -1644,6 +1649,13 @@ rl.on("line", (line) => {
       );
       expect(savedState.memory?.extraction?.error).toBeUndefined();
       expect(memoryLlm.requests.length).toBeGreaterThanOrEqual(2);
+      // An auxiliary call belongs to the same session as the turn it examines, so providers that
+      // route by session (DeepSeek, OpenCode Go) receive its id.
+      const extractionRequests = memoryLlm.requests.filter((request) => JSON.stringify(request.body).includes("## Recent completed turn"));
+      expect(extractionRequests.length).toBeGreaterThanOrEqual(1);
+      for (const request of extractionRequests) {
+        expect(request.headers["x-deepseek-harness-session-id"]).toBe(dshSessionId);
+      }
       const firstRequest = JSON.stringify(memoryLlm.requests[0]!.body);
       expect(firstRequest).toContain("Auto memory");
       expect(firstRequest).toContain("memory_read");
