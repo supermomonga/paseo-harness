@@ -144,17 +144,17 @@ describe("memory store", () => {
   test("reads, writes, and versions global settings", async () => {
     const home = await tempDirectory("ph-settings-");
     const initial = await readMemorySettings(home);
-    expect(initial.values).toEqual({ autoMemoryEnabled: true, autoExtractEnabled: true });
+    expect(initial.values).toEqual({ autoMemoryEnabled: true, autoExtractEnabled: false });
     expect(initial.revision).toBe("missing");
-    const saved = await writeMemorySettings(home, { autoExtractEnabled: false }, initial.revision);
-    expect(saved.values).toEqual({ autoMemoryEnabled: true, autoExtractEnabled: false });
+    const saved = await writeMemorySettings(home, { autoExtractEnabled: true }, initial.revision);
+    expect(saved.values).toEqual({ autoMemoryEnabled: true, autoExtractEnabled: true });
     expect((await readMemorySettings(home)).values).toEqual(saved.values);
     await expect(writeMemorySettings(home, { autoMemoryEnabled: false }, initial.revision)).rejects.toMatchObject({
       code: "CONFLICT",
     });
     await writeFile(join(home, "memory", "settings.json"), "{not json");
     const corrupt = await readMemorySettings(home);
-    expect(corrupt.values).toEqual({ autoMemoryEnabled: true, autoExtractEnabled: true });
+    expect(corrupt.values).toEqual({ autoMemoryEnabled: true, autoExtractEnabled: false });
     expect(corrupt.warning).toContain("not valid JSON");
   });
 
@@ -415,7 +415,7 @@ describe("memory RPC", () => {
     const view = await call("memory.view", { agentId: "agent-1" }, agent);
     expect(view.projectKey).toBe((await resolveMemoryProject(home, cwd)).key);
     expect(view.topics).toEqual([]);
-    expect(view.settings.values).toEqual({ autoMemoryEnabled: true, autoExtractEnabled: true });
+    expect(view.settings.values).toEqual({ autoMemoryEnabled: true, autoExtractEnabled: false });
     const saved = await call(
       "memory.save",
       { agentId: "agent-1", ...sample, expectedVersion: null },
@@ -429,10 +429,10 @@ describe("memory RPC", () => {
     ).rejects.toBeInstanceOf(MemoryStoreError);
     const toggled = await call(
       "memory.settings",
-      { agentId: "agent-1", autoExtractEnabled: false, expectedRevision: saved.settings.revision },
+      { agentId: "agent-1", autoExtractEnabled: true, expectedRevision: saved.settings.revision },
       agent,
     );
-    expect(toggled.settings.values.autoExtractEnabled).toBe(false);
+    expect(toggled.settings.values.autoExtractEnabled).toBe(true);
     const deleted = await call(
       "memory.delete",
       { agentId: "agent-1", name: sample.name, expectedVersion: saved.topics[0].version },
@@ -449,13 +449,13 @@ describe("memory RPC", () => {
     await expect(call("memory.save", { agentId: "agent-1", ...sample, name: "../escape", expectedVersion: null }, agent)).rejects.toThrow();
 
     const global = await call("memory.global.settings", {}, agent);
-    expect(global.values).toEqual({ autoMemoryEnabled: true, autoExtractEnabled: false });
+    expect(global.values).toEqual({ autoMemoryEnabled: true, autoExtractEnabled: true });
     const globalSaved = await call(
       "memory.global.apply",
       { autoMemoryEnabled: false, expectedRevision: global.revision },
       agent,
     );
-    expect(globalSaved.values).toEqual({ autoMemoryEnabled: false, autoExtractEnabled: false });
+    expect(globalSaved.values).toEqual({ autoMemoryEnabled: false, autoExtractEnabled: true });
     await expect(
       call("memory.global.apply", { autoExtractEnabled: false, expectedRevision: global.revision }, agent),
     ).rejects.toMatchObject({ code: "CONFLICT" });

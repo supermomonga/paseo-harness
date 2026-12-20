@@ -18,7 +18,7 @@ export const MEMORY_NAME_MAX_CHARS = 64;
 
 export const DEFAULT_MEMORY_SETTINGS: MemorySettingsValues = {
   autoMemoryEnabled: true,
-  autoExtractEnabled: true,
+  autoExtractEnabled: false,
 };
 
 export interface MemorySettingsValues {

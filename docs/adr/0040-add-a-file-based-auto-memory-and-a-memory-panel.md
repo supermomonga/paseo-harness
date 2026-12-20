@@ -8,6 +8,8 @@ links:
   kind: amendedby
 - target: 53
   kind: amendedby
+- target: 55
+  kind: amendedby
 ---
 
 # Add a file-based auto memory and a Memory panel

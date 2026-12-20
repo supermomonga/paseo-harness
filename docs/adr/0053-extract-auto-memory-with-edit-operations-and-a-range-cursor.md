@@ -6,6 +6,8 @@ date: 2026-12-20
 links:
 - target: 40
   kind: amends
+- target: 55
+  kind: amendedby
 ---
 
 # Extract auto memory with edit operations and a range cursor
@@ -191,6 +193,6 @@ This ADR amends ADR 40's extraction phase: whole-topic upserts become create/edi
 operations, the project-wide snapshot check becomes per-topic base-version checking, the single
 repair retry also covers max-tokens finishes, and the process-local turn queue becomes a range
 cursor with discarded-range reporting. ADR 40's memory store, dedicated tools, generated index,
-prompt sections, logging, and mode rules remain in force. ADR 42 keeps extraction on by default;
+prompt sections, logging, and mode rules remain in force. ADR 55 turns extraction off by default;
 ADRs 48 and 51 still govern the footer card, and ADR 40's log records now include attempts,
 finish, partial responses, reasoning usage, and discarded ranges.

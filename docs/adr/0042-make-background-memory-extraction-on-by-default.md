@@ -1,11 +1,13 @@
 ---
 number: 42
 title: Make background memory extraction on by default
-status: accepted
+status: superseded
 date: 2026-12-19
 links:
 - target: 40
   kind: amends
+- target: 55
+  kind: supersededby
 ---
 
 # Make background memory extraction on by default
