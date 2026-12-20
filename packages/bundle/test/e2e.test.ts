@@ -128,11 +128,6 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     workspace = await mkdtemp(join(tmpdir(), "ph-e2e-work-"));
     await writeFile(join(workspace, "README.md"), "# Hello\n");
     await provisionProfile({ home, node, entry });
-    await mkdir(join(home, "memory"), { recursive: true });
-    await writeFile(
-      join(home, "memory", "settings.json"),
-      `${JSON.stringify({ autoMemoryEnabled: true, autoExtractEnabled: false }, null, 2)}\n`,
-    );
     llm = await startMockLlmServer({
       apiKey: "mock-key",
       sequence: ["reasoning_success", "tool_call_success", "success"],
@@ -1588,7 +1583,7 @@ rl.on("line", (line) => {
       .join("");
   };
 
-  test("injects auto memory and runs background extraction by default that saves a topic", async () => {
+  test("injects auto memory and runs an opt-in extraction that saves a topic", async () => {
     const isolatedHome = await mkdtemp(join(tmpdir(), "ph-memory-e2e-home-"));
     const isolatedWork = await mkdtemp(join(tmpdir(), "ph-memory-e2e-work-"));
     const extractionResponse = {
@@ -1613,6 +1608,11 @@ rl.on("line", (line) => {
     let session: Session | undefined;
     try {
       await provisionProfile({ home: isolatedHome, node, entry });
+      await mkdir(join(isolatedHome, "memory"), { recursive: true });
+      await writeFile(
+        join(isolatedHome, "memory", "settings.json"),
+        `${JSON.stringify({ autoMemoryEnabled: true, autoExtractEnabled: true }, null, 2)}\n`,
+      );
       const harness = HarnessProcess.spawn(
         { node, entry, home: isolatedHome },
         { role: "session", cwd: isolatedWork, env: isolatedEnv(isolatedHome, isolatedWork, memoryLlm.baseURL) },
@@ -1706,6 +1706,11 @@ rl.on("line", (line) => {
     let session: Session | undefined;
     try {
       await provisionProfile({ home: isolatedHome, node, entry });
+      await mkdir(join(isolatedHome, "memory"), { recursive: true });
+      await writeFile(
+        join(isolatedHome, "memory", "settings.json"),
+        `${JSON.stringify({ autoMemoryEnabled: true, autoExtractEnabled: true }, null, 2)}\n`,
+      );
       const harness = HarnessProcess.spawn(
         { node, entry, home: isolatedHome },
         { role: "session", cwd: isolatedWork, env: isolatedEnv(isolatedHome, isolatedWork, failLlm.baseURL) },
@@ -1767,6 +1772,11 @@ rl.on("line", (line) => {
     let session: Session | undefined;
     try {
       await provisionProfile({ home: isolatedHome, node, entry });
+      await mkdir(join(isolatedHome, "memory"), { recursive: true });
+      await writeFile(
+        join(isolatedHome, "memory", "settings.json"),
+        `${JSON.stringify({ autoMemoryEnabled: true, autoExtractEnabled: true }, null, 2)}\n`,
+      );
       const harness = HarnessProcess.spawn(
         { node, entry, home: isolatedHome },
         { role: "session", cwd: isolatedWork, env: isolatedEnv(isolatedHome, isolatedWork, maxTokensLlm.baseURL) },
@@ -1846,6 +1856,11 @@ rl.on("line", (line) => {
     let session: Session | undefined;
     try {
       await provisionProfile({ home: isolatedHome, node, entry });
+      await mkdir(join(isolatedHome, "memory"), { recursive: true });
+      await writeFile(
+        join(isolatedHome, "memory", "settings.json"),
+        `${JSON.stringify({ autoMemoryEnabled: true, autoExtractEnabled: true }, null, 2)}\n`,
+      );
       const harness = HarnessProcess.spawn(
         { node, entry, home: isolatedHome },
         { role: "session", cwd: isolatedWork, env: isolatedEnv(isolatedHome, isolatedWork, conflictLlm.baseURL) },
@@ -1912,11 +1927,6 @@ rl.on("line", (line) => {
     let session: Session | undefined;
     try {
       await provisionProfile({ home: isolatedHome, node, entry });
-      await mkdir(join(isolatedHome, "memory"), { recursive: true });
-      await writeFile(
-        join(isolatedHome, "memory", "settings.json"),
-        `${JSON.stringify({ autoMemoryEnabled: true, autoExtractEnabled: false }, null, 2)}\n`,
-      );
       const harness = HarnessProcess.spawn(
         { node, entry, home: isolatedHome },
         { role: "session", cwd: isolatedWork, env: isolatedEnv(isolatedHome, isolatedWork, toolLlm.baseURL) },

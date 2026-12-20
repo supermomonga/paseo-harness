@@ -298,7 +298,7 @@ export function MemoryPanel({ params, theme, layout, tab, workspaceId }: PluginA
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={styles.subheading}>Auto-save memories</Text>
             <Text style={styles.muted}>
-              After a completed turn, ask the model to extract durable memories. On by default; it makes an extra model request
+              After a completed turn, ask the model to extract durable memories. Off by default; it makes an extra model request
               and uses the session's route and quota. Skipped in Ask and Read Only modes. Applies to all paseo-harness agents
               and projects.
             </Text>
