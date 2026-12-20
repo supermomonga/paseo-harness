@@ -281,6 +281,7 @@ describe("Command Code's model choice", () => {
     expect(chosenProblem("x", models, false, "sakura-ai-engine")).toBe("Not in Sakura AI Engine's model list");
     expect(chosenProblem("x", models, false, "mistral-vibe")).toBe("Not in Mistral Vibe's model list");
     expect(chosenProblem("x", models, false, "fireworks-nexus")).toBe("Not in Fireworks Nexus's model list");
+    expect(chosenProblem("x", models, false, "vercel-token-pass")).toBe("Not in Vercel Token Pass's model list");
   });
 
   test("recognizes the bundled catalog routes", () => {
@@ -290,6 +291,8 @@ describe("Command Code's model choice", () => {
     expect(catalogLayout("mistral-vibe")).toBe(true);
     expect(layoutOf("llm-fireworks-nexus")).toBe("fireworks-nexus");
     expect(catalogLayout("fireworks-nexus")).toBe(true);
+    expect(layoutOf("llm-vercel-token-pass")).toBe("vercel-token-pass");
+    expect(catalogLayout("vercel-token-pass")).toBe(true);
   });
 });
 
@@ -334,11 +337,12 @@ describe("subscription usage", () => {
     ).toBe("5h 12%");
   });
 
-  test("registers Mistral and Mistral Vibe as quota providers", async () => {
+  test("registers the quota providers", async () => {
     const { QUOTA_PROVIDERS } = await import("../shared/quota.js");
     expect(QUOTA_PROVIDERS.mistral).toEqual({ label: "Mistral", defaultIntervalMinutes: 10 });
     expect(QUOTA_PROVIDERS["mistral-vibe"]).toEqual({ label: "Mistral Vibe", defaultIntervalMinutes: 10 });
     expect(QUOTA_PROVIDERS["fireworks-nexus"]).toEqual({ label: "Fireworks Nexus", defaultIntervalMinutes: 10 });
+    expect(QUOTA_PROVIDERS["vercel-token-pass"]).toEqual({ label: "Vercel Token Pass", defaultIntervalMinutes: 10 });
   });
 });
 

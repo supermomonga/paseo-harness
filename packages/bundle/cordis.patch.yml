@@ -56,6 +56,9 @@
     # Fireworks Nexus as the "fireworks-nexus" route, through dsh's pi-ai adapter (ADR 54).
     - id: llm-fireworks-nexus
       name: '@supermomonga/paseo-harness-bundle/fireworks-nexus'
+    # Vercel Token Pass as the "vercel-token-pass" route, through dsh's pi-ai adapter (ADR 60).
+    - id: llm-vercel-token-pass
+      name: '@supermomonga/paseo-harness-bundle/vercel-token-pass'
     # Sakura AI Engine's Foundation Model Free Plan as the "sakura-ai-engine" route (ADR 39).
     - id: llm-sakura-ai-engine
       name: '@supermomonga/paseo-harness-bundle/sakura-ai-engine'

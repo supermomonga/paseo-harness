@@ -1129,3 +1129,131 @@ describe("Fireworks Nexus", () => {
     expect(quotaSupported("fireworks-nexus")).toBe(true);
   });
 });
+
+describe("Vercel Token Pass", () => {
+  test("lists the featured models in Vercel's order", async () => {
+    const { availableModels } = await import("./vercel-token-pass.js");
+    expect(availableModels().map((model) => model.id)).toEqual([
+      "moonshotai/kimi-k3",
+      "moonshotai/kimi-k3.1-pro",
+      "zai/glm-5.3",
+      "zai/glm-5.3-flash",
+      "deepseek/deepseek-v4.1-flash",
+      "deepseek/deepseek-v4.1-flash-1017",
+      "deepseek/deepseek-v4.1-flash-1214",
+      "amazon/ergo-1.0",
+    ]);
+  });
+
+  test("builds pi-ai models for installed and new Token Pass models", async () => {
+    const { availableModels, vercelTokenPassPiModel, vercelTokenPassThinkingLevelMap } = await import("./vercel-token-pass.js");
+    const byId = new Map(availableModels().map((model) => [model.id, vercelTokenPassPiModel(model)]));
+    expect(byId.get("zai/glm-5.3")).toMatchObject({
+      id: "zai/glm-5.3",
+      name: "GLM 5.3",
+      provider: "vercel-token-pass",
+      api: "anthropic-messages",
+      baseUrl: "https://ai-gateway.vercel.sh",
+      contextWindow: 1_000_000,
+      maxTokens: 1_000_000,
+      input: ["text"],
+      reasoning: true,
+      compat: { allowEmptySignature: true },
+    });
+    expect(byId.get("zai/glm-5.3")?.thinkingLevelMap).toEqual({
+      off: null,
+      minimal: null,
+      low: "low",
+      medium: null,
+      high: "high",
+      xhigh: null,
+      max: "max",
+    });
+    // pi-ai's installed Vercel catalog does not list this snapshot; the fallback keeps the same wire.
+    expect(byId.get("deepseek/deepseek-v4.1-flash-1214")).toMatchObject({
+      id: "deepseek/deepseek-v4.1-flash-1214",
+      provider: "vercel-token-pass",
+      api: "anthropic-messages",
+      baseUrl: "https://ai-gateway.vercel.sh",
+      contextWindow: 1_048_576,
+      maxTokens: 262_144,
+      input: ["text", "image"],
+      reasoning: true,
+      cost: { input: 0.25, output: 1, cacheRead: 0.005, cacheWrite: 0 },
+      compat: { allowEmptySignature: true },
+    });
+    expect(byId.get("deepseek/deepseek-v4.1-flash-1214")?.thinkingLevelMap).toEqual({
+      off: "none",
+      minimal: null,
+      low: "low",
+      medium: null,
+      high: "high",
+      xhigh: null,
+      max: "max",
+    });
+    expect(vercelTokenPassThinkingLevelMap({ efforts: ["low", "medium", "high", "xhigh", "max"] })).toEqual({
+      off: null,
+      minimal: null,
+      low: "low",
+      medium: "medium",
+      high: "high",
+      xhigh: "xhigh",
+      max: "max",
+    });
+  });
+
+  test("reads the monthly allowance, 5-hour window, and credit fallbacks", async () => {
+    const { vercelTokenPassUsage, quotaSupported } = await import("./quota.js");
+    const usage = {
+      balance: "95.50",
+      token_pass: {
+        granted: "5",
+        remaining: "4",
+        resets_at: "2027-01-18T08:00:00.000Z",
+        window: {
+          limit: "1",
+          used: "0.2",
+          started_at: "2026-12-19T07:00:00.000Z",
+          resets_at: "2026-12-19T12:00:00.000Z",
+        },
+      },
+      total_used: "1",
+    };
+    expect(vercelTokenPassUsage(usage)).toEqual({
+      windows: [
+        { id: "monthly", label: "Monthly limit", shortLabel: "mo", usedPct: 20, limited: false, summary: true, resetsAt: "2027-01-18T08:00:00.000Z" },
+        { id: "rolling", label: "5-hour limit", shortLabel: "5h", usedPct: 20, limited: false, resetsAt: "2026-12-19T12:00:00.000Z", durationSeconds: 18_000 },
+      ],
+    });
+    // Without the undocumented granted field, the documented 20% window limit recovers the monthly grant.
+    expect(vercelTokenPassUsage({ token_pass: { remaining: "4", resets_at: "2027-01-18T08:00:00.000Z", window: { limit: "1", used: "0" } } })).toEqual({
+      windows: [
+        { id: "monthly", label: "Monthly limit", shortLabel: "mo", usedPct: 20, limited: false, summary: true, resetsAt: "2027-01-18T08:00:00.000Z" },
+        { id: "rolling", label: "5-hour limit", shortLabel: "5h", usedPct: 0, limited: false, durationSeconds: 18_000 },
+      ],
+    });
+    // Token Pass Plus has no 5-hour window.
+    expect(vercelTokenPassUsage({ token_pass: { granted: "20", remaining: "12", resets_at: "2027-01-18T08:00:00.000Z", window: null } })).toMatchObject({
+      windows: [{ id: "monthly", usedPct: 40, limited: false }],
+    });
+    expect(vercelTokenPassUsage({ token_pass: { granted: "5", remaining: "0", window: { limit: "1", used: "1" } } })).toMatchObject({
+      windows: [
+        { id: "monthly", usedPct: 100, limited: true },
+        { id: "rolling", usedPct: 100, limited: true },
+      ],
+    });
+    // Without a readable percentage, the pass's remaining credit is shown in dollars.
+    expect(vercelTokenPassUsage({ token_pass: { remaining: "3.5", window: null } })).toEqual({
+      windows: [],
+      balances: [{ id: "token-pass", label: "Token Pass credit", remaining: 3.5, unit: "usd" }],
+    });
+    // A team without Token Pass still sees its AI Gateway credit balance.
+    expect(vercelTokenPassUsage({ balance: "95.50", token_pass: null })).toEqual({
+      windows: [],
+      balances: [{ id: "credits", label: "AI Gateway credits", remaining: 95.5, unit: "usd" }],
+    });
+    expect(() => vercelTokenPassUsage(null)).toThrow(/credits object/);
+    expect(() => vercelTokenPassUsage({ token_pass: null })).toThrow(/Token Pass or AI Gateway credits/);
+    expect(quotaSupported("vercel-token-pass")).toBe(true);
+  });
+});
