@@ -857,6 +857,30 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     return session.next("session.turn", (e) => e.turnId === turnId && e.state !== "started", 60_000);
   };
 
+  test("reports decode speed as tok/s in the session metrics", async () => {
+    const slow = await startMockLlmServer({
+      apiKey: "mock-key",
+      sequence: ["slow_success"],
+      repeatLast: true,
+      successText: "Hello from the slow mock model.",
+      chunkSize: 4,
+      chunkDelayMs: 20,
+    });
+    try {
+      const session = new Session(spawn("session", slow.baseURL));
+      await openSession(session, "full-access");
+      const done = await promptAndWait(session, "speed-1", "Say hello slowly");
+      expect(done.state).toBe("completed");
+      const metrics = await session.next("session.metrics", (e) => e.metrics.some((metric) => metric.label === "tok/s"));
+      const speed = metrics.metrics.find((metric) => metric.label === "tok/s");
+      expect(speed?.value).toMatch(/^[0-9]+(?:\.[0-9])?$/);
+      expect(Number(speed?.value)).toBeGreaterThan(0);
+      await session.process.close();
+    } finally {
+      await slow.close();
+    }
+  }, 120_000);
+
   test("asks before a shell command in the Ask mode and remembers 'allow for this session'", async () => {
     const shell = await startMockLlmServer({
       apiKey: "mock-key",
