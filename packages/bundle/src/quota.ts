@@ -367,7 +367,7 @@ function explabsWindow(
   label: string,
   shortLabel: string,
   counter: unknown,
-  extra: { durationSeconds?: number; summary?: boolean },
+  extra: { durationSeconds?: number; summary?: boolean; reference?: boolean },
 ): QuotaWindowState[] {
   const value = (counter ?? {}) as Record<string, unknown>;
   const used = Number(value.used_credits ?? value.used_tokens ?? value.used ?? Number.NaN);
@@ -382,7 +382,8 @@ function explabsWindow(
       label,
       shortLabel,
       usedPct: Math.max(0, Math.min(100, (spent / limit) * 100)),
-      limited: Number.isFinite(remaining) ? remaining <= 0 : spent >= limit,
+      // A reference counter tracks usage without refusing requests (Experiential Labs' billing cycle).
+      limited: extra.reference === true ? false : Number.isFinite(remaining) ? remaining <= 0 : spent >= limit,
       ...(resetsAt ? { resetsAt } : {}),
       ...(extra.durationSeconds !== undefined ? { durationSeconds: extra.durationSeconds } : {}),
       ...(extra.summary !== undefined ? { summary: extra.summary } : {}),
@@ -404,7 +405,8 @@ export function explabsUsage(body: unknown): { windows: QuotaWindowState[]; plan
   const allowance = (plan?.allowance ?? {}) as Record<string, unknown>;
   const windows = [
     ...explabsWindow("today", "Today's allowance", "day", allowance.today, { durationSeconds: 86400 }),
-    ...explabsWindow("cycle", "Billing cycle allowance", "cycle", allowance.billing_cycle, {}),
+    // The API says billing_cycle is reference only; the daily allowance and credit balance are what it enforces.
+    ...explabsWindow("cycle", "Billing cycle allowance (reference)", "cycle", allowance.billing_cycle, { reference: true }),
     ...explabsWindow("free-today", "Free models today", "free", (plan?.free_core as Record<string, unknown> | undefined)?.today, { durationSeconds: 86400 }),
   ];
   for (const model of ((plan?.included_models as Array<Record<string, unknown>> | undefined) ?? [])) {

@@ -617,6 +617,24 @@ describe("Experiential Labs", () => {
       ["model:claude-opus-5.5:5h", "5h", 100, true, false],
     ]);
     expect(usage.windows[2]?.label).toBe("Claude Opus 5.5: 5-hour tokens");
+    // The billing cycle is reference only: an exhausted counter still never marks the account limited.
+    const cycle = explabsUsage({
+      data: {
+        plan: {
+          tier: "pro",
+          allowance: {
+            today: { used_credits: 0, limit_credits: 700, remaining_credits: 700, resets_at: "2026-12-27T00:00:00Z" },
+            billing_cycle: { used_credits: 2018.99, limit_credits: 2000, remaining_credits: 0, resets_at: "2027-01-19T00:00:00Z" },
+          },
+        },
+      },
+    });
+    expect(cycle.windows.find((window) => window.id === "cycle")).toMatchObject({
+      label: "Billing cycle allowance (reference)",
+      usedPct: 100,
+      limited: false,
+      resetsAt: "2027-01-19T00:00:00.000Z",
+    });
     // The Free plan has no allowance and a null plan reads as credits only.
     expect(explabsUsage({ data: { total_credits: 5, total_usage: 1, plan: null } })).toEqual({ windows: [], balances: [{ id: "credits", label: "Credits", remaining: 4, unit: "usd" }] });
   });

@@ -267,10 +267,11 @@ export function readingBlock(reading: UsageReading | undefined, model: string, n
   const consider = (until: number, reason: string) => {
     if (until > now && (found === undefined || until > found.until)) found = { until, reason };
   };
-  const planWide = reading.result.windows.filter((window) => !window.id.startsWith("model:") && window.id !== "free-today");
+  const planWide = reading.result.windows.filter((window) => !window.id.startsWith("model:") && window.id !== "free-today" && window.id !== "cycle");
   for (const window of reading.result.windows) {
-    // The free models' allowance cannot be told apart by model, so it never blocks.
-    if (window.id === "free-today") continue;
+    // The free models' allowance cannot be told apart by model, and Experiential Labs' billing cycle is for
+    // reference only, so they never block.
+    if (window.id === "free-today" || window.id === "cycle") continue;
     if (window.id.startsWith("model:") && window.id.split(":")[1] !== model) continue;
     if (!window.limited) continue;
     const reset = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;

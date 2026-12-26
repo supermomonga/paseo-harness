@@ -156,7 +156,12 @@ describe("availability", () => {
   test("an Experiential Labs account without plan limits stops when its credit runs out", () => {
     expect(readingBlock(reading("explabs", [], [0]), "any", NOW)?.reason).toBe("no credit left");
     expect(readingBlock(reading("explabs", [], [3.5]), "any", NOW)).toBeUndefined();
-    expect(readingBlock(reading("explabs", [{ id: "cycle", limited: false }], [0]), "any", NOW)).toBeUndefined();
+    expect(readingBlock(reading("explabs", [{ id: "today", limited: false }], [0]), "any", NOW)).toBeUndefined();
+  });
+
+  test("Experiential Labs' reference billing cycle never blocks", () => {
+    const reference = reading("explabs", [{ id: "cycle", limited: true, resetsAt: new Date(NOW + 86_400_000).toISOString() }], [3.5]);
+    expect(readingBlock(reference, "any", NOW)).toBeUndefined();
   });
 });
 
