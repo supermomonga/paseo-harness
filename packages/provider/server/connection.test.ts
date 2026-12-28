@@ -9,6 +9,31 @@ import { HARNESS_PROTOCOL_VERSION } from "./protocol.js";
 import { PaseoApiHolder } from "./paseo-api.js";
 import { UsageTargets } from "./usage-target.js";
 
+// Provider capabilities Paseo 0.22.2 offers to a direct provider.
+const PASEO_0_22_HOST_CAPABILITIES = [
+  "prompt.message",
+  "prompt.command",
+  "prompt.image",
+  "prompt.output_schema",
+  "prompt.steer",
+  "session.can_stop_runtime",
+  "session.archive",
+  "session.configure",
+  "session.launch_wrap",
+  "session.list",
+  "session.metrics",
+  "session.persistence",
+  "session.revert.both",
+  "session.revert.conversation",
+  "session.revert.files",
+  "session.subsession",
+  "session.unarchive",
+  "permission",
+  "permission.tool_policy",
+  "request.cancel",
+  "timeline.plugin",
+] as const;
+
 describe("provider capabilities", () => {
   test("negotiates permission.tool_policy with Paseo 0.21 and ignores unknown capabilities", async () => {
     const api = new PaseoApiHolder();
@@ -29,6 +54,91 @@ describe("provider capabilities", () => {
     );
     expect(connection.capabilities).toEqual(["permission", "permission.tool_policy"]);
     await connection.close();
+  });
+
+  test("negotiates only the supported subset of Paseo 0.22.2 host capabilities", async () => {
+    const api = new PaseoApiHolder();
+    const connection = await connectHarness(
+      {
+        versions: [PROVIDER_PROTOCOL_VERSION],
+        capabilities: [...PASEO_0_22_HOST_CAPABILITIES, "future.capability"],
+      },
+      {
+        api,
+        children: new ChildAgents(api, () => {}),
+        resolveLaunch: async () => {
+          throw new Error("not used");
+        },
+        log: () => {},
+      },
+      new SessionDirectory(),
+    );
+    expect(connection.capabilities).toEqual([
+      "prompt.message",
+      "prompt.command",
+      "prompt.image",
+      "prompt.output_schema",
+      "prompt.steer",
+      "session.can_stop_runtime",
+      "session.archive",
+      "session.configure",
+      "session.launch_wrap",
+      "session.metrics",
+      "session.persistence",
+      "session.revert.conversation",
+      "session.unarchive",
+      "permission",
+      "permission.tool_policy",
+      "request.cancel",
+    ]);
+    await connection.close();
+  });
+
+  test("answers sessions with an empty list without starting dsh", async () => {
+    let launches = 0;
+    const api = new PaseoApiHolder();
+    const connection = await connectHarness(
+      { versions: [PROVIDER_PROTOCOL_VERSION], capabilities: [...PASEO_0_22_HOST_CAPABILITIES] },
+      {
+        api,
+        children: new ChildAgents(api, () => {}),
+        resolveLaunch: async () => {
+          launches += 1;
+          throw new Error("dsh must not start");
+        },
+        log: () => {},
+      },
+      new SessionDirectory(),
+    );
+    try {
+      const events: unknown[] = [];
+      connection.onEvent((event) => events.push(event));
+      await connection.send({ type: "sessions", requestId: "sessions-1" });
+      expect(events).toEqual([{ type: "sessions", requestId: "sessions-1", sessions: [] }]);
+      expect(launches).toBe(0);
+    } finally {
+      await connection.close();
+    }
+  });
+
+  test("connecting and closing does not resolve or start the runtime", async () => {
+    let launches = 0;
+    const api = new PaseoApiHolder();
+    const connection = await connectHarness(
+      { versions: [PROVIDER_PROTOCOL_VERSION], capabilities: [...PASEO_0_22_HOST_CAPABILITIES] },
+      {
+        api,
+        children: new ChildAgents(api, () => {}),
+        resolveLaunch: async () => {
+          launches += 1;
+          throw new Error("dsh must not start");
+        },
+        log: () => {},
+      },
+      new SessionDirectory(),
+    );
+    await connection.close();
+    expect(launches).toBe(0);
   });
 
   test("forwards a session's usage target and forgets it when the session ends", async () => {

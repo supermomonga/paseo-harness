@@ -111,9 +111,9 @@
     "@deepseek-ai/dsh-web": "0.3.0-rc.4",
     "@deepseek-ai/schemastery": "3.20.1",
     "@earendil-works/pi-ai": "1.10.0",
-    "@getpaseo/client": "0.22.0",
-    "@getpaseo/plugin": "0.22.0",
-    "@getpaseo/protocol": "0.22.0",
+    "@getpaseo/client": "0.22.4",
+    "@getpaseo/plugin": "0.22.4",
+    "@getpaseo/protocol": "0.22.4",
     "commander": "^15.0.0",
     "undici": "8.12.4",
     "zod": "4.6.7"

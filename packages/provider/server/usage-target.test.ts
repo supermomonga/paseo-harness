@@ -22,6 +22,21 @@ describe("usage target of a session scope", () => {
     expect(usageScopeMatchesProvider(session("commandcode/deepseek-v4.1-flash"), "opencode-go")).toBe(false);
   });
 
+  test("another Paseo provider's session never matches, even when its model has no route prefix", () => {
+    const builtinVibe: UsageScope = {
+      kind: "session",
+      provider: "mistral-vibe",
+      model: "devstral-small",
+      env: {},
+    };
+    expect(usageTargetOfScope(builtinVibe)).toBeNull();
+    expect(usageScopeMatchesProvider(builtinVibe, "mistral-vibe")).toBe(false);
+    expect(usageScopeMatchesProvider(builtinVibe, "commandcode")).toBe(false);
+    expect(
+      usageScopeMatchesProvider({ ...builtinVibe, model: "mistral-vibe/mistral-large" }, "mistral-vibe"),
+    ).toBe(false);
+  });
+
   test("a Router model uses the provider the session reported as its active Route", () => {
     const targets = new UsageTargets();
     expect(usageScopeMatchesProvider(session("router/flash"), "commandcode", targets)).toBe(false);
