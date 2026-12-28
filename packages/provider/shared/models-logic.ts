@@ -1,6 +1,6 @@
 /**
  * The Models tab's rules, after dsh Web's Models page (`@deepseek-ai/dsh-client-ui-settings-models`
- * in dsh 0.3.0-rc.5): how an edit becomes settings operations, model, reasoning, and retry checks,
+ * in dsh 0.4.0-rc.1): how an edit becomes settings operations, model, reasoning, and retry checks,
  * the API key field's states, and the model picker's merge. Plain functions, so they are testable
  * without a client.
  */
@@ -184,6 +184,9 @@ export function formatCapacity(value: unknown): string {
 export type ModelRowData = JsonObject;
 
 const positiveCount = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value > 0;
+
+/** A new empty model row: DeepSeek models default to text and image input. */
+export const newModelRow = (layout: Layout): ModelRowData => (layout === "deepseek" ? { id: "", inputModalities: ["text", "image"] } : { id: "" });
 
 /** The first row failure, as "Model {n}: {message}". */
 export function modelFailure(rows: readonly ModelRowData[]): string | undefined {

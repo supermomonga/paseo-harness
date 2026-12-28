@@ -10,6 +10,7 @@ import {
   formatCapacity,
   initialEfforts,
   nextLevel,
+  newModelRow,
   parseCapacity,
   reasoningDefault,
   reasoningRowFailure,
@@ -84,7 +85,7 @@ export function ModelListEditor(props: ModelListProps) {
   };
   const add = () => {
     setKeys([...keys, ...freshKeys(1)]);
-    onChange([...rows, { id: "" }]);
+    onChange([...rows, newModelRow(layout)]);
   };
 
   const runFetch = async () => {
@@ -310,7 +311,7 @@ function ReasoningLevels({
   return (
     <Field
       label="Reasoning levels"
-      info="The API value is sent in the request's reasoning-effort field, such as OpenAI's reasoning_effort. It defaults to the level name; where the provider's API documentation specifies a different value, follow it. Add Off only for a model that can turn reasoning off; it needs no value."
+      info="The API value is sent in the request's reasoning-effort field, such as OpenAI's reasoning_effort. It defaults to the level name; where the model provider's API documentation specifies a different value, follow it. Add Off only for a model that can turn reasoning off. Its API value is optional: when empty, the API protocol's own off instruction is sent, if the protocol has one; when set, protocols that accept a value send it as written."
       error={failure}
       trailing={<Check label="On" checked={entries !== undefined} disabled={disabled} onToggle={() => onChange(entries === undefined ? initialEfforts(offered) : undefined)} theme={theme} />}
       theme={theme}
@@ -322,7 +323,7 @@ function ReasoningLevels({
           {entries.map(([level, api], i) => {
             const used = entries.map(([candidate]) => candidate);
             const choices = [...(offered.includes(level) ? [] : [level]), ...offered.filter((candidate) => candidate === level || !used.includes(candidate))];
-            const fixed = level === "off" || levelsOnly;
+            const fixed = levelsOnly;
             return (
               <View key={`${level}:${i}`} style={{ gap: 4, paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: theme.colors.border }}>
                 <Segmented
@@ -337,7 +338,7 @@ function ReasoningLevels({
                   <View style={{ flex: 1 }}>
                     <TextBox
                       label={`${level} API value`}
-                      placeholder={level === "off" ? "Turns reasoning off" : level}
+                      placeholder={level === "off" ? "Optional" : level}
                       value={buffers[i] ?? (typeof api === "string" ? api : "")}
                       disabled={disabled || fixed}
                       mono

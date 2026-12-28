@@ -17,6 +17,7 @@ import {
   layoutOf,
   listedProvider,
   modelFailure,
+  newModelRow,
   nextLevel,
   parseCapacity,
   pathOps,
@@ -81,7 +82,7 @@ describe("settings operations", () => {
     const untouched = keyView({ layout: "pi-ai", row: target, draft: stored, effective: stored, base: undefined, key: { kind: "untouched" } });
     expect(untouched.saved).toMatchObject({ ref: "OPENAI_API_KEY" });
     expect(untouched.placeholder).toBe("sk-ab••••1234");
-    // The field shows the saved key, so no line repeats it, as on dsh 0.3's Models page.
+    // The field shows the saved key, so no line repeats it, as on dsh's Models page.
     expect(untouched.hint).toBeUndefined();
     const unpreviewed = { ...saved, masked: undefined };
     const blind = keyView({ layout: "pi-ai", row: { ...target, credential: unpreviewed, credentialChecks: { OPENAI_API_KEY: unpreviewed } }, draft: stored, effective: stored, base: undefined, key: { kind: "untouched" } });
@@ -164,6 +165,8 @@ describe("fields", () => {
     expect(modelFailure([{ id: "a", contextWindow: Number.NaN }])).toBe("Model 1: Context window must be a positive count, like 131072, 256K, or 1M.");
     expect(modelFailure([{ id: "a", name: "" }])).toBe("Model 1: Display name cannot be empty.");
     expect(modelFailure([{ id: "a", maxTokens: 8192 }])).toBeUndefined();
+    expect(newModelRow("deepseek")).toEqual({ id: "", inputModalities: ["text", "image"] });
+    expect(newModelRow("pi-ai")).toEqual({ id: "" });
   });
 
   test("reasoning levels", () => {
@@ -175,6 +178,7 @@ describe("fields", () => {
     expect(changedLevelValue("low", "LOW-1", "high", false)).toBe("LOW-1");
     expect(changedLevelValue("low", "LOW-1", "off", false)).toBeNull();
     expect(reasoningRowFailure({ off: null }, all, false)).toBe("Add at least one level besides Off, or turn reasoning levels off.");
+    expect(reasoningRowFailure({ off: "none", high: "high" }, all, false)).toBeUndefined();
     expect(reasoningRowFailure({ low: "" }, all, false)).toBe("Every level besides Off needs an API value, and no value can be empty.");
     expect(reasoningRowFailure({ max: "max" }, ["minimal", "low", "medium", "high"], true)).toBeDefined();
   });
