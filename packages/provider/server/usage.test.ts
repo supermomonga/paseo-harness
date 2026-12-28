@@ -38,7 +38,7 @@ describe("RouterPlus Pass usage source", () => {
     const targets = new UsageTargets();
     const source = createRouterPlusPassUsageSource({}, targets);
     expect(await source.discover({ kind: "session", provider: "paseo-harness", model: "commandcode/x", env: { PASEO_AGENT_ID: "agent-1" } })).toEqual([]);
-    expect(await source.discover({ kind: "session", provider: "paseo-harness", model: "routerplus-pass/deepseek/deepseek-v4.1-flash-1214", env: { PASEO_AGENT_ID: "agent-1" } })).toEqual([]);
+    expect(await source.discover({ kind: "session", provider: "paseo-harness", model: "router/flash", env: { PASEO_AGENT_ID: "agent-1" } })).toEqual([]);
   });
 });
 

@@ -126,7 +126,10 @@ export function registerPiRoute(ctx: Context, options: PiRouteOptions): boolean 
       requestImagePixelBudget: 4_194_304,
       maxImageBytes: 1_048_576,
       retryPolicy: resolveRetryPolicy(retryPolicy, `${options.plugin}: retryPolicy`),
-      configuredMaxTokens: new Map(),
+      // Hand each model's output cap to dsh as its default, so dsh's output-cap fitting
+      // runs and annotates a cut turn for the compaction recovery. pi-ai still applies its
+      // own context clamp inside the adapter.
+      configuredMaxTokens: new Map(served.models.map((model) => [model.id, model.maxTokens])),
       modelErrors: new Map(),
       piProvider: piProvider(options.route, options.displayName, options.defaultBaseURL, served.models),
       ...(served.catalogError ? { catalogError: served.catalogError } : {}),

@@ -18,6 +18,7 @@ import packageJson from "../package.json" with { type: "json" };
 import { runAdmin } from "./admin.js";
 import { buildCatalog, routerServiceOf } from "./catalog.js";
 import { HostChannel } from "./channel.js";
+import { contextOverflowStream } from "./context-overflow.js";
 import { installProviderProxies, markProxyRoute } from "./provider-proxy.js";
 import { HarnessSession } from "./session.js";
 import type {} from "./startup.js";
@@ -153,6 +154,9 @@ export function apply(ctx: Context): void {
   // A model provider's proxy routes its requests through dsh's pi-ai adapter (ADR 26).
   const proxies = installProviderProxies(ctx, (message) => channel.log("warn", message));
   ctx.on("llm-pi-ai/request-headers", (request, _headers, next) => markProxyRoute(request.provider, next()));
+  // pi-ai clamps max_tokens from a character estimate; report a silent clamp as a context
+  // overflow so dsh's compaction recovery summarizes and retries instead of stopping at one token.
+  ctx.on("llm/stream", (options, next) => contextOverflowStream(ctx, options, next));
   const loader = ctx.get("loader") as { await?: () => Promise<void> } | undefined;
   const settled = Promise.all([loader?.await?.().catch(() => undefined), proxies]);
   // A Model Router shares what it learns about its Routes with every agent through the host.

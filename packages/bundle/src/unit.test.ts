@@ -989,6 +989,7 @@ describe("bundled pi-ai routes", () => {
         | {
             listModels(provider: string): Promise<readonly { id: string; provider: string; name: string; inputModalities: string[] }[]>;
             imageRequestTarget(provider: string, model: string, image: unknown): { width: number; height: number };
+            resolveModel(provider: string, model: string): Promise<{ context?: { contextWindow?: number }; defaultMaxTokens?: number }>;
             stream(options: unknown): AsyncIterable<{ type: string; text?: string }>;
           }
         | undefined;
@@ -1020,6 +1021,11 @@ describe("bundled pi-ai routes", () => {
         }),
       ).toBe(true);
       expect(await adapter!.listModels(route)).toEqual([{ provider: route, id: "mock-model", name: "Mock Model", inputModalities: ["text"] }]);
+      // dsh learns the model's output cap so its output fitting and compaction recovery apply.
+      expect(await adapter!.resolveModel(route, "mock-model")).toMatchObject({
+        context: { contextWindow: 8192 },
+        defaultMaxTokens: 1024,
+      });
       // A tall screenshot is scaled to dsh 0.4's 2000 px default instead of being rejected.
       const tall = adapter!.imageRequestTarget(route, "mock-model", { width: 1000, height: 6000 });
       expect(tall.height).toBeLessThanOrEqual(2000);

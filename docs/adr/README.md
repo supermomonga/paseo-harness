@@ -60,3 +60,4 @@
 * [60. Bundle a Vercel Token Pass route with its quota](0060-bundle-a-vercel-token-pass-route-with-its-quota.md)
 * [61. Bundle a RouterPlus Pass route for its monthly allowance](0061-bundle-a-routerplus-pass-route-for-its-monthly-allowance.md)
 * [62. Use only provider credentials saved in the settings screen](0062-use-only-provider-credentials-saved-in-the-settings-screen.md)
+* [63. Recover from pi-ai's silent output clamp with a context-overflow error](0063-recover-from-pi-ai-s-silent-output-clamp.md)
