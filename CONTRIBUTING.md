@@ -19,7 +19,6 @@ The design is recorded in [`docs/adr`](docs/adr) and the vocabulary in [`CONTEXT
 - The Bundle maps dsh onto Paseo: token-by-token text and reasoning, typed tool cards (shell, read, edit, write, search, fetch, subagent, plan), todos, usage, turn metrics, approvals, questions, plan review, slash commands for dsh skills and commands, images, and structured output.
 - Paseo's MCP servers (including tools from other Paseo plugins, such as mail or canvas) are connected to every session (ADR 3).
 - dsh's `subagent`, `send_message`, `interrupt_agent`, `list_agents`, and `wait_agent` keep their names and parameters, but each subagent is a **Paseo child agent** on the `paseo-harness` Provider, visible in Paseo. `subagent` also takes a `mode`. Children are archived with their parent (ADR 4, ADR 6, ADR 9). Children on other Providers are created with Paseo's own agent tools.
-- dsh's `workflow` tool runs its children as Paseo child agents too, through the Bundle's `paseo` subagent provider, including children with an output schema.
 - dsh's goal, background jobs, and trajectory appear in the plugin's own composer pills and panels, and "Rewind to this message" forks the dsh session (ADR 14, ADR 15).
 - Auto memory is a shared file store under the Harness Home's `memory/` directory. Root agents get the memory prompt sections, `memory_read`, `memory_save`, and `memory_delete` tools, and logged edit-operation extraction with a range cursor after completed turns; the Provider Plugin serves the `/memory` panel over its RPCs (ADR 40, ADR 53).
 - Model Routers are a dsh LLM adapter for the provider route `router`, in the Bundle's `router` entry point: each request goes to the first of a Router's Routes that can serve it, under that Route's own retry policy. Sessions report the Routes they rest to the Provider Plugin, which sends every session what all of them learned, with the latest usage readings. The rules both sides apply are in `packages/provider/shared/router-rules.ts` (ADR 35).
@@ -28,7 +27,7 @@ The design is recorded in [`docs/adr`](docs/adr) and the vocabulary in [`CONTEXT
 
 ## Development
 
-Tools come from [`mise.toml`](mise.toml) (Bun 1.3.13, Node.js 24.22.3, and dsh 0.3.0-rc.5). CI, Version Bump, and Release pin the same Bun, since another Bun builds a Bundle that differs from the committed copy; change it in all four places together.
+Tools come from [`mise.toml`](mise.toml) (Bun 1.3.13, Node.js 24.22.3, and dsh 0.4.0-rc.1). CI, Version Bump, and Release pin the same Bun, since another Bun builds a Bundle that differs from the committed copy; change it in all four places together.
 
 ```sh
 bun install

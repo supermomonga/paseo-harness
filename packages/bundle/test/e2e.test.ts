@@ -1,5 +1,5 @@
 // End-to-end: the Provider Plugin's HarnessProcess starts the real dsh with the embedded Bundle in a
-// throwaway Harness Home, against dsh's mock LLM server. Needs dsh 0.3.0-rc.5 and Node.js 24.22.3:
+// throwaway Harness Home, against dsh's mock LLM server. Needs dsh 0.4.0-rc.1 and Node.js 24.22.3:
 // set PASEO_HARNESS_NODE and PASEO_HARNESS_DSH, or install them with mise (see mise.toml).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
@@ -21,7 +21,7 @@ const MISE = join(process.env.HOME ?? "", ".local", "share", "mise", "installs")
 const node = process.env.PASEO_HARNESS_NODE ?? join(MISE, "node", "24.22.3", "bin", "node");
 const entry =
   process.env.PASEO_HARNESS_DSH ??
-  join(MISE, "npm-deepseek-ai-dsh", "0.3.0-rc.5", "lib", "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js");
+  join(MISE, "npm-deepseek-ai-dsh", "0.4.0-rc.1", "lib", "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js");
 const available = existsSync(node) && existsSync(entry);
 
 const CONTEXT: HarnessSessionContext = {

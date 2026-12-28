@@ -24,7 +24,7 @@ Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepse
 ## Features
 
 - **Every step in Paseo's timeline**: streamed text and reasoning, tool cards with diffs, Paseo's task list, questions, images, structured output, and turn metrics.
-- **Child agents are Paseo agents**: when the agent starts subagents or workflows, each child appears in Paseo, where you can open it, and is archived with its parent.
+- **Child agents are Paseo agents**: when the agent starts subagents, each child appears in Paseo, where you can open it, and is archived with its parent.
 - **Paseo's tools in every session**: Paseo's MCP servers, including tools from other Paseo plugins, are connected to every session. Paseo's system prompt and agent profiles apply too.
 - **Permission modes and plan mode**: five modes from Read only to Full access, approvals you can remember for the session, Paseo's MCP tool preapproval and unmatched-deny tool policies, and a plan toggle with Paseo's plan review.
 - **Follows Paseo's appearance**: the plugin's panels, settings, and popovers use Paseo's Interface, Content, and Code text sizes.
@@ -198,7 +198,7 @@ Provider API keys and web provider keys are not read from the daemon's environme
 
 ## Data and privacy
 
-- **Setup** downloads Node.js 24.22.3 from nodejs.org and checks it against a pinned SHA-256. It then installs dsh 0.3.0-rc.5 and its dependencies from registry.npmjs.org with the lockfile shipped in the plugin, so every package is fixed by version and integrity.
+- **Setup** downloads Node.js 24.22.3 from nodejs.org and checks it against a pinned SHA-256. It then installs dsh 0.4.0-rc.1 and its dependencies from registry.npmjs.org with the lockfile shipped in the plugin, so every package is fixed by version and integrity.
 - **Prompts**, the conversation, files the agent reads, and tool results go to the provider of the selected model, through that provider's proxy when one is set.
 - **Web search and fetch** send search queries, and URLs that Direct fetch cannot serve, to the switched-on providers in order until one answers. By default these are Exa, Parallel, Keenable, and Firecrawl for searches, and Jina, Exa, Parallel, Firecrawl, and Keenable for fetches, all without a key, followed by the keyed providers you have keys for. Keenable logs and stores the queries and URLs it receives without a key. URLs on your machine or local network go only to Direct fetch. Requests identify themselves as `paseo-harness`.
 - **Usage readings** call the provider's usage API with the stored key: a few seconds after each response while a session uses it, right after a Model Router's request to the provider fails for a quota or rate limit, and otherwise every 10 minutes.
