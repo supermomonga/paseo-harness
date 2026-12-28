@@ -102,3 +102,47 @@ export function createSakuraUsageSource(environment: NodeJS.ProcessEnv = process
     },
   };
 }
+
+/** RouterPlus Pass's monthly allowance report for Paseo's usage screen. */
+export function routerPlusPassUsageReport(): UsageReport {
+  return {
+    status: "available",
+    planLabel: "Pass",
+    windows: [],
+    details: [
+      {
+        id: "monthly-allowance",
+        label: "Monthly allowance",
+        value: "$125 (Pass) · $260 (Pass Plus) · $1,500 (Pass Max) · check usage in RouterPlus's console",
+      },
+    ],
+  };
+}
+
+/**
+ * Shows RouterPlus Pass in Paseo's usage screen. The gateway's API reports no pass usage, so no
+ * used amount or reset time is invented; the console's Billing > RouterPlus Pass page shows them.
+ */
+export function createRouterPlusPassUsageSource(environment: NodeJS.ProcessEnv = process.env, targets?: UsageTargets): UsageSourceRegistration {
+  return {
+    id: "routerplus-pass-plan",
+    label: "RouterPlus Pass",
+    icon: "icon.svg",
+    providers: [PROVIDER_ID],
+    input: z.object({}),
+    async discover(scope) {
+      if (!usageScopeMatchesProvider(scope, "routerplus-pass", targets)) return [];
+      try {
+        const { routerplusPass } = await runAdminAction({ kind: "credentials.describe" }, environment);
+        return routerplusPass.configured
+          ? [{ key: "routerplus-pass", label: "RouterPlus Pass", harness: "Paseo Harness", provider: PROVIDER_ID, input: {} }]
+          : [];
+      } catch {
+        return [];
+      }
+    },
+    async fetch() {
+      return routerPlusPassUsageReport();
+    },
+  };
+}

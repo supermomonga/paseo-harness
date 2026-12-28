@@ -452,7 +452,7 @@ export interface AdminResults {
   "models.discover": { models: DiscoveredModel[] };
   "router.settings": RouterSettingsState;
   "router.apply": RouterSettingsState;
-  "credentials.describe": { deepseek: CredentialSummary; sakura: CredentialSummary };
+  "credentials.describe": { deepseek: CredentialSummary; sakura: CredentialSummary; routerplusPass: CredentialSummary };
   "deepseek.balance": {
     available: boolean;
     balances: Array<{ currency: string; total: number; granted: number; toppedUp: number }>;

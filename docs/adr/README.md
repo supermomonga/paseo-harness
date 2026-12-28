@@ -58,3 +58,4 @@
 * [58. Show decode speed as tok/s in the context-window popup](0058-show-decode-speed-as-tok-s-in-the-context-window-popup.md)
 * [59. Label decode speed as Tokens/s with grouped digits in the context-window popup](0059-label-decode-speed-as-tokens-s-with-grouped-digits-in-the-context-window-popup.md)
 * [60. Bundle a Vercel Token Pass route with its quota](0060-bundle-a-vercel-token-pass-route-with-its-quota.md)
+* [61. Bundle a RouterPlus Pass route for its monthly allowance](0061-bundle-a-routerplus-pass-route-for-its-monthly-allowance.md)

@@ -24,7 +24,7 @@ export function RouteModelList({
   disabled,
   theme,
 }: {
-  /** The route: commandcode, explabs, sakura-ai-engine, mistral-vibe, fireworks-nexus, or vercel-token-pass. */
+  /** The route: commandcode, explabs, sakura-ai-engine, mistral-vibe, fireworks-nexus, vercel-token-pass, or routerplus-pass. */
   provider: string;
   /** The chosen model IDs; empty lists every model the plan includes. */
   chosen: readonly string[];
@@ -47,9 +47,22 @@ export function RouteModelList({
   const vibe = provider === "mistral-vibe";
   const nexus = provider === "fireworks-nexus";
   const tokenPass = provider === "vercel-token-pass";
-  const listed = sakura || vibe || nexus || tokenPass;
-  const label = gated ? "Command Code" : sakura ? "Sakura AI Engine" : vibe ? "Mistral Vibe" : nexus ? "Fireworks Nexus" : tokenPass ? "Vercel Token Pass" : "Experiential Labs";
-  const possessive = tokenPass ? "Vercel Token Pass's" : `${label}${label.endsWith("s") ? "'" : "'s"}`;
+  const routerPlusPass = provider === "routerplus-pass";
+  const listed = sakura || vibe || nexus || tokenPass || routerPlusPass;
+  const label = gated
+    ? "Command Code"
+    : sakura
+      ? "Sakura AI Engine"
+      : vibe
+        ? "Mistral Vibe"
+        : nexus
+          ? "Fireworks Nexus"
+          : tokenPass
+            ? "Vercel Token Pass"
+            : routerPlusPass
+              ? "RouterPlus Pass"
+              : "Experiential Labs";
+  const possessive = tokenPass || routerPlusPass ? `${label}'s` : `${label}${label.endsWith("s") ? "'" : "'s"}`;
 
   const load = async (key: string): Promise<RouteModelsView | undefined> => {
     setLoading(true);
@@ -121,7 +134,9 @@ export function RouteModelList({
                 ? `Paseo's model list shows Nexus Auto and, when your Nexus plan allows choosing open models, Fireworks' coding models. Choose models to list only those, in the order shown here.`
                 : tokenPass
                   ? "Paseo's model list shows the models Vercel Token Pass covers. Choose models to list only those, in the order shown here."
-                  : `Paseo's model list shows every model your ${label} key may call. Choose models to list only those, in the order shown here.`
+                  : routerPlusPass
+                    ? "Paseo's model list shows the model RouterPlus Pass covers. Choose models to list only those, in the order shown here."
+                    : `Paseo's model list shows every model your ${label} key may call. Choose models to list only those, in the order shown here.`
       }
       theme={theme}
     >
@@ -147,7 +162,9 @@ export function RouteModelList({
                       ? "These are the Fireworks Nexus models. Checked models make up Paseo's list."
                       : tokenPass
                         ? "These are the Vercel Token Pass models. Checked models make up Paseo's list."
-                        : "These are the models your key may call. Checked models make up Paseo's list."
+                        : routerPlusPass
+                          ? "These are the RouterPlus Pass models. Checked models make up Paseo's list."
+                          : "These are the models your key may call. Checked models make up Paseo's list."
             }
             onChange={setPicker}
             onAdopt={() => {

@@ -282,6 +282,7 @@ describe("Command Code's model choice", () => {
     expect(chosenProblem("x", models, false, "mistral-vibe")).toBe("Not in Mistral Vibe's model list");
     expect(chosenProblem("x", models, false, "fireworks-nexus")).toBe("Not in Fireworks Nexus's model list");
     expect(chosenProblem("x", models, false, "vercel-token-pass")).toBe("Not in Vercel Token Pass's model list");
+    expect(chosenProblem("x", models, false, "routerplus-pass")).toBe("Not in RouterPlus Pass's model list");
   });
 
   test("recognizes the bundled catalog routes", () => {
@@ -293,6 +294,8 @@ describe("Command Code's model choice", () => {
     expect(catalogLayout("fireworks-nexus")).toBe(true);
     expect(layoutOf("llm-vercel-token-pass")).toBe("vercel-token-pass");
     expect(catalogLayout("vercel-token-pass")).toBe(true);
+    expect(layoutOf("llm-routerplus-pass")).toBe("routerplus-pass");
+    expect(catalogLayout("routerplus-pass")).toBe(true);
   });
 });
 

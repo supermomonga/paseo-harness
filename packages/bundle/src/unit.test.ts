@@ -1275,3 +1275,47 @@ describe("Vercel Token Pass", () => {
     expect(quotaSupported("vercel-token-pass")).toBe(true);
   });
 });
+
+describe("RouterPlus Pass", () => {
+  test("lists the Pass model with its limits, cost, and reasoning levels", async () => {
+    const { availableModels, routerPlusPassPiModel, routerPlusPassThinkingLevelMap } = await import("./routerplus-pass.js");
+    expect(availableModels().map((model) => model.id)).toEqual(["deepseek/deepseek-v4.1-flash-1214"]);
+    expect(routerPlusPassPiModel(availableModels()[0]!)).toMatchObject({
+      id: "deepseek/deepseek-v4.1-flash-1214",
+      name: "DeepSeek V4.1 Flash 1214",
+      provider: "routerplus-pass",
+      api: "openai-completions",
+      baseUrl: "https://api.routerplus.com/v1",
+      contextWindow: 1_048_576,
+      maxTokens: 393_216,
+      input: ["text", "image"],
+      reasoning: true,
+      cost: { input: 0.3, output: 1.2, cacheRead: 0.006, cacheWrite: 0 },
+      compat: {
+        supportsStore: false,
+        supportsDeveloperRole: false,
+        supportsReasoningEffort: true,
+        maxTokensField: "max_tokens",
+        supportsStrictMode: false,
+      },
+    });
+    expect(routerPlusPassPiModel(availableModels()[0]!)?.thinkingLevelMap).toEqual({
+      off: "none",
+      minimal: null,
+      low: "low",
+      medium: null,
+      high: "high",
+      xhigh: null,
+      max: "max",
+    });
+    expect(routerPlusPassThinkingLevelMap({ efforts: ["low", "medium", "high", "xhigh", "max"] })).toEqual({
+      off: null,
+      minimal: null,
+      low: "low",
+      medium: "medium",
+      high: "high",
+      xhigh: "xhigh",
+      max: "max",
+    });
+  });
+});

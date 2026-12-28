@@ -256,6 +256,8 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     expect(credentials.ok).toBe(true);
     expect(credentials.value.sakura).toHaveProperty("configured");
     expect(credentials.value.sakura).toHaveProperty("writable");
+    expect(credentials.value.routerplusPass).toHaveProperty("configured");
+    expect(credentials.value.routerplusPass).toHaveProperty("writable");
     const official = before.value.rows.find((row: { provider: string }) => row.provider === "deepseek-official");
     expect(official).toMatchObject({ settingsNs: "llm-deepseek", configured: true });
     const piAi = before.value.namespaces["llm-pi-ai"];
@@ -284,6 +286,12 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       settingsNs: "llm-vercel-token-pass",
       active: true,
       apiKeyEnv: "VERCEL_TOKEN_PASS_API_KEY",
+    });
+    expect(before.value.rows.find((row: { provider: string }) => row.provider === "routerplus-pass")).toMatchObject({
+      displayName: "RouterPlus Pass",
+      settingsNs: "llm-routerplus-pass",
+      active: true,
+      apiKeyEnv: "ROUTERPLUS_PASS_API_KEY",
     });
     const sakuraModels = await admin({ kind: "route.models", provider: "sakura-ai-engine" });
     expect(sakuraModels.ok).toBe(true);
@@ -322,6 +330,9 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       "deepseek/deepseek-v4.1-flash-1214",
       "amazon/ergo-1.0",
     ]);
+    const routerPlusPassModels = await admin({ kind: "route.models", provider: "routerplus-pass" });
+    expect(routerPlusPassModels.ok).toBe(true);
+    expect(routerPlusPassModels.value.models.map((model: { id: string }) => model.id)).toEqual(["deepseek/deepseek-v4.1-flash-1214"]);
 
     const keyed = await admin({ kind: "models.apply", steps: [{ kind: "credential.set", ref: "DEEPSEEK_API_KEY", value: "sk-test-123456" }], versions: {} });
     expect(keyed.ok).toBe(true);

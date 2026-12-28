@@ -2,7 +2,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import type {} from "@deepseek-ai/dsh-settings";
 import { DEEPSEEK_API_KEY_REF, type AdminAction, type AdminResults, type CredentialSummary } from "../../provider/server/protocol.js";
-import { commandCodeModels, explabsModels, fireworksNexusModels, mistralVibeModels, sakuraModels, vercelTokenPassModels } from "./commandcode-models.js";
+import { commandCodeModels, explabsModels, fireworksNexusModels, mistralVibeModels, routerPlusPassModels, sakuraModels, vercelTokenPassModels } from "./commandcode-models.js";
 import { ROUTE as FIREWORKS_NEXUS_ROUTE } from "./fireworks-nexus-catalog.js";
 import { applyGoalSettings, goalSettings } from "./goal-settings.js";
 import { applyPluginSettings, pluginSettings } from "./plugin-settings.js";
@@ -10,6 +10,7 @@ import { applySystemPromptSettings } from "./system-prompt-settings.js";
 import { applyModels, discoverModels, modelsSnapshot } from "./models-settings.js";
 import { fetchQuota } from "./quota.js";
 import { applyRouterSettings, routerSettings } from "./router-settings.js";
+import { KEY_REFS as ROUTERPLUS_PASS_KEY_REFS, ROUTE as ROUTERPLUS_PASS_ROUTE } from "./routerplus-pass-catalog.js";
 import { ROUTE as MISTRAL_VIBE_ROUTE } from "./mistral-vibe-catalog.js";
 import { KEY_REFS as SAKURA_KEY_REFS, ROUTE as SAKURA_ROUTE } from "./sakura-catalog.js";
 import { ROUTE as VERCEL_TOKEN_PASS_ROUTE } from "./vercel-token-pass-catalog.js";
@@ -32,6 +33,13 @@ function sakuraKeyRef(ctx: Context): string {
   const descriptor = ctx.settings.describe({ redactSecrets: true }).find((candidate) => String(candidate.ns) === "llm-sakura-ai-engine");
   const profile = descriptor?.value as { apiKeyEnv?: unknown } | undefined;
   return typeof profile?.apiKeyEnv === "string" && profile.apiKeyEnv !== "" ? profile.apiKeyEnv : SAKURA_KEY_REFS[0]!;
+}
+
+/** The credential reference the RouterPlus Pass route resolves its key from. */
+function routerPlusPassKeyRef(ctx: Context): string {
+  const descriptor = ctx.settings.describe({ redactSecrets: true }).find((candidate) => String(candidate.ns) === "llm-routerplus-pass");
+  const profile = descriptor?.value as { apiKeyEnv?: unknown } | undefined;
+  return typeof profile?.apiKeyEnv === "string" && profile.apiKeyEnv !== "" ? profile.apiKeyEnv : ROUTERPLUS_PASS_KEY_REFS[0]!;
 }
 
 /** The API root that answers `/user/balance`: the official one, or the origin of DEEPSEEK_BASE_URL. */
@@ -59,6 +67,7 @@ export async function runAdmin(ctx: Context, action: AdminAction): Promise<Admin
       return {
         deepseek: await describeCredential(ctx, DEEPSEEK_API_KEY_REF),
         sakura: await describeCredential(ctx, sakuraKeyRef(ctx)),
+        routerplusPass: await describeCredential(ctx, routerPlusPassKeyRef(ctx)),
       };
     case "quota.fetch":
       return fetchQuota(ctx, action.provider);
@@ -69,6 +78,7 @@ export async function runAdmin(ctx: Context, action: AdminAction): Promise<Admin
       if (action.provider === MISTRAL_VIBE_ROUTE) return mistralVibeModels(ctx, action.apiKey);
       if (action.provider === FIREWORKS_NEXUS_ROUTE) return fireworksNexusModels(ctx, action.apiKey);
       if (action.provider === VERCEL_TOKEN_PASS_ROUTE) return vercelTokenPassModels();
+      if (action.provider === ROUTERPLUS_PASS_ROUTE) return routerPlusPassModels();
       throw new Error(`paseo-harness has no model list for ${action.provider}`);
     case "goals.settings":
       return goalSettings(ctx);
