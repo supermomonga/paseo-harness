@@ -1,5 +1,5 @@
 import type { UsageScope } from "@getpaseo/plugin/server/usage";
-import { ROUTER_PROVIDER } from "./protocol.js";
+import { PROVIDER_ID, ROUTER_PROVIDER } from "./protocol.js";
 
 /** The model provider each running session uses, keyed by Paseo agent (ADR 52). */
 export class UsageTargets {
@@ -30,11 +30,13 @@ function modelProviderOf(model: string | undefined): string | undefined {
 
 /**
  * The model provider a usage source should answer for: undefined for a host-wide lookup that
- * includes every provider, null when a Router session's provider cannot be resolved, or the
- * provider ID of the session's model or active Router Route.
+ * includes every provider, null when the scope belongs to another Paseo provider or a Router
+ * session's provider cannot be resolved, or the provider ID of the session's model or active
+ * Router Route.
  */
 export function usageTargetOfScope(scope: UsageScope, targets?: UsageTargets): string | null | undefined {
   if (scope.kind !== "session") return undefined;
+  if (scope.provider !== PROVIDER_ID) return null;
   if (scope.model === undefined) return undefined;
   const provider = modelProviderOf(scope.model);
   if (provider === undefined) return undefined;

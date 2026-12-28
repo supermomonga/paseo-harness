@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { UsageSourceRegistration } from "@getpaseo/plugin/server/usage";
+import type { UsageScope, UsageSourceRegistration } from "@getpaseo/plugin/server/usage";
 import { QuotaStore, registerQuota } from "./quota.js";
 import { UsageTargets } from "./usage-target.js";
 
@@ -24,6 +24,8 @@ function setup() {
   const store = new QuotaStore();
   store.update(reading("commandcode"));
   store.update(reading("opencode-go"));
+  store.update(reading("mistral"));
+  store.update(reading("mistral-vibe"));
   const targets = new UsageTargets();
   const stop = registerQuota(server as never, store, {}, () => {}, targets);
   return { sources, store, targets, stop };
@@ -65,6 +67,43 @@ describe("quota usage sources", () => {
       targets.set("agent-1", "session-1", "opencode-go");
       expect(await commandcode.discover(router)).toEqual([]);
       expect((await opencode.discover(router)).map((account) => account.key)).toEqual(["opencode-go"]);
+    } finally {
+      stop();
+    }
+  });
+
+  test("keeps Paseo's built-in Mistral Vibe separate from the dsh Mistral routes", async () => {
+    const { sources, stop } = setup();
+    try {
+      const mistral = sources.find((source) => source.id === "quota-mistral")!;
+      const vibe = sources.find((source) => source.id === "quota-mistral-vibe")!;
+      expect(mistral).toMatchObject({ label: "Mistral", providers: ["paseo-harness"] });
+      expect(vibe).toMatchObject({ label: "Mistral Vibe", providers: ["paseo-harness"] });
+
+      const scope = (provider: string, model: string): UsageScope => ({
+        kind: "session",
+        provider,
+        model,
+        env: { PASEO_AGENT_ID: "agent-1" },
+      });
+      const accountKeys = (accounts: Awaited<ReturnType<UsageSourceRegistration["discover"]>>) =>
+        accounts.map((account) => ({ key: account.key, provider: account.provider }));
+
+      expect(accountKeys(await vibe.discover(scope("paseo-harness", "mistral-vibe/mistral-large")))).toEqual([
+        { key: "mistral-vibe", provider: "paseo-harness" },
+      ]);
+      expect(await mistral.discover(scope("paseo-harness", "mistral-vibe/mistral-large"))).toEqual([]);
+      expect(accountKeys(await mistral.discover(scope("paseo-harness", "mistral/mistral-large")))).toEqual([
+        { key: "mistral", provider: "paseo-harness" },
+      ]);
+      expect(await vibe.discover(scope("paseo-harness", "mistral/mistral-large"))).toEqual([]);
+
+      // Paseo's built-in Mistral Vibe provider uses provider ID "mistral-vibe"; neither source answers for it.
+      const builtin = scope("mistral-vibe", "devstral-small");
+      expect(await vibe.discover(builtin)).toEqual([]);
+      expect(await mistral.discover(builtin)).toEqual([]);
+      expect(accountKeys(await mistral.discover({ kind: "global" }))).toEqual([{ key: "mistral", provider: "paseo-harness" }]);
+      expect(accountKeys(await vibe.discover({ kind: "global" }))).toEqual([{ key: "mistral-vibe", provider: "paseo-harness" }]);
     } finally {
       stop();
     }
