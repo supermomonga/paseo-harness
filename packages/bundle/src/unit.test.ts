@@ -87,6 +87,20 @@ describe("tool cards", () => {
       exitCode: 2,
     });
     expect(toolDetail("bash", { command: "ls" })).toEqual({ type: "shell", command: "ls" });
+    expect(toolDetail("pwsh", { command: "Get-ChildItem" })).toEqual({ type: "shell", command: "Get-ChildItem" });
+  });
+  test("promoted shell results do not invent an exit code", () => {
+    const promoted = "partial output\n[still running after 30000ms; moved to background job bash-0123456789abcdef]";
+    expect(toolDetail("bash", { command: "sleep 30" }, promoted)).toEqual({
+      type: "shell",
+      command: "sleep 30",
+      output: promoted,
+    });
+    expect(toolDetail("pwsh", { command: "Start-Sleep 30" }, promoted)).toEqual({
+      type: "shell",
+      command: "Start-Sleep 30",
+      output: promoted,
+    });
   });
   test("edits, searches, fetches, plans, and unknown tools", () => {
     expect(toolDetail("edit", { file_path: "a.ts", old_string: "x", new_string: "y" })).toMatchObject({ type: "edit", oldString: "x", newString: "y" });
@@ -127,6 +141,31 @@ describe("background job notices", () => {
         status: "completed",
         jobId: "bash-0123456789abcdef",
         kind: "bash",
+        exitCode: 0,
+      },
+    });
+  });
+  test("renders a pwsh completion as a background job", () => {
+    const pwshText = "background job pwsh-0123456789abcdef (pwsh: Get-ChildItem) finished [status: completed, exit code: 0]. Output:\nname\n";
+    expect(
+      toolJobsNoticeItem({
+        seq: 8,
+        messageId: "m7",
+        summary: "pwsh Get-ChildItem [status: completed, exit code: 0]",
+        text: pwshText,
+      }),
+    ).toMatchObject({
+      type: "tool_call",
+      name: "background_job",
+      status: "completed",
+      error: null,
+      detail: { type: "plain_text", label: "Completed", icon: "square_terminal", text: pwshText.trim() },
+      metadata: {
+        synthetic: true,
+        source: "dsh_tool_jobs",
+        status: "completed",
+        jobId: "pwsh-0123456789abcdef",
+        kind: "pwsh",
         exitCode: 0,
       },
     });
@@ -180,6 +219,7 @@ describe("permissions", () => {
   test("approval cards describe the call, not the tool name again", () => {
     expect(permissionDescription("bash", { command: "ls", description: "List files" }, "Run bash")).toBe("List files");
     expect(permissionDescription("bash", { command: "ls" }, "Run bash")).toBeUndefined();
+    expect(permissionDescription("pwsh", { command: "Get-ChildItem" }, "Run pwsh")).toBeUndefined();
     expect(permissionDescription("edit", { file_path: "a" }, "Run edit")).toBeUndefined();
     expect(permissionDescription("bash", { command: "rm -rf x" }, "Needs to write outside the workspace")).toBe("Needs to write outside the workspace");
     expect(permissionDescription("bash", { command: "rm x", description: "Delete x" }, "Auto review denied this call: not authorized")).toBe(
@@ -188,6 +228,7 @@ describe("permissions", () => {
   });
   test("shell approvals are remembered per exact command, other tools per name", () => {
     expect(allowKey("bash", { command: "npm test" })).toBe("bash\u0000npm test");
+    expect(allowKey("pwsh", { command: "Get-ChildItem" })).toBe("pwsh\u0000Get-ChildItem");
     expect(allowKey("write", { file_path: "a" })).toBe("write");
   });
   test("reads dsh's MCP tool names into a server and tool identity", () => {
