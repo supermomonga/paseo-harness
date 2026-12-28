@@ -267,7 +267,7 @@ export function WebEditor({
 
       <Field
         label="API keys"
-        info="One key per vendor serves its keyed search and its keyed fetch. Keys are kept in dsh's credential store; a key in the environment or a .env file under the same name works too. DeepSeek's web providers use the DeepSeek API key on the Models tab."
+        info="One key per vendor serves its keyed search and its keyed fetch. Keys are saved in dsh's credential store; environment variables are not used. DeepSeek's web providers use the DeepSeek API key on the Models tab."
         theme={theme}
       >
         <View style={{ gap: 10 }}>

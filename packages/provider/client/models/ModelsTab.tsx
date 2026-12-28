@@ -19,7 +19,7 @@ type AddMode = "catalog" | "custom";
 type Dialog = { kind: "edit"; provider: string } | { kind: "add" } | null;
 
 const STORAGE_INFO =
-  "dsh checks each change and writes it into the settings file below. API keys go to dsh's own credentials file in the Harness Home and are never shown here. Sessions started after a change use it.";
+  "dsh checks each change and writes it into the settings file below. API keys go to dsh's own credentials file in the Harness Home and are never shown here; environment variables are not used. Sessions started after a change use it.";
 
 function deleteDescription(row: ProviderRow): string {
   const label = providerLabel(row);
@@ -36,8 +36,8 @@ function deleteDescription(row: ProviderRow): string {
 /** The key state a row shows beside its name. */
 function KeyState({ row, theme }: { row: ProviderRow; theme: PluginTheme }) {
   if (row.provider === "deepseek-account") return <Status text="Signed in" color={theme.colors.statusSuccess} theme={theme} />;
-  if (row.credential?.configured) return <Status text="API key set" color={theme.colors.statusSuccess} theme={theme} />;
-  if (row.apiKeyEnv !== undefined && row.credential?.configured === false) return <Status text="No API key" color={theme.colors.statusWarning} theme={theme} />;
+  if (row.credential?.configured === true && row.credential.source === "file") return <Status text="API key set" color={theme.colors.statusSuccess} theme={theme} />;
+  if (row.apiKeyEnv !== undefined && row.credential !== undefined) return <Status text="No API key" color={theme.colors.statusWarning} theme={theme} />;
   return null;
 }
 
@@ -350,7 +350,7 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
                   proxy={snapshot.proxies?.[catalogRow.provider]}
                   embedded
                   applyLabel="Add provider"
-                  requireKey={builtinRoute(catalogRow)}
+                  requireKey={builtinRoute(catalogRow) || (catalogRow.nativeAuth?.env.length ?? 0) > 0}
                   onDone={(next) => saved(catalogRow, next, "Added")}
                   onSnapshot={setSnapshot}
                   onCancel={closeDialog}

@@ -126,10 +126,14 @@ export function ProviderEditor({
   useEffect(() => onBusy?.(applying), [applying, onBusy]);
 
   const computed = keyView({ layout, row, draft, effective, base, key });
-  const keyMissing = requireKey && !(key.kind === "typed" && key.text.trim() !== "");
-  // A required key takes no environment fallback: the placeholder and the line ask for the key.
+  const keyMissing = requireKey && computed.saved === undefined && !(key.kind === "typed" && key.text.trim() !== "");
+  // A required key asks for the key itself; environment variables are not used (ADR 62).
   const view = requireKey
-    ? { ...computed, placeholder: "Enter your API key", hint: undefined, failure: computed.failure ?? (keyMissing ? { text: "Enter an API key to continue.", requirement: true } : undefined) }
+    ? {
+        ...computed,
+        ...(computed.saved === undefined ? { placeholder: "Enter your API key", hint: undefined } : {}),
+        failure: computed.failure ?? (keyMissing ? { text: "Enter an API key to continue.", requirement: true } : undefined),
+      }
     : computed;
   const overridden = Object.hasOwn(draft, "models");
   const shownModels = overridden ? (arrayAt(draft, "models") ?? []) : (arrayAt(base, "models") ?? []);
@@ -214,7 +218,7 @@ export function ProviderEditor({
       : { context: "1M", maxTokens: "128K" };
 
   const typedKey = key.kind === "typed" ? key.text.trim() : "";
-  const fetchBlocked = key.kind === "removal" ? "Apply to clear the saved API key and use environment authentication." : view.failure?.text;
+  const fetchBlocked = key.kind === "removal" ? "Apply to clear the saved API key first." : view.failure?.text;
 
   if (layout === "unknown")
     return (

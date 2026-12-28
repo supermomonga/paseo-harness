@@ -3,6 +3,9 @@ number: 33
 title: Offer the keyless Web providers their vendors allow, and keyed ones as separate entries
 status: accepted
 date: 2026-12-15
+links:
+- target: 62
+  kind: amendedby
 ---
 
 # Offer the keyless Web providers their vendors allow, and keyed ones as separate entries

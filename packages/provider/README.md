@@ -49,4 +49,4 @@ paseo plugin add github:supermomonga/paseo-harness:packages/provider
 
 </details>
 
-Allow the plugin when the app asks once per host before running a plugin's code. Then open **Settings → Plugins → Paseo Harness**, choose **Install** on the **Runtime** tab, and add a model provider on the **Models** tab. [`OVERVIEW.md`](OVERVIEW.md) describes what the plugin downloads and where data goes, and the [repository's README](https://github.com/supermomonga/paseo-harness#readme) covers modes and settings.
+Allow the plugin when the app asks once per host before running a plugin's code. Then open **Settings → Plugins → Paseo Harness**, choose **Install** on the **Runtime** tab, and add a model provider on the **Models** tab. Keys are saved in the plugin's credentials file; environment variables and `.env` files are not used for provider keys. [`OVERVIEW.md`](OVERVIEW.md) describes what the plugin downloads and where data goes, and the [repository's README](https://github.com/supermomonga/paseo-harness#readme) covers modes and settings.
