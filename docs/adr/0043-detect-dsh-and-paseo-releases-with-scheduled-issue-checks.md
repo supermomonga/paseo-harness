@@ -33,14 +33,15 @@ Finding those releases by hand means nobody notices an update until a user repor
 Chosen option: "Scheduled workflows with a script per product, creating GitHub issues as notification history", because each product has its own release source and cadence, and the existing pins already define what support has been applied, so no notification state has to be stored.
 
 * `.github/workflows/dsh-release-check.yml` and `.github/workflows/paseo-release-check.yml` run daily on separate cron schedules and on `workflow_dispatch`, with `contents: read` and `issues: write` permissions and a concurrency group per product.
-* `scripts/check-dsh-releases.ts` compares `MANAGED_DSH_VERSION` with the `latest` dist-tag of `@deepseek-ai/dsh` from the npm registry, combines the GitHub release notes of every `dsh-v<version>` release from the pinned version up to that latest version, and opens an issue titled `Update dsh to <version>`. The issue names `MANAGED_DSH_VERSION` and `bun run lock:dsh`.
-* `scripts/check-paseo-releases.ts` reads `https://paseo.sh/changelog`, keeps stable releases as `paseo-plugin-zcode-provider` does, compares them with `@getpaseo/plugin` in `packages/provider/package.json`, and opens an issue titled `Support Paseo <version>`.
-* Both scripts share `scripts/releases/common.ts`. They fetch having verified the version is exact SemVer, order candidates oldest first, and detect an existing issue by exact title or the marker `<!-- paseo-harness:<product>-release:<version> -->` across open and closed issues, excluding pull requests. `gh api --paginate --slurp` lists issues and `gh issue create` creates them. A failure in fetching, parsing, listing, or creating fails the run; a later run resumes without duplicating earlier issues.
+* `scripts/check-dsh-releases.ts` compares `MANAGED_DSH_VERSION` with the `latest` dist-tag of `@deepseek-ai/dsh` from the npm registry, combines the GitHub release notes of every `dsh-v<version>` release from the pinned version up to that latest version, and opens an issue titled `Update dsh to <version>` with the label `upstream:dsh`. The issue names `MANAGED_DSH_VERSION` and `bun run lock:dsh`.
+* `scripts/check-paseo-releases.ts` reads `https://paseo.sh/changelog`, keeps stable releases as `paseo-plugin-zcode-provider` does, compares them with `@getpaseo/plugin` in `packages/provider/package.json`, and opens an issue titled `Support Paseo <version>` with the label `upstream:paseo`.
+* Both scripts share `scripts/releases/common.ts`. They fetch having verified the version is exact SemVer, order candidates oldest first, and detect an existing issue by exact title or the marker `<!-- paseo-harness:<product>-release:<version> -->` across open and closed issues, excluding pull requests. `gh api --paginate --slurp` lists issues and `gh issue create` creates them with each product's label. The labels are repository settings and are not created by the workflows. A failure in fetching, parsing, listing, or creating fails the run; a later run resumes without duplicating earlier issues.
 * `bun run check:dsh-releases -- --dry-run` and `bun run check:paseo-releases -- --dry-run` preview candidates without GitHub access. Without `--dry-run`, `GH_TOKEN` and `GITHUB_REPOSITORY` are required.
 
 ### Consequences
 
 * Good, because new dsh and Paseo releases become visible without manual polling, and updating the pins automatically changes the next comparison baseline.
+* Good, because issues created by the checks can be filtered by the `upstream:dsh` or `upstream:paseo` label.
 * Good, because there is no state file or external service; open and closed issues both prevent repeated notifications, and the standard GitHub token with narrow permissions is enough.
 * Good, because dsh checks the npm `latest` tag that ADR 10 and ADR 29 install, so alpha-channel versions do not open issues that are not upgrade targets.
 * Bad, because the checks depend on the npm dist-tags endpoint, GitHub Releases API, and `paseo.sh/changelog` HTML; a structural change in any source requires updating the script.
@@ -48,7 +49,7 @@ Chosen option: "Scheduled workflows with a script per product, creating GitHub i
 
 ### Confirmation
 
-Unit tests in `scripts/releases.test.ts` run in `bun run test` and cover exact version validation, SemVer ordering, Paseo changelog parsing and stable filtering, dsh npm and GitHub reading, duplicate detection across issue states, partial failure resumption, dry runs, and HTTP failures. Dry runs against the live sources reported the newer dsh `0.3.0-rc.4` and Paseo `0.18.2` candidates without creating issues.
+Unit tests in `scripts/releases.test.ts` run in `bun run test` and cover exact version validation, SemVer ordering, Paseo changelog parsing and stable filtering, dsh npm and GitHub reading, duplicate detection across issue states, product label assignment in issue drafts and `gh issue create` arguments, partial failure resumption, dry runs, and HTTP failures. Dry runs against the live sources reported the newer dsh `0.3.0-rc.4` and Paseo `0.18.2` candidates without creating issues.
 
 ## Pros and Cons of the Options
 

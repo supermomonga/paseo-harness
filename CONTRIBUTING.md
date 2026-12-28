@@ -43,7 +43,7 @@ To change the pinned dsh, edit `MANAGED_DSH_VERSION` in `packages/provider/serve
 
 ## Tracking upstream releases
 
-Two scheduled workflows open a GitHub issue when an upstream release needs support work (ADR 43). **dsh Release Check** runs `bun run check:dsh-releases`, comparing `MANAGED_DSH_VERSION` with the `latest` dist-tag of `@deepseek-ai/dsh` and attaching the matching GitHub release notes. **Paseo Release Check** runs `bun run check:paseo-releases`, comparing the `@getpaseo/plugin` version in `packages/provider/package.json` with the stable releases in [Paseo's changelog](https://paseo.sh/changelog). Each workflow also has a manual run button.
+Two scheduled workflows open a GitHub issue when an upstream release needs support work (ADR 43). **dsh Release Check** runs `bun run check:dsh-releases`, comparing `MANAGED_DSH_VERSION` with the `latest` dist-tag of `@deepseek-ai/dsh` and attaching the matching GitHub release notes. **Paseo Release Check** runs `bun run check:paseo-releases`, comparing the `@getpaseo/plugin` version in `packages/provider/package.json` with the stable releases in [Paseo's changelog](https://paseo.sh/changelog). Each workflow also has a manual run button. New issues carry the product label `upstream:dsh` or `upstream:paseo`. These labels are repository settings rather than files, so create them with `gh label create` if they are missing.
 
 Both checks can be run locally without GitHub access:
 

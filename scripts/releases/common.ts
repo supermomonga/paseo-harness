@@ -19,11 +19,13 @@ export interface IssueDraft {
   version: string;
   title: string;
   body: string;
+  labels: readonly string[];
 }
 
 export interface ReleaseProduct {
   id: string;
   name: string;
+  labels: readonly string[];
   issueTitle(version: string): string;
   describe(release: Release): string;
   fetchNewReleases(currentVersion: string, fetchImpl?: FetchLike): Promise<Release[]>;
@@ -117,7 +119,7 @@ export function buildIssueDraft(product: ReleaseProduct, release: Release): Issu
     issueMarker(product, release.version),
     "",
   ].join("\n\n");
-  return { version: release.version, title, body };
+  return { version: release.version, title, body, labels: [...product.labels] };
 }
 
 export function hasMatchingIssue(product: Pick<ReleaseProduct, "id">, draft: IssueDraft, issues: readonly GitHubIssue[]): boolean {
@@ -198,21 +200,15 @@ export const ghIssueClient = {
     );
   },
   async createIssue(repository: string, draft: IssueDraft): Promise<string> {
-    return runGh(
-      [
-        "issue",
-        "create",
-        "--repo",
-        repository,
-        "--title",
-        draft.title,
-        "--body-file",
-        "-",
-      ],
-      draft.body,
-    );
+    return runGh(issueCreateArgs(repository, draft), draft.body);
   },
 };
+
+export function issueCreateArgs(repository: string, draft: IssueDraft): string[] {
+  const args = ["issue", "create", "--repo", repository, "--title", draft.title, "--body-file", "-"];
+  for (const label of draft.labels) args.push("--label", label);
+  return args;
+}
 
 export interface IssueClient {
   listIssues(repository: string): Promise<GitHubIssue[]>;
