@@ -54,6 +54,8 @@ bun run check:paseo-releases -- --dry-run
 
 Issues are deduplicated by title and by a hidden version marker across open and closed issues, so rerunning a check or closing an issue does not reopen or recreate it. Without `--dry-run`, the script needs `GH_TOKEN` and `GITHUB_REPOSITORY`.
 
+The follow-up planning schedules use `bun run list:undecided-paseo-issues` and `bun run list:undecided-dsh-issues` to list open issues with the matching `upstream:paseo` or `upstream:dsh` label that were created by `app/github-actions` and still have no comment from the authenticated user. Each output line is `#<number>\t<title>\t<url>`. The scripts use the `gh` CLI's current login, so an issue leaves the list once a plan comment is posted.
+
 ## Releasing
 
 The Provider Plugin is published on npm as `@supermomonga/paseo-harness-provider`. Once [Paseo's plugin registry](https://paseo.sh/plugins) lists it, the registry opens an update pull request for each npm release.
