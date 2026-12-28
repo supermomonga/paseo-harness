@@ -563,17 +563,82 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     expect(prompt).toMatchObject({ available: true, custom: [], variables: ["model", "provider"] });
     // The Bundle's own persona prefix is the base the user changes.
     expect(prompt.base.personaPrefix).toContain("running inside Paseo");
-    const set = await admin({ kind: "systemPrompt.apply", changes: { personaSuffix: "Answer as {{model}}.", includeHarnessIdentity: false }, version: prompt.version });
-    expect(set.value.systemPrompt.value).toMatchObject({ personaSuffix: "Answer as {{model}}.", includeHarnessIdentity: false, personaPrefix: prompt.base.personaPrefix });
-    expect(set.value.systemPrompt.custom.sort()).toEqual(["includeHarnessIdentity", "personaSuffix"]);
-    expect(await readFile(patch, "utf8")).toContain("personaSuffix: Answer as {{model}}.");
-    const unknown = await admin({ kind: "systemPrompt.apply", changes: { personaPrefix: "Hi {{user}}" }, version: set.value.systemPrompt.version });
-    expect(unknown.ok).toBe(false);
-    expect(unknown.error?.message).toContain('unknown prompt variable "{{user}}"');
-    expect((await admin({ kind: "systemPrompt.apply", changes: { personaSuffix: null }, version: prompt.version })).ok).toBe(false);
-    const reset = await admin({ kind: "systemPrompt.apply", changes: { personaSuffix: null, includeHarnessIdentity: null }, version: set.value.systemPrompt.version });
-    expect(reset.value.systemPrompt).toMatchObject({ custom: [], value: prompt.base });
-    expect(await readFile(patch, "utf8")).not.toContain("personaSuffix");
+    const local = await startMockLlmServer({ apiKey: "mock-key", sequence: ["success"], repeatLast: true, successText: "OK.", chunkSize: 4 });
+    const session = new Session(spawn("session", local.baseURL));
+    const requestBody = () =>
+      local.requests.at(-1)?.body as { system?: string; messages?: Array<{ role: string; content?: unknown }> } | undefined;
+    const textBlocks = (content: unknown): string[] =>
+      Array.isArray(content)
+        ? content.flatMap((block) =>
+            block !== null && typeof block === "object" && (block as { type?: unknown }).type === "text" && typeof (block as { text?: unknown }).text === "string"
+              ? [(block as { text: string }).text]
+              : [],
+          )
+        : [];
+    const lastSystemUpdate = () => {
+      const messages = requestBody()?.messages ?? [];
+      for (let index = messages.length - 1; index >= 0; index--)
+        if (messages[index]!.role === "system") return textBlocks(messages[index]!.content).join("\n");
+      return "";
+    };
+    const lastSessionContext = () => {
+      const messages = requestBody()?.messages ?? [];
+      for (let index = messages.length - 1; index >= 0; index--) {
+        const message = messages[index]!;
+        if (message.role !== "user") continue;
+        for (const text of textBlocks(message.content)) if (text.includes("The following information describes your current session")) return text;
+      }
+      return "";
+    };
+    try {
+      await openSession(session, "full-access");
+      expect((await promptAndWait(session, "sp-1", "First")).state).toBe("completed");
+      expect(requestBody()?.system).toContain("You are an AI agent powered by DeepSeek Harness.");
+      expect(lastSystemUpdate()).toBe("");
+      expect(lastSessionContext()).toContain("Current working directory:");
+      expect(lastSessionContext()).toContain("Current DSH file policy:");
+      const set = await admin({
+        kind: "systemPrompt.apply",
+        changes: { personaSuffix: "Answer as {{model}}.", includeHarnessIdentity: false, includeRuntimeContext: false },
+        version: prompt.version,
+      });
+      expect(set.value.systemPrompt.value).toMatchObject({
+        personaSuffix: "Answer as {{model}}.",
+        includeHarnessIdentity: false,
+        includeRuntimeContext: false,
+        personaPrefix: prompt.base.personaPrefix,
+      });
+      expect(set.value.systemPrompt.custom.sort()).toEqual(["includeHarnessIdentity", "includeRuntimeContext", "personaSuffix"]);
+      expect(await readFile(patch, "utf8")).toContain("personaSuffix: Answer as {{model}}.");
+      const unknown = await admin({ kind: "systemPrompt.apply", changes: { personaPrefix: "Hi {{user}}" }, version: set.value.systemPrompt.version });
+      expect(unknown.ok).toBe(false);
+      expect(unknown.error?.message).toContain('unknown prompt variable "{{user}}"');
+      expect((await admin({ kind: "systemPrompt.apply", changes: { personaSuffix: null }, version: prompt.version })).ok).toBe(false);
+      // All four fields are volatile in dsh 0.4; the running session reloads the profile and sends the update on its next request.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect((await promptAndWait(session, "sp-2", "Second")).state).toBe("completed");
+      const update = lastSystemUpdate();
+      expect(update).toContain("Answer as deepseek-flash.");
+      expect(update).toContain("The earlier instructions from harness:identity no longer apply.");
+      expect(lastSessionContext()).toContain("Current working directory:");
+      expect(lastSessionContext()).not.toContain("Current DSH file policy:");
+      const reset = await admin({
+        kind: "systemPrompt.apply",
+        changes: { personaSuffix: null, includeHarnessIdentity: null, includeRuntimeContext: null },
+        version: set.value.systemPrompt.version,
+      });
+      expect(reset.value.systemPrompt).toMatchObject({ custom: [], value: prompt.base });
+      expect(await readFile(patch, "utf8")).not.toContain("personaSuffix");
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect((await promptAndWait(session, "sp-3", "Third")).state).toBe("completed");
+      const restored = lastSystemUpdate();
+      expect(restored).toContain("You are an AI agent powered by DeepSeek Harness.");
+      expect(restored).not.toContain("Answer as deepseek-flash.");
+      expect(lastSessionContext()).toContain("Current DSH file policy:");
+    } finally {
+      await session.process.close();
+      await local.close();
+    }
   }, 120_000);
 
   test("gives agents the Harness Home's global AGENTS.md alongside the project's, and follows edits in running and new sessions", async () => {

@@ -38,13 +38,13 @@ Chosen option: "dsh's config editor, from a new Agents tab", because it is how d
 
 * The admin actions `goals.settings` and `goals.apply` read the `goal` entry's inherited and own configuration through `configEditor.configuration()`, and write through `configEditor.edit()`: a whole number of 1 or more, or nothing to return to the inherited value (dsh's 256). A write from a screen that read an older value is refused.
 * The plugin's settings gain an **Agents** tab with a **Goals** section: the round limit, empty for dsh's default, with a button to return to it.
-* A running agent's dsh process does not reload its configuration, and a goal keeps the limit it started with, so the screen says that agents started after a change use it.
+* A goal keeps the limit it was created with. The limit is not volatile; with dsh's profile configuration reload enabled (dsh 0.4), changing it restarts the goal plugin in running sessions, and goals created after the reload use the new default. The screen still says that agents started after a change use it.
 
 ### Consequences
 
 * Good, because the limit is set from Paseo, validated by dsh, and written where dsh's own tools write it.
 * Good, because the Agents tab has room for other agent behavior later.
-* Bad, because the change reaches only agents started afterwards.
+* Bad, because changing the limit restarts the goal plugin in running sessions, and goals already created keep their cap.
 * Bad, because the plugin relies on the config editor's interface, which dsh does not document for plugins.
 
 ### Confirmation

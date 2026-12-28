@@ -289,7 +289,7 @@ export function WebEditor({
         </View>
       </Field>
 
-      <Line text="Agents started after you save use the new settings. Saved keys are not shown again." theme={theme} />
+      <Line text="Running and new agents use the new settings from their next request. Saved keys are not shown again." theme={theme} />
       {error ? <Line text={error} tone="error" theme={theme} /> : null}
       <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
         <Button label="Cancel" theme={theme} disabled={saving} onPress={onCancel} />

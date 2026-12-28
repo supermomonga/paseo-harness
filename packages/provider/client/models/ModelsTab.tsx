@@ -19,7 +19,7 @@ type AddMode = "catalog" | "custom";
 type Dialog = { kind: "edit"; provider: string } | { kind: "add" } | null;
 
 const STORAGE_INFO =
-  "dsh checks each change and writes it into the settings file below. API keys go to dsh's own credentials file in the Harness Home and are never shown here; environment variables are not used. Sessions started after a change use it.";
+  "dsh checks each change and writes it into the settings file below. API keys go to dsh's own credentials file in the Harness Home and are never shown here; environment variables are not used. Running and new sessions use provider changes on their next request; proxy changes apply to sessions started afterwards.";
 
 function deleteDescription(row: ProviderRow): string {
   const label = providerLabel(row);

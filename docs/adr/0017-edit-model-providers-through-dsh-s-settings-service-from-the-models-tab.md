@@ -49,7 +49,7 @@ Chosen option: "Reimplement dsh Web's Models page on dsh's settings service, wit
 * A namespace's `version` is a fingerprint of its stored user section. A save sends the version its screen read, and the Bundle refuses a settings step when the fingerprint changed, as dsh Web refuses a stale revision. Deleting a provider is unfenced, as in dsh Web.
 * The client mirrors dsh Web's rules (`shared/models-logic.ts`): edits become leaf-level `set`/`unset` operations against the stored user section, `apiKeyEnv` is written as `<ROUTE>_API_KEY` only when a key is stored and nothing names a reference, a staged key removal on a catalog route restores native authentication, and model, reasoning-level, and retry-policy checks match dsh's messages.
 * Keys go from the form to dsh's credential store and are never read back; the screen shows dsh's masked preview. React Native has no key event on a masked field, so removing a saved key is a "Clear saved key" button instead of Backspace.
-* Changes apply to sessions started afterwards; Paseo's model list follows through the catalog revision.
+* Provider settings are volatile in dsh, and the Bundle enables dsh's profile configuration reload, so running sessions pick up changes on their next request. A provider's proxy is installed when its session starts, so proxy changes apply to sessions started afterwards. Paseo's model list follows through the catalog revision.
 
 ### Consequences
 
