@@ -1056,6 +1056,31 @@ describe("Fireworks Nexus", () => {
     expect(byId.get("glm-latest")?.compat).toMatchObject({ supportsStore: false, sendSessionAffinityHeaders: true });
     expect(byId.get("minimax-m4")).toMatchObject({
       provider: "fireworks-nexus",
+      api: "anthropic-messages",
+      baseUrl: "https://api.fireworks.ai/inference",
+      contextWindow: 1_048_576,
+      maxTokens: 262_144,
+      input: ["text", "image"],
+      reasoning: true,
+      compat: {
+        allowEmptySignature: true,
+        forceAdaptiveThinking: true,
+        sendSessionAffinityHeaders: true,
+      },
+    });
+    expect(byId.get("minimax-m4")?.thinkingLevelMap).toEqual({ off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" });
+    const unknown = nexusPiModel({
+      id: "acme-new-model",
+      name: "Acme New Model",
+      contextWindow: 1_048_576,
+      maxTokens: 131_072,
+      input: ["text", "image"],
+      cost: { input: 0.2, output: 0.8, cacheRead: 0.05, cacheWrite: 0 },
+      reasoning: true,
+      efforts: ["none", "low", "high"],
+    });
+    expect(unknown).toMatchObject({
+      provider: "fireworks-nexus",
       api: "openai-completions",
       baseUrl: "https://api.fireworks.ai/inference/v1",
       contextWindow: 1_048_576,
@@ -1064,7 +1089,7 @@ describe("Fireworks Nexus", () => {
       reasoning: true,
       compat: { supportsStore: false, supportsReasoningEffort: true, maxTokensField: "max_tokens" },
     });
-    expect(byId.get("minimax-m4")?.thinkingLevelMap).toEqual({ off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: null, max: null });
+    expect(unknown.thinkingLevelMap).toEqual({ off: "none", minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: null });
     expect(nexusThinkingLevelMap({ efforts: ["none", "low", "high"] })).toEqual({
       off: "none",
       minimal: null,
