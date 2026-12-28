@@ -20,11 +20,6 @@
   disabled: true
 - id: tool-agent-team
   disabled: true
-# Workflow children run as Paseo child agents through this Bundle's "paseo" subagent provider (ADR 6).
-- id: workflow-ptc
-  config:
-    provider: paseo
-    maxConcurrentAgents: 8
 # web_search and web_fetch walk the Bundle's ordered Web providers (ADR 32): this Bundle's
 # paseo-harness-web row provides the `web` service in place of dsh's. Its own timeouts apply, so the
 # tools' budgets sit above the longest the Plugins tab allows (10 minutes).

@@ -39,7 +39,7 @@ Chosen option: "Re-register the subagent tools in the Bundle, backed by Paseo ch
 * The Bundle disables the built-in subagent rows and registers `subagent`, `send_message`, `interrupt_agent`, and `list_agents` with the built-in names and parameters. Each child is a Paseo agent recorded as a child of the calling agent.
 * The Bundle provides its own system prompt section and completion notices, adapted from dsh's built-in wording. It delivers each notice through dsh's public agent API, the same way the built-in tools do: as a follow-up when the parent is idle, and as steering while the parent is running.
 * `subagent_fork` is disabled.
-* `workflow` runs its children on Paseo through a `paseo` `SubagentProvider`. If `workflow` does not work with that provider, it is disabled in v1.
+* `workflow` runs its children on Paseo through a `paseo` `SubagentProvider`. If `workflow` does not work with that provider, it is disabled in v1. (dsh 0.4 removed the `workflow` tool and the `SubagentProvider` API; the Bundle's `paseo` provider and workflow integration were removed with that update.)
 * A child may run on any Paseo Provider, not only `paseo-harness`. How the tool parameters express the Provider is decided separately.
 
 ### Consequences
@@ -47,7 +47,7 @@ Chosen option: "Re-register the subagent tools in the Bundle, backed by Paseo ch
 * Good, because the parent can send follow-ups to its children, list them, and interrupt them as Paseo agents.
 * Good, because no child agent runs where Paseo cannot track it.
 * Bad, because the Bundle owns the tool behavior, the prompt section, and the completion notice wording, and must follow upstream changes to them by hand.
-* Bad, because the Bundle also maintains a `SubagentProvider` for `workflow`, so two code paths create Paseo children.
+* Bad, because the Bundle also maintained a `SubagentProvider` for `workflow`, so two code paths created Paseo children. (Removed in the dsh 0.4 update.)
 * Bad, because forking a child from the parent's history is no longer available.
 
 ### Confirmation
