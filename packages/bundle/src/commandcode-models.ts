@@ -13,6 +13,7 @@ import {
   loadMistralVibeCatalog,
 } from "./mistral-vibe-catalog.js";
 import { providerKey, profileKey } from "./quota.js";
+import { availableModels as availableRouterPlusPassModels } from "./routerplus-pass-catalog.js";
 import { availableModels, KEY_REFS as SAKURA_KEY_REFS, loadSakuraCatalog } from "./sakura-catalog.js";
 import { availableModels as availableTokenPassModels } from "./vercel-token-pass-catalog.js";
 
@@ -117,5 +118,16 @@ export async function vercelTokenPassModels(): Promise<RouteModels> {
   return {
     catalog: true,
     models: availableTokenPassModels().map((model) => ({ id: model.id, name: model.name, zdr: true, included: true })),
+  };
+}
+
+/**
+ * RouterPlus Pass's model for the picker (ADR 61). RouterPlus publishes the Pass model in its
+ * documentation rather than through an API, so the route serves this fixed list.
+ */
+export async function routerPlusPassModels(): Promise<RouteModels> {
+  return {
+    catalog: true,
+    models: availableRouterPlusPassModels().map((model) => ({ id: model.id, name: model.name, zdr: true, included: true })),
   };
 }

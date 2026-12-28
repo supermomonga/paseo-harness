@@ -8,7 +8,7 @@ import type { CredentialState, ProviderRow, RetryFieldSpec, SettingsOp } from ".
 import { apiKeyFailure, deriveKeyRef, GEMINI, protocolNeedsKey } from "./provider-rules.js";
 
 export type JsonObject = Record<string, unknown>;
-export type Layout = "deepseek" | "pi-ai" | "commandcode" | "explabs" | "sakura-ai-engine" | "mistral-vibe" | "fireworks-nexus" | "vercel-token-pass" | "unknown";
+export type Layout = "deepseek" | "pi-ai" | "commandcode" | "explabs" | "sakura-ai-engine" | "mistral-vibe" | "fireworks-nexus" | "vercel-token-pass" | "routerplus-pass" | "unknown";
 
 export const isPlainObject = (value: unknown): value is JsonObject =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -37,16 +37,19 @@ export const layoutOf = (ns: string): Layout =>
                 ? "fireworks-nexus"
                 : ns === "llm-vercel-token-pass"
                   ? "vercel-token-pass"
-                  : "unknown";
+                  : ns === "llm-routerplus-pass"
+                    ? "routerplus-pass"
+                    : "unknown";
 
-/** Bundled routes whose models come from the provider's own catalog, chosen with the model picker (ADR 20, ADR 27, ADR 39, ADR 41, ADR 54, ADR 60). */
-export const catalogLayout = (layout: Layout): layout is "commandcode" | "explabs" | "sakura-ai-engine" | "mistral-vibe" | "fireworks-nexus" | "vercel-token-pass" =>
+/** Bundled routes whose models come from the provider's own catalog, chosen with the model picker (ADR 20, ADR 27, ADR 39, ADR 41, ADR 54, ADR 60, ADR 61). */
+export const catalogLayout = (layout: Layout): layout is "commandcode" | "explabs" | "sakura-ai-engine" | "mistral-vibe" | "fireworks-nexus" | "vercel-token-pass" | "routerplus-pass" =>
   layout === "commandcode" ||
   layout === "explabs" ||
   layout === "sakura-ai-engine" ||
   layout === "mistral-vibe" ||
   layout === "fireworks-nexus" ||
-  layout === "vercel-token-pass";
+  layout === "vercel-token-pass" ||
+  layout === "routerplus-pass";
 
 export const clone = <T>(value: T): T => (value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T));
 
@@ -608,7 +611,9 @@ export function chosenProblem(id: string, models: readonly CommandCodeModelFacts
             ? "Not in Fireworks Nexus's model list"
             : provider === "vercel-token-pass"
               ? "Not in Vercel Token Pass's model list"
-              : "Not in Experiential Labs' model list";
+              : provider === "routerplus-pass"
+                ? "Not in RouterPlus Pass's model list"
+                : "Not in Experiential Labs' model list";
   if (!model.included) return model.needsPlan ? `Not listed: needs the ${model.needsPlan} plan or higher` : "Not listed: your plan does not include it";
   if (zdrOnly && !model.zdr) return "Not listed: no zero data retention";
   return undefined;
