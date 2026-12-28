@@ -580,6 +580,8 @@ export interface JobSummary {
   kind: string;
   /** The command, for shell jobs. */
   label: string;
+  /** A human-readable heading when the producer supplies one; the UI falls back to `label`. */
+  description?: string;
   status: "running" | "stopping" | "completed" | "killed" | "failed";
   progress?: string;
   /** How it ended, such as `exit code: 1`. */

@@ -9,6 +9,7 @@ import { allowKey, isPreapprovedMcpTool, permissionDescription } from "./permiss
 import { ChildDirectory, childName, settledNoticeText } from "./subagent-tools.js";
 import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
 import { toolJobsNoticeItem } from "./tool-jobs-notice.js";
+import { jobSummary } from "./jobs.js";
 import { formatTokensPerSecond } from "../../provider/shared/format.js";
 import { tokensPerSecond } from "./session.js";
 import type { ProviderContent } from "@getpaseo/plugin/server/provider";
@@ -74,6 +75,23 @@ describe("session metrics", () => {
     expect(tokensPerSecond(0, 1000)).toBe(0);
     expect(tokensPerSecond(10, 0)).toBeUndefined();
     expect(tokensPerSecond(-1, 1000)).toBeUndefined();
+  });
+});
+
+describe("background jobs", () => {
+  test("keeps a producer's description for the Jobs panel heading, falling back to the label when blank", () => {
+    const view = {
+      id: "bash-1",
+      kind: "bash",
+      label: "sleep 3; echo done",
+      description: "Wait for the build",
+      status: "running",
+      startedAt: 10,
+      output: { total: 0 },
+    };
+    expect(jobSummary(view as never)).toMatchObject({ label: "sleep 3; echo done", description: "Wait for the build" });
+    expect(jobSummary({ ...view, description: "   " } as never)).not.toHaveProperty("description");
+    expect(jobSummary({ ...view, description: undefined } as never)).not.toHaveProperty("description");
   });
 });
 

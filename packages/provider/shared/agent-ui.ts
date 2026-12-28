@@ -20,6 +20,7 @@ export const JobSummarySchema = z.object({
   id: z.string(),
   kind: z.string(),
   label: z.string(),
+  description: z.string().optional(),
   status: z.enum(["running", "stopping", "completed", "killed", "failed"]),
   progress: z.string().optional(),
   detail: z.string().optional(),

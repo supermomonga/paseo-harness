@@ -1403,6 +1403,11 @@ rl.on("line", (line) => {
       const session = new Session(spawn("session", background.baseURL));
       await openSession(session, "full-access");
       expect((await promptAndWait(session, "bg1", "Start a background job")).state).toBe("completed");
+      const listed = await session.state((state) => state.jobs?.some((job) => job.description === "background echo") === true);
+      expect(listed.jobs?.find((job) => job.description === "background echo")).toMatchObject({
+        label: expect.stringContaining("sleep 3"),
+        description: "background echo",
+      });
       const completion = await session.next(
         "timeline.item",
         (e) => e.item.type === "tool_call" && e.item.name === "background_job",
