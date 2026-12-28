@@ -59,6 +59,7 @@ export async function currentPaseoVersion(): Promise<string> {
 export const paseo: ReleaseProduct = {
   id: "paseo",
   name: "Paseo",
+  labels: ["upstream:paseo"],
   issueTitle: (version) => `Support Paseo ${version}`,
   describe: (release) =>
     `Paseo ${release.version} has been released. Please verify that paseo-harness remains compatible and make any necessary changes.`,

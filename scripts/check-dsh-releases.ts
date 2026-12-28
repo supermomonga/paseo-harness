@@ -102,6 +102,7 @@ export async function currentDshVersion(): Promise<string> {
 export const dsh: ReleaseProduct = {
   id: "dsh",
   name: "dsh",
+  labels: ["upstream:dsh"],
   issueTitle: (version) => `Update dsh to ${version}`,
   describe: (release) =>
     `dsh ${release.version} is available. Update the pinned Managed Runtime: set \`MANAGED_DSH_VERSION\` in \`packages/provider/server/runtime/pins.ts\`, run \`bun run lock:dsh\`, and confirm that paseo-harness still works with it.`,

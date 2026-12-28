@@ -5,6 +5,7 @@ import {
   buildIssueDraft,
   cliOptions,
   hasMatchingIssue,
+  issueCreateArgs,
   issueMarker,
   newerReleases,
   parseIssuePages,
@@ -317,6 +318,7 @@ describe("issue creation", () => {
     expect(client.created).toHaveLength(1);
     expect(client.created[0]?.repository).toBe("owner/repo");
     expect(client.created[0]?.draft).toMatchObject({ title: "Update dsh to 0.3.0-rc.4", version: "0.3.0-rc.4" });
+    expect(client.created[0]?.draft.labels).toEqual(["upstream:dsh"]);
     expect(client.created[0]?.draft.body).toContain("MANAGED_DSH_VERSION");
     expect(client.created[0]?.draft.body).toContain("Release: https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.4");
     expect(client.created[0]?.draft.body).toContain(
@@ -338,6 +340,7 @@ describe("issue creation", () => {
     } as const;
     expect(await runReleaseCheck(options)).toHaveLength(1);
     expect(client.created[0]?.draft).toMatchObject({ title: "Support Paseo 0.8.0", version: "0.8.0" });
+    expect(client.created[0]?.draft.labels).toEqual(["upstream:paseo"]);
     expect(client.created[0]?.draft.body).toContain("https://paseo.sh/changelog#release-0.8.0");
     client.issues[0]!.state = "closed";
     expect(await runReleaseCheck(options)).toEqual([]);
@@ -380,6 +383,35 @@ describe("issue creation", () => {
     expect(
       hasMatchingIssue(paseo, draft, [existingIssue(dsh, "0.8.0"), existingIssue(paseo, "0.8.0-beta.1")]),
     ).toBe(false);
+  });
+
+  test("assigns each product's label to its issue draft and gh issue create", () => {
+    const paseoDraft = buildIssueDraft(paseo, release("0.8.0"));
+    const dshDraft = buildIssueDraft(dsh, release("0.3.0"));
+    expect(paseoDraft.labels).toEqual(["upstream:paseo"]);
+    expect(dshDraft.labels).toEqual(["upstream:dsh"]);
+    expect(issueCreateArgs("owner/repo", paseoDraft)).toEqual([
+      "issue",
+      "create",
+      "--repo",
+      "owner/repo",
+      "--title",
+      "Support Paseo 0.8.0",
+      "--body-file",
+      "-",
+      "--label",
+      "upstream:paseo",
+    ]);
+    expect(issueCreateArgs("owner/repo", { ...paseoDraft, labels: [] })).toEqual([
+      "issue",
+      "create",
+      "--repo",
+      "owner/repo",
+      "--title",
+      "Support Paseo 0.8.0",
+      "--body-file",
+      "-",
+    ]);
   });
 
   test("lists issue pages, excludes pull requests and rejects malformed issues", () => {
