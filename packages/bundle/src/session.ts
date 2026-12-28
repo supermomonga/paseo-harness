@@ -4,7 +4,8 @@ import type { Context } from "@deepseek-ai/cordis";
 import type { Agent, AgentHandle } from "@deepseek-ai/dsh-agent";
 import { createUserMessage, type ContentBlock, type TokenUsage, type UserMessage } from "@deepseek-ai/dsh-llm";
 import * as McpClient from "@deepseek-ai/dsh-mcp-client";
-import { buildForkSeed, SessionLogOffset, type SessionEvent, type SessionId, type SessionSeq } from "@deepseek-ai/dsh-session";
+import { SessionSeq, type SessionEvent, type SessionId } from "@deepseek-ai/dsh-session";
+import type {} from "@deepseek-ai/dsh-session-data";
 import type { SessionStatsProjection } from "@deepseek-ai/dsh-session-stats/types";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
@@ -47,7 +48,7 @@ import type { RouterEvent } from "./router.js";
 import { MemoryController } from "./memory.js";
 import { mcpToolIdentity } from "./mcp-tool.js";
 
-declare module "@deepseek-ai/dsh-llm" {
+declare module "@deepseek-ai/dsh-llm/types" {
   interface MessageSourceMap {
     "paseo-child-settled": { kind: "paseo-child-settled"; form: "notice"; summary: string; name: string };
   }
@@ -292,7 +293,7 @@ export class HarnessSession {
         return Promise.resolve({ accepted: true });
       },
     });
-    // dsh 0.3 has no conditional registration: the tool is registered only while a structured answer is due.
+    // dsh has no conditional registration: the tool is registered only while a structured answer is due.
     let unregisterStructured: (() => void) | undefined;
     this.syncStructuredTool = () => {
       if (this.structured !== undefined && unregisterStructured === undefined) unregisterStructured = agentCtx.tools.register(structuredOutput);
@@ -538,11 +539,11 @@ export class HarnessSession {
       const route = this.currentRoute();
       const fallback = this.ctx.agentDefaultModel.currentSelection();
       const cwd = this.agent.session.header.cwd;
-      const fork = await this.ctx.agents.create({
-        sessionId: randomUUID() as SessionId,
-        seed: buildForkSeed(events, boundary as SessionSeq),
-        inheritedEventCount: SessionLogOffset(boundary + 1),
-        meta: { ...(cwd !== undefined ? { cwd } : {}), isSeeded: true },
+      const data = await this.agent.session.readonlyView().fork(randomUUID() as SessionId, {
+        at: SessionSeq(boundary),
+        meta: { ...(cwd !== undefined ? { cwd } : {}) },
+      });
+      const fork = await this.ctx.agents.createFromData(data, {
         agentOptions: route ?? { provider: fallback.provider, model: fallback.model },
       });
       const forkedId = String(fork.agent.session.header.id);
@@ -588,7 +589,6 @@ export class HarnessSession {
   /** A `subagent` child settled: tell the agent the way dsh tells it about its own subagents. */
   childSettled(notice: ChildSettledNotice): void {
     this.children.settled(notice);
-    if (this.children.takeClaimed(notice)) return;
     const text = settledNoticeText(notice);
     const message = createUserMessage({
       content: [{ type: "text", text }],

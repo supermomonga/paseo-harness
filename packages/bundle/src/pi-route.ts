@@ -153,10 +153,16 @@ export function registerPiRoute(ctx: Context, options: PiRouteOptions): boolean 
       // A prompt's images live in dsh's attachment store; without it the adapter rejects every image.
       resolveAttachments: () => ctx.get("attachments"),
       resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(attachments, (hostPath) => ctx.get("fs")?.processPathFromHostPath(hostPath), ref),
+      // Bundled routes resolve their keys through dsh's credential service, not pi-ai's own store.
       auth: {
-        credentials: { read: () => Promise.resolve(undefined), write: () => Promise.resolve(), delete: () => Promise.resolve() },
+        credentials: {
+          read: () => Promise.resolve(undefined),
+          list: () => Promise.resolve([]),
+          modify: (_providerId, fn) => fn(undefined),
+          delete: () => Promise.resolve(),
+        },
         authContext: { env: () => Promise.resolve(undefined), fileExists: () => Promise.resolve(false) },
-      } as unknown as AdapterOptions["auth"],
+      },
     },
     options.ready,
     options.listed,
