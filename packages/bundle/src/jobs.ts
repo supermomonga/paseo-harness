@@ -9,6 +9,7 @@ export function jobSummary(view: JobView): JobSummary {
     id: String(view.id),
     kind: view.kind,
     label: view.label,
+    ...(view.description?.trim() ? { description: view.description } : {}),
     status: view.status,
     ...(view.progress ? { progress: view.progress } : {}),
     ...(view.detail ? { detail: view.detail } : {}),

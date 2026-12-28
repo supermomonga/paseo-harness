@@ -94,10 +94,11 @@ function JobRow({
 }) {
   const elapsed = (job.finishedAt ?? now) - job.startedAt;
   const font = fontSizes(theme);
+  const heading = job.description?.trim() || job.label;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${job.label}, ${job.status}`}
+      accessibilityLabel={`${heading}, ${job.status}`}
       accessibilityState={{ selected }}
       onPress={onSelect}
       style={{
@@ -116,7 +117,7 @@ function JobRow({
         </Text>
       </View>
       <Text numberOfLines={2} style={{ color: theme.colors.foreground, fontFamily: MONO, fontSize: font.code, lineHeight: leading(font.code) }}>
-        {job.label}
+        {heading}
       </Text>
       {job.progress || job.detail ? (
         <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: font.sm }}>

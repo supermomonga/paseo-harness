@@ -7,8 +7,9 @@ import { editEntry, entryConfig, entryLayers, type Config } from "./config-edito
 /**
  * The parts of dsh's system prompt a deployment may change (ADR 25): the `system-prompt` plugin's
  * persona prefix and suffix around dsh's own guidance, and whether the DeepSeek Harness identity
- * line and the runtime context are included. None is volatile, so they go through dsh's config
- * editor, as the goal round limit does (ADR 21).
+ * line and the runtime context are included. They go through dsh's config editor, as the goal
+ * round limit does (ADR 21); all four fields are volatile in dsh 0.4, so a change reaches running
+ * agents without restarting the service.
  */
 
 const ENTRY = "system-prompt";

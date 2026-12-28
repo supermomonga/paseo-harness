@@ -33,7 +33,7 @@ import { describeError } from "./value";
 import { WebEditor, webSummary, webWarnings } from "./web-editor";
 
 const SECTION_INFO =
-  "dsh's own plugins, configured as on dsh Web's Plugins page. dsh checks each change and writes it into the profile's settings file. Agents started after a change use it.";
+  "dsh's own plugins, configured as on dsh Web's Plugins page. dsh checks each change and writes it into the profile's settings file. Running agents pick up volatile settings on their next request; subagent limits apply to agents started afterwards.";
 const INSTRUCTIONS_INFO =
   "The Harness Home's AGENTS.md: instructions dsh loads for every paseo-harness agent, alongside ~/.agents/AGENTS.md and each project's AGENTS.md. dsh gives user-global instructions 65,536 bytes.";
 
@@ -198,7 +198,7 @@ function BuiltInPluginsSection({ theme }: { theme: PluginTheme }) {
                 onSaved={(next) => {
                   setSettings(next);
                   setOpen(null);
-                  toast.show("Web search and fetch saved. Agents started from now on use it.", { variant: "success" });
+                  toast.show("Web search and fetch saved. Running and new agents use it from their next request.", { variant: "success" });
                 }}
                 onCancel={() => setOpen(null)}
                 theme={theme}
@@ -209,7 +209,7 @@ function BuiltInPluginsSection({ theme }: { theme: PluginTheme }) {
                 onSaved={(next) => {
                   setSettings(next);
                   setOpen(null);
-                  toast.show("System prompt saved. Agents started from now on use it.", { variant: "success" });
+                  toast.show("System prompt saved. Running and new agents use it from their next request.", { variant: "success" });
                 }}
                 onCancel={() => setOpen(null)}
                 theme={theme}
@@ -221,7 +221,10 @@ function BuiltInPluginsSection({ theme }: { theme: PluginTheme }) {
               onSaved={(next) => {
                 setSettings(next);
                 setOpen(null);
-                toast.show(`${title} saved. Agents started from now on use it.`, { variant: "success" });
+                toast.show(
+                  `${title} saved. ${open === "subagent" || open === "goal" ? "Agents started from now on use it." : "Running and new agents use it from their next request."}`,
+                  { variant: "success" },
+                );
               }}
               onCancel={() => setOpen(null)}
               theme={theme}

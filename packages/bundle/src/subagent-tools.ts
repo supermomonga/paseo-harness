@@ -17,22 +17,6 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/u;
 export class ChildDirectory {
   private readonly byName = new Map<string, ChildSummary>();
   private readonly waiters = new Set<(notice: ChildSettledNotice) => void>();
-  /** Children whose completion resolves a dsh subagent run, such as a workflow child, by ID. */
-  private readonly claimed = new Map<string, (notice: ChildSettledNotice) => void>();
-
-  /** Resolves with the child's next settled notice; that notice is not delivered to the model. */
-  claim(childId: string): Promise<ChildSettledNotice> {
-    return new Promise((resolve) => this.claimed.set(childId, resolve));
-  }
-
-  /** Hands a notice to its claim, and reports whether one took it. */
-  takeClaimed(notice: ChildSettledNotice): boolean {
-    const resolve = this.claimed.get(notice.childId);
-    if (resolve === undefined || notice.outcome === "needs_permission") return false;
-    this.claimed.delete(notice.childId);
-    resolve(notice);
-    return true;
-  }
 
   /** Names reserved by creations still in flight, so parallel creations never pick the same one. */
   private readonly reserved = new Set<string>();

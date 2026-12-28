@@ -1,5 +1,5 @@
 // End-to-end: the Provider Plugin's HarnessProcess starts the real dsh with the embedded Bundle in a
-// throwaway Harness Home, against dsh's mock LLM server. Needs dsh 0.3.0-rc.5 and Node.js 24.22.3:
+// throwaway Harness Home, against dsh's mock LLM server. Needs dsh 0.4.0-rc.1 and Node.js 24.22.3:
 // set PASEO_HARNESS_NODE and PASEO_HARNESS_DSH, or install them with mise (see mise.toml).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
@@ -21,7 +21,7 @@ const MISE = join(process.env.HOME ?? "", ".local", "share", "mise", "installs")
 const node = process.env.PASEO_HARNESS_NODE ?? join(MISE, "node", "24.22.3", "bin", "node");
 const entry =
   process.env.PASEO_HARNESS_DSH ??
-  join(MISE, "npm-deepseek-ai-dsh", "0.3.0-rc.5", "lib", "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js");
+  join(MISE, "npm-deepseek-ai-dsh", "0.4.0-rc.1", "lib", "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js");
 const available = existsSync(node) && existsSync(entry);
 
 const CONTEXT: HarnessSessionContext = {
@@ -563,17 +563,82 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     expect(prompt).toMatchObject({ available: true, custom: [], variables: ["model", "provider"] });
     // The Bundle's own persona prefix is the base the user changes.
     expect(prompt.base.personaPrefix).toContain("running inside Paseo");
-    const set = await admin({ kind: "systemPrompt.apply", changes: { personaSuffix: "Answer as {{model}}.", includeHarnessIdentity: false }, version: prompt.version });
-    expect(set.value.systemPrompt.value).toMatchObject({ personaSuffix: "Answer as {{model}}.", includeHarnessIdentity: false, personaPrefix: prompt.base.personaPrefix });
-    expect(set.value.systemPrompt.custom.sort()).toEqual(["includeHarnessIdentity", "personaSuffix"]);
-    expect(await readFile(patch, "utf8")).toContain("personaSuffix: Answer as {{model}}.");
-    const unknown = await admin({ kind: "systemPrompt.apply", changes: { personaPrefix: "Hi {{user}}" }, version: set.value.systemPrompt.version });
-    expect(unknown.ok).toBe(false);
-    expect(unknown.error?.message).toContain('unknown prompt variable "{{user}}"');
-    expect((await admin({ kind: "systemPrompt.apply", changes: { personaSuffix: null }, version: prompt.version })).ok).toBe(false);
-    const reset = await admin({ kind: "systemPrompt.apply", changes: { personaSuffix: null, includeHarnessIdentity: null }, version: set.value.systemPrompt.version });
-    expect(reset.value.systemPrompt).toMatchObject({ custom: [], value: prompt.base });
-    expect(await readFile(patch, "utf8")).not.toContain("personaSuffix");
+    const local = await startMockLlmServer({ apiKey: "mock-key", sequence: ["success"], repeatLast: true, successText: "OK.", chunkSize: 4 });
+    const session = new Session(spawn("session", local.baseURL));
+    const requestBody = () =>
+      local.requests.at(-1)?.body as { system?: string; messages?: Array<{ role: string; content?: unknown }> } | undefined;
+    const textBlocks = (content: unknown): string[] =>
+      Array.isArray(content)
+        ? content.flatMap((block) =>
+            block !== null && typeof block === "object" && (block as { type?: unknown }).type === "text" && typeof (block as { text?: unknown }).text === "string"
+              ? [(block as { text: string }).text]
+              : [],
+          )
+        : [];
+    const lastSystemUpdate = () => {
+      const messages = requestBody()?.messages ?? [];
+      for (let index = messages.length - 1; index >= 0; index--)
+        if (messages[index]!.role === "system") return textBlocks(messages[index]!.content).join("\n");
+      return "";
+    };
+    const lastSessionContext = () => {
+      const messages = requestBody()?.messages ?? [];
+      for (let index = messages.length - 1; index >= 0; index--) {
+        const message = messages[index]!;
+        if (message.role !== "user") continue;
+        for (const text of textBlocks(message.content)) if (text.includes("The following information describes your current session")) return text;
+      }
+      return "";
+    };
+    try {
+      await openSession(session, "full-access");
+      expect((await promptAndWait(session, "sp-1", "First")).state).toBe("completed");
+      expect(requestBody()?.system).toContain("You are an AI agent powered by DeepSeek Harness.");
+      expect(lastSystemUpdate()).toBe("");
+      expect(lastSessionContext()).toContain("Current working directory:");
+      expect(lastSessionContext()).toContain("Current DSH file policy:");
+      const set = await admin({
+        kind: "systemPrompt.apply",
+        changes: { personaSuffix: "Answer as {{model}}.", includeHarnessIdentity: false, includeRuntimeContext: false },
+        version: prompt.version,
+      });
+      expect(set.value.systemPrompt.value).toMatchObject({
+        personaSuffix: "Answer as {{model}}.",
+        includeHarnessIdentity: false,
+        includeRuntimeContext: false,
+        personaPrefix: prompt.base.personaPrefix,
+      });
+      expect(set.value.systemPrompt.custom.sort()).toEqual(["includeHarnessIdentity", "includeRuntimeContext", "personaSuffix"]);
+      expect(await readFile(patch, "utf8")).toContain("personaSuffix: Answer as {{model}}.");
+      const unknown = await admin({ kind: "systemPrompt.apply", changes: { personaPrefix: "Hi {{user}}" }, version: set.value.systemPrompt.version });
+      expect(unknown.ok).toBe(false);
+      expect(unknown.error?.message).toContain('unknown prompt variable "{{user}}"');
+      expect((await admin({ kind: "systemPrompt.apply", changes: { personaSuffix: null }, version: prompt.version })).ok).toBe(false);
+      // All four fields are volatile in dsh 0.4; the running session reloads the profile and sends the update on its next request.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect((await promptAndWait(session, "sp-2", "Second")).state).toBe("completed");
+      const update = lastSystemUpdate();
+      expect(update).toContain("Answer as deepseek-flash.");
+      expect(update).toContain("The earlier instructions from harness:identity no longer apply.");
+      expect(lastSessionContext()).toContain("Current working directory:");
+      expect(lastSessionContext()).not.toContain("Current DSH file policy:");
+      const reset = await admin({
+        kind: "systemPrompt.apply",
+        changes: { personaSuffix: null, includeHarnessIdentity: null, includeRuntimeContext: null },
+        version: set.value.systemPrompt.version,
+      });
+      expect(reset.value.systemPrompt).toMatchObject({ custom: [], value: prompt.base });
+      expect(await readFile(patch, "utf8")).not.toContain("personaSuffix");
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect((await promptAndWait(session, "sp-3", "Third")).state).toBe("completed");
+      const restored = lastSystemUpdate();
+      expect(restored).toContain("You are an AI agent powered by DeepSeek Harness.");
+      expect(restored).not.toContain("Answer as deepseek-flash.");
+      expect(lastSessionContext()).toContain("Current DSH file policy:");
+    } finally {
+      await session.process.close();
+      await local.close();
+    }
   }, 120_000);
 
   test("gives agents the Harness Home's global AGENTS.md alongside the project's, and follows edits in running and new sessions", async () => {
@@ -1403,6 +1468,11 @@ rl.on("line", (line) => {
       const session = new Session(spawn("session", background.baseURL));
       await openSession(session, "full-access");
       expect((await promptAndWait(session, "bg1", "Start a background job")).state).toBe("completed");
+      const listed = await session.state((state) => state.jobs?.some((job) => job.description === "background echo") === true);
+      expect(listed.jobs?.find((job) => job.description === "background echo")).toMatchObject({
+        label: expect.stringContaining("sleep 3"),
+        description: "background echo",
+      });
       const completion = await session.next(
         "timeline.item",
         (e) => e.item.type === "tool_call" && e.item.name === "background_job",

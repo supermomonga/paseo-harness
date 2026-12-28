@@ -51,14 +51,14 @@ Chosen option: "A Plugins tab modeled on dsh Web's Plugins page", as the user ch
 * Web providers come from dsh's registry with dsh's descriptions; the four dsh ships show under dsh Web's names, as they declare none.
 * The Bundle reads `maxDepth` and `maxActiveSubagents` from dsh's `subagent` settings when a session opens and uses them for its `subagent` tool and prompt, and sends them with each `child.create`. The host enforces them, counting running children under the same main agent at any depth, as dsh does; a depth of 0 turns subagents off.
 * Subagent model selection is not offered: the harness's `subagent` already takes a provider and model (ADR 9).
-* As with every setting in the profile, agents started after a change use it.
+* Settings edited through dsh's settings service are volatile, so running sessions pick them up on their next request. The Bundle reads the subagent limits when a session opens, so those apply to agents started afterwards.
 
 ### Consequences
 
 * Good, because the settings dsh Web offers for these plugins are reachable from Paseo, and the subagent limits now follow dsh's.
 * Good, because unknown namespaces and fields cannot be written through the tab.
 * Bad, because each dialog repeats dsh Web's copy, which can drift from dsh's.
-* Bad, because a running agent keeps the values it started with.
+* Bad, because the Bundle's subagent limits apply only to agents started afterwards.
 
 ### Confirmation
 

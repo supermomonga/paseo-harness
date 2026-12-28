@@ -6,8 +6,11 @@
       You are a coding agent powered by the {{model}} model, running inside Paseo.
 - id: session-title-llm
   disabled: true
+# dsh's profile configuration reload: keep its module roots empty so only the profile is
+# watched, and volatile settings such as the system prompt reach running agents (ADR 25).
 - id: hmr
-  disabled: true
+  config:
+    root: []
 # Subagents are Paseo child agents, created by this Bundle's own tools (ADR 6, ADR 9).
 - id: tool-subagent
   disabled: true
@@ -20,11 +23,6 @@
   disabled: true
 - id: tool-agent-team
   disabled: true
-# Workflow children run as Paseo child agents through this Bundle's "paseo" subagent provider (ADR 6).
-- id: workflow-ptc
-  config:
-    provider: paseo
-    maxConcurrentAgents: 8
 # web_search and web_fetch walk the Bundle's ordered Web providers (ADR 32): this Bundle's
 # paseo-harness-web row provides the `web` service in place of dsh's. Its own timeouts apply, so the
 # tools' budgets sit above the longest the Plugins tab allows (10 minutes).

@@ -12,7 +12,7 @@ links:
 
 ## Context and Problem Statement
 
-dsh assembles an agent's system prompt from fixed parts and a few a deployment may change through the `system-prompt` plugin: `personaPrefix` (before dsh's own guidance; the Bundle sets "You are a coding agent powered by the {{model}} model, running inside Paseo."), `personaSuffix` (after it), `includeHarnessIdentity` (the line "You are an AI agent powered by DeepSeek Harness."), and `includeRuntimeContext` (runtime-context snapshots in the history). The persona texts are templates whose only variables are `{{model}}` and `{{provider}}`; a malformed or unknown reference makes dsh fail to assemble the prompt, so the session cannot start. None of these fields is volatile.
+dsh assembles an agent's system prompt from fixed parts and a few a deployment may change through the `system-prompt` plugin: `personaPrefix` (before dsh's own guidance; the Bundle sets "You are a coding agent powered by the {{model}} model, running inside Paseo."), `personaSuffix` (after it), `includeHarnessIdentity` (the line "You are an AI agent powered by DeepSeek Harness."), and `includeRuntimeContext` (runtime-context snapshots in the history). The persona texts are templates whose only variables are `{{model}}` and `{{provider}}`; a malformed or unknown reference makes dsh fail to assemble the prompt, so the session cannot start. When this ADR was written none of these fields was volatile; dsh 0.4 made all four volatile.
 
 Paseo already passes its own system prompt (Settings → Tools & prompts → System prompt, and agent profiles) to the provider, and the Bundle adds it as "Instructions from Paseo". That adds instructions, but cannot change dsh's persona or switches.
 
@@ -38,7 +38,7 @@ Chosen option: "A System prompt dialog on the Plugins tab, through dsh's config 
 * `plugins.settings` reports the values in force, the base (dsh's defaults with the Bundle's prefix), the fields that differ, and the variables; `systemPrompt.apply` writes them through dsh's config editor, as ADR 21 does, returning a reset field to the value it inherits. A stale screen is refused.
 * A template is checked with dsh's own `renderPrompt` before it is written, so dsh's message names the reference it refuses; the dialog checks the same rules as the user types and disables Save.
 * The dialog says that dsh's guidance and the tool descriptions stay fixed, that Paseo's System prompt also reaches paseo-harness agents, and that the Trajectory view shows the whole prompt.
-* Agents started after a change use it.
+* Agents started after a change use it. Since dsh 0.4 made all four fields volatile and the Bundle enables dsh's profile configuration reload, a running agent also picks up the change on its next request.
 
 ### Consequences
 

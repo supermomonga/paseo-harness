@@ -10,7 +10,6 @@ import type {} from "@deepseek-ai/dsh-llm-pi-ai";
 import type {} from "@deepseek-ai/dsh-permission-presets";
 import type {} from "@deepseek-ai/dsh-plan-mode";
 import type {} from "@deepseek-ai/dsh-skill";
-import type {} from "@deepseek-ai/dsh-subagent";
 import type {} from "@deepseek-ai/dsh-token-meter";
 import type {} from "@deepseek-ai/dsh-user-approval";
 import type { ProviderInput } from "@getpaseo/plugin/server/provider";
@@ -21,7 +20,6 @@ import { buildCatalog, routerServiceOf } from "./catalog.js";
 import { HostChannel } from "./channel.js";
 import { installProviderProxies, markProxyRoute } from "./provider-proxy.js";
 import { HarnessSession } from "./session.js";
-import { registerPaseoSubagentProvider } from "./workflow-provider.js";
 import type {} from "./startup.js";
 
 export const name = "paseo-harness";
@@ -40,7 +38,6 @@ export const inject = [
   "tokenMeter",
   "credentials",
   "agentDefaultModel",
-  "subagents",
   "permissionPresets",
   "goals",
   "jobs",
@@ -57,7 +54,6 @@ export function apply(ctx: Context): void {
   const channel = new HostChannel();
   let session: HarnessSession | undefined;
   let opening: Promise<void> | undefined;
-  ctx.effect(() => registerPaseoSubagentProvider(ctx, channel, () => session), "paseo-harness.subagent-provider");
 
   const handle = async (input: ProviderInput, context: HarnessSessionContext | undefined): Promise<void> => {
     switch (input.type) {

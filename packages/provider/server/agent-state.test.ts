@@ -60,4 +60,15 @@ describe("agent UI state", () => {
     expect(AgentUiStateSchema.parse(state)).toEqual(state);
     expect(agentStatesSubscription.event.parse({ agents: [state] }).agents).toEqual([state]);
   });
+
+  test("serializes a job's description through the agents.state schema", () => {
+    const store = new AgentStateStore();
+    store.update("agent-1", {
+      goal: null,
+      jobs: [{ id: "bash-1", kind: "bash", label: "sleep 3", description: "Wait for the build", status: "running", startedAt: 1, outputBytes: 0 }],
+      router: null,
+    });
+    const state = store.all()[0]!;
+    expect(AgentUiStateSchema.parse(state).jobs[0]?.description).toBe("Wait for the build");
+  });
 });

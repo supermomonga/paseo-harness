@@ -523,8 +523,6 @@ export interface ChildCreateParams {
   mode?: string;
   /** dsh's subagent limits in the parent's session; the host's defaults when absent (ADR 23). */
   limits?: ChildLimits;
-  /** A JSON schema the child's final answer must match, for workflow children. */
-  outputSchema?: Record<string, unknown>;
 }
 
 /** Requests from the harness to the host, answered with `rpc.result`. */
@@ -582,6 +580,8 @@ export interface JobSummary {
   kind: string;
   /** The command, for shell jobs. */
   label: string;
+  /** A human-readable heading when the producer supplies one; the UI falls back to `label`. */
+  description?: string;
   status: "running" | "stopping" | "completed" | "killed" | "failed";
   progress?: string;
   /** How it ended, such as `exit code: 1`. */

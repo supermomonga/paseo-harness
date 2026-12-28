@@ -9,6 +9,7 @@ import { allowKey, isPreapprovedMcpTool, permissionDescription } from "./permiss
 import { ChildDirectory, childName, settledNoticeText } from "./subagent-tools.js";
 import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
 import { toolJobsNoticeItem } from "./tool-jobs-notice.js";
+import { jobSummary } from "./jobs.js";
 import { formatTokensPerSecond } from "../../provider/shared/format.js";
 import { tokensPerSecond } from "./session.js";
 import type { ProviderContent } from "@getpaseo/plugin/server/provider";
@@ -74,6 +75,23 @@ describe("session metrics", () => {
     expect(tokensPerSecond(0, 1000)).toBe(0);
     expect(tokensPerSecond(10, 0)).toBeUndefined();
     expect(tokensPerSecond(-1, 1000)).toBeUndefined();
+  });
+});
+
+describe("background jobs", () => {
+  test("keeps a producer's description for the Jobs panel heading, falling back to the label when blank", () => {
+    const view = {
+      id: "bash-1",
+      kind: "bash",
+      label: "sleep 3; echo done",
+      description: "Wait for the build",
+      status: "running",
+      startedAt: 10,
+      output: { total: 0 },
+    };
+    expect(jobSummary(view as never)).toMatchObject({ label: "sleep 3; echo done", description: "Wait for the build" });
+    expect(jobSummary({ ...view, description: "   " } as never)).not.toHaveProperty("description");
+    expect(jobSummary({ ...view, description: undefined } as never)).not.toHaveProperty("description");
   });
 });
 
@@ -926,6 +944,100 @@ describe("Mistral Vibe", () => {
     ]);
     expect(mistralUsage({ api_budget: { initial_budget: 10 } }, subscription, "vibe")).toEqual({ planLabel: "Student", windows: [] });
     expect(mistralUsage({ api_budget: { usage_percentage: 10, initial_budget: 10 } }, { plan_name: "TEAM", enterprise: true }, "api").planLabel).toBe("Enterprise");
+  });
+});
+
+describe("bundled pi-ai routes", () => {
+  test("serves a bundled pi-ai route's models and stream through the adapter", async () => {
+    const { createServer } = await import("node:http");
+    const { registerPiRoute } = await import("./pi-route.js");
+    let seenBody: Record<string, unknown> | undefined;
+    const server = createServer((request, response) => {
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: Buffer) => chunks.push(chunk));
+      request.on("end", () => {
+        seenBody = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        const chunk = (delta: Record<string, unknown>, finishReason: string | null = null, extra: Record<string, unknown> = {}) =>
+          `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "mock-model", choices: [{ index: 0, delta, finish_reason: finishReason }], ...extra })}\n\n`;
+        response.write(chunk({ role: "assistant", content: "" }));
+        response.write(chunk({ content: "Hello" }));
+        response.write(chunk({}, "stop", { usage: { prompt_tokens: 3, completion_tokens: 1, total_tokens: 4 } }));
+        response.end("data: [DONE]\n\n");
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = server.address();
+      const port = typeof address === "object" && address !== null ? address.port : 0;
+      const base = `http://127.0.0.1:${port}`;
+      const route = "bundled-test";
+      const model = {
+        id: "mock-model",
+        name: "Mock Model",
+        provider: route,
+        api: "openai-completions",
+        baseUrl: base,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 8192,
+        maxTokens: 1024,
+        reasoning: false,
+      };
+      const credentials = { resolve: () => Promise.resolve({ value: "test-key" }) };
+      let adapter:
+        | {
+            listModels(provider: string): Promise<readonly { id: string; provider: string; name: string; inputModalities: string[] }[]>;
+            imageRequestTarget(provider: string, model: string, image: unknown): { width: number; height: number };
+            stream(options: unknown): AsyncIterable<{ type: string; text?: string }>;
+          }
+        | undefined;
+      const ctx = {
+        fiber: { entry: { options: { id: "llm-bundled-test" } } },
+        llm: {
+          registerAdapter: (_routes: readonly string[], registered: typeof adapter) => {
+            adapter = registered;
+            return Object.assign(() => {}, { replace: () => {} });
+          },
+          registerConfigurableProviders: () => {},
+        },
+        get: (name: string) => (name === "credentials" ? credentials : undefined),
+        on: () => {},
+        logger: { error: () => {} },
+      };
+      expect(
+        registerPiRoute(ctx as never, {
+          plugin: "llm-bundled-test",
+          route,
+          displayName: "Bundled Test",
+          defaultBaseURL: base,
+          keyRefs: ["BUNDLED_TEST_API_KEY"],
+          apiKeyEnv: () => "BUNDLED_TEST_API_KEY",
+          retryPolicy: () => undefined,
+          models: () => ({ key: "mock", models: [model] as never }),
+          listed: () => ["mock-model"],
+          ready: Promise.resolve(),
+        }),
+      ).toBe(true);
+      expect(await adapter!.listModels(route)).toEqual([{ provider: route, id: "mock-model", name: "Mock Model", inputModalities: ["text"] }]);
+      // A tall screenshot is scaled to dsh 0.4's 2000 px default instead of being rejected.
+      const tall = adapter!.imageRequestTarget(route, "mock-model", { width: 1000, height: 6000 });
+      expect(tall.height).toBeLessThanOrEqual(2000);
+      expect(tall.width).toBeLessThan(1000);
+      const chunks: Array<{ type: string; text?: string }> = [];
+      for await (const chunk of adapter!.stream({
+        provider: route,
+        model: "mock-model",
+        messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
+        maxTokens: 100,
+      }))
+        chunks.push(chunk);
+      expect(chunks.filter((chunk) => chunk.type === "text-delta").map((chunk) => chunk.text).join("")).toBe("Hello");
+      expect(chunks.some((chunk) => chunk.type === "finish")).toBe(true);
+      expect(seenBody).toMatchObject({ model: "mock-model", max_completion_tokens: 100 });
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    }
   });
 });
 
