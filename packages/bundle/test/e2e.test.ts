@@ -30,6 +30,10 @@ const CONTEXT: HarnessSessionContext = {
   limits: { maxDepth: 1, maxActiveChildren: 8 },
 };
 
+/** Writes the DeepSeek key into dsh's credential file, as the Models tab's Apply does. */
+const writeDeepSeekKey = (home: string, key = "mock-key") =>
+  writeFile(join(home, ".credentials.yaml"), `version: 1\nrefs:\n  DEEPSEEK_API_KEY: ${key}\n`, { mode: 0o600 });
+
 class Session {
   readonly events: ProviderEvent[] = [];
   readonly states: Array<Partial<HarnessState>> = [];
@@ -128,6 +132,7 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     workspace = await mkdtemp(join(tmpdir(), "ph-e2e-work-"));
     await writeFile(join(workspace, "README.md"), "# Hello\n");
     await provisionProfile({ home, node, entry });
+    await writeDeepSeekKey(home);
     llm = await startMockLlmServer({
       apiKey: "mock-key",
       sequence: ["reasoning_success", "tool_call_success", "success"],
@@ -159,7 +164,12 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
         env: {
           ...baseEnv,
           DSH_TELEMETRY_MODE: "DISABLED",
-          DEEPSEEK_API_KEY: "mock-key",
+          // Environment keys are ignored (ADR 62); the stored key above is the one used.
+          DEEPSEEK_API_KEY: "env-only-deepseek-key",
+          OPENAI_API_KEY: "env-only-openai-key",
+          COMMANDCODE_API_KEY: "env-only-commandcode-key",
+          SAKURA_AI_ENGINE_API_KEY: "env-only-sakura-key",
+          TAVILY_API_KEY: "env-only-tavily-key",
           DEEPSEEK_BASE_URL: `${baseURL}/v1`,
           PASEO_HARNESS_COMMANDCODE_CATALOG: "off",
           PASEO_HARNESS_EXPLABS_CATALOG: "off",
@@ -177,6 +187,8 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     const catalog = await session.next("catalog");
     expect(catalog.catalog.modes.map((mode) => mode.id)).toEqual(["read-only", "workspace-write", "ask", "full-access", "auto-review"]);
     expect(catalog.catalog.defaultMode).toBe("workspace-write");
+    // SAKURA_AI_ENGINE_API_KEY is in the environment only; the built-in route lists no models.
+    expect(catalog.catalog.models.some((model: { id: string }) => model.id.startsWith("sakura-ai-engine/"))).toBe(false);
     await session.process.close();
   }, 60_000);
 
@@ -256,10 +268,18 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     expect(credentials.ok).toBe(true);
     expect(credentials.value.sakura).toHaveProperty("configured");
     expect(credentials.value.sakura).toHaveProperty("writable");
+    expect(credentials.value.sakura.configured).toBe(false);
     expect(credentials.value.routerplusPass).toHaveProperty("configured");
     expect(credentials.value.routerplusPass).toHaveProperty("writable");
     const official = before.value.rows.find((row: { provider: string }) => row.provider === "deepseek-official");
     expect(official).toMatchObject({ settingsNs: "llm-deepseek", configured: true });
+    expect(official.credential).toMatchObject({ configured: true, source: "file" });
+    // Keys in the launch environment do not configure providers or mark their keys as saved.
+    expect(before.value.rows.find((row: { provider: string }) => row.provider === "openai").credentialChecks?.OPENAI_API_KEY).toMatchObject({ configured: false });
+    expect(before.value.rows.find((row: { provider: string }) => row.provider === "commandcode")).toMatchObject({
+      apiKeyEnv: "COMMANDCODE_API_KEY",
+      credential: { configured: false },
+    });
     const piAi = before.value.namespaces["llm-pi-ai"];
     expect(piAi.protocols).toContain("openai-completions");
     expect(piAi.reasoningLevels).toContain("high");
@@ -334,7 +354,7 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     expect(routerPlusPassModels.ok).toBe(true);
     expect(routerPlusPassModels.value.models.map((model: { id: string }) => model.id)).toEqual(["deepseek/deepseek-v4.1-flash-1214"]);
 
-    const keyed = await admin({ kind: "models.apply", steps: [{ kind: "credential.set", ref: "DEEPSEEK_API_KEY", value: "sk-test-123456" }], versions: {} });
+    const keyed = await admin({ kind: "models.apply", steps: [{ kind: "credential.set", ref: "DEEPSEEK_API_KEY", value: "mock-key" }], versions: {} });
     expect(keyed.ok).toBe(true);
     expect(keyed.value.completed).toBe(1);
     expect(keyed.value.snapshot.rows.find((row: { provider: string }) => row.provider === "deepseek-official").credential.configured).toBe(true);
@@ -376,7 +396,6 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
       steps: [
         { kind: "credential.unset", ref: "EXAMPLE_GW_API_KEY" },
         { kind: "settings", ns: "llm-pi-ai", ops: [{ op: "unset", path: ["providers", "example-gw"] }] },
-        { kind: "credential.unset", ref: "DEEPSEEK_API_KEY" },
       ],
       versions: { "llm-pi-ai": added.value.snapshot.namespaces["llm-pi-ai"].version },
     });
@@ -457,6 +476,7 @@ describe.skipIf(!available)("paseo-harness end to end", () => {
     // A keyed Web provider is skipped until its key is saved.
     expect(row("search", "tavily")).toMatchObject({ vendor: "tavily", needsKey: true, ready: { deepseekModels: false, otherModels: false } });
     expect(web.keys.map((key: { ref: string }) => key.ref)).toContain("TINYFISH_API_KEY");
+    // TAVILY_API_KEY is in the launch environment, but only a saved key counts (ADR 62).
     expect(web.keys.find((key: { ref: string }) => key.ref === "TAVILY_API_KEY").credential.configured).toBe(false);
     expect(web.timeouts.value).toEqual({ searchTimeoutMs: 15000, searchTotalTimeoutMs: 60000, fetchTimeoutMs: 30000, fetchTotalTimeoutMs: 120000 });
 
@@ -1575,7 +1595,7 @@ rl.on("line", (line) => {
   const isolatedEnv = (home: string, cwd: string, baseURL: string) => ({
     ...baseEnv,
     DSH_TELEMETRY_MODE: "DISABLED",
-    DEEPSEEK_API_KEY: "mock-key",
+    DEEPSEEK_API_KEY: "env-only-deepseek-key",
     DEEPSEEK_BASE_URL: `${baseURL}/v1`,
     PASEO_HARNESS_COMMANDCODE_CATALOG: "off",
     PASEO_HARNESS_EXPLABS_CATALOG: "off",
@@ -1661,6 +1681,7 @@ rl.on("line", (line) => {
     let session: Session | undefined;
     try {
       await provisionProfile({ home: isolatedHome, node, entry });
+      await writeDeepSeekKey(isolatedHome);
       await mkdir(join(isolatedHome, "memory"), { recursive: true });
       await writeFile(
         join(isolatedHome, "memory", "settings.json"),
@@ -1759,6 +1780,7 @@ rl.on("line", (line) => {
     let session: Session | undefined;
     try {
       await provisionProfile({ home: isolatedHome, node, entry });
+      await writeDeepSeekKey(isolatedHome);
       await mkdir(join(isolatedHome, "memory"), { recursive: true });
       await writeFile(
         join(isolatedHome, "memory", "settings.json"),
@@ -1825,6 +1847,7 @@ rl.on("line", (line) => {
     let session: Session | undefined;
     try {
       await provisionProfile({ home: isolatedHome, node, entry });
+      await writeDeepSeekKey(isolatedHome);
       await mkdir(join(isolatedHome, "memory"), { recursive: true });
       await writeFile(
         join(isolatedHome, "memory", "settings.json"),
@@ -1909,6 +1932,7 @@ rl.on("line", (line) => {
     let session: Session | undefined;
     try {
       await provisionProfile({ home: isolatedHome, node, entry });
+      await writeDeepSeekKey(isolatedHome);
       await mkdir(join(isolatedHome, "memory"), { recursive: true });
       await writeFile(
         join(isolatedHome, "memory", "settings.json"),
@@ -1980,6 +2004,7 @@ rl.on("line", (line) => {
     let session: Session | undefined;
     try {
       await provisionProfile({ home: isolatedHome, node, entry });
+      await writeDeepSeekKey(isolatedHome);
       const harness = HarnessProcess.spawn(
         { node, entry, home: isolatedHome },
         { role: "session", cwd: isolatedWork, env: isolatedEnv(isolatedHome, isolatedWork, toolLlm.baseURL) },

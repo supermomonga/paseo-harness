@@ -270,7 +270,7 @@ export interface DiscoveredModel {
 export interface CredentialSummary {
   configured: boolean;
   writable: boolean;
-  /** Where dsh found the value, such as the credentials file or the environment. */
+  /** Where dsh found the value, such as the credentials file. */
   source?: string;
   masked?: string;
 }
@@ -360,7 +360,7 @@ export interface WebVendorKeyState {
   /** The vendor, as `WebOrderRowState.vendor` names it. */
   id: string;
   name: string;
-  /** The dsh credential reference the key is stored under; also the environment variable read. */
+  /** The dsh credential reference the key is stored under. */
   ref: string;
   /** Where to get a key. */
   keyUrl: string;

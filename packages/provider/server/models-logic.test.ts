@@ -104,7 +104,7 @@ describe("settings operations", () => {
     expect(view.failure).toEqual({ text: "Enter an API key to continue.", requirement: true });
   });
 
-  test("an environment key is reported, and a missing one named", () => {
+  test("environment keys are ignored; only a stored key is shown", () => {
     const env = { configured: true, writable: true, source: "env" };
     const detected = keyView({
       layout: "pi-ai",
@@ -114,8 +114,9 @@ describe("settings operations", () => {
       base: undefined,
       key: { kind: "untouched" },
     });
-    expect(detected.hint).toEqual({ text: "Env var detected. (CC_KEY)", tone: "success" });
+    expect(detected.hint).toBeUndefined();
     expect(detected.saved).toBeUndefined();
+    expect(detected.placeholder).toBe("Enter your API key");
     const missing = keyView({
       layout: "pi-ai",
       row: row({ nativeAuth: { env: ["OPENAI_API_KEY"], oauth: true }, credentialChecks: { OPENAI_API_KEY: { configured: false, writable: true } } }),
@@ -124,14 +125,15 @@ describe("settings operations", () => {
       base: undefined,
       key: { kind: "untouched" },
     });
-    expect(missing.hint?.text).toBe("Env var not detected. Enter an API key, or configure OPENAI_API_KEY in your env.");
-    expect(missing.placeholder).toBe("Leave blank to use env as auth (OPENAI_API_KEY)");
+    expect(missing.hint).toBeUndefined();
+    expect(missing.placeholder).toBe("Enter your API key");
   });
 
   test("deleting removes the stored key only when it is the derived one in the store", () => {
     const stored = { configured: true, writable: true, source: "file" };
     expect(deleteCredentialRef(row({ provider: "acme", apiKeyEnv: "ACME_API_KEY", credential: stored }))).toBe("ACME_API_KEY");
     expect(deleteCredentialRef(row({ provider: "acme", apiKeyEnv: "SHARED_KEY", credential: stored }))).toBeUndefined();
+    expect(deleteCredentialRef(row({ provider: "acme", apiKeyEnv: "ACME_API_KEY", credential: { configured: true, writable: true, source: "env" } }))).toBeUndefined();
   });
 });
 
@@ -223,9 +225,12 @@ describe("the official DeepSeek route", () => {
     expect(addableProvider(keyed, namespaces)).toBe(false);
     const customized = official({ credential: { configured: false, writable: true }, profile: { user: { baseURL: "https://x" } } });
     expect(listedProvider(customized, namespaces)).toBe(true);
+    const fromEnv = official({ credential: { configured: true, writable: true, source: "env" }, profile: { user: {} } });
+    expect(listedProvider(fromEnv, namespaces)).toBe(false);
+    expect(addableProvider(fromEnv, namespaces)).toBe(true);
   });
 
-  test("deleting removes its stored key and resets its settings, but keeps a key from the environment", () => {
+  test("deleting removes its stored key and resets its settings, but not a key from the environment", () => {
     const stored = official({ credential: { configured: true, writable: true, source: "file" }, profile: { user: { baseURL: "https://x", models: [] } } });
     expect(removal(stored)?.steps).toEqual([
       { kind: "credential.unset", ref: "DEEPSEEK_API_KEY" },
@@ -422,13 +427,15 @@ describe("the Web search and fetch dialog", () => {
     expect(secondsOf(1_500)).toBe("1.5");
   });
 
-  test("shows a saved key masked, and a key from the environment by name", async () => {
+  test("shows a saved key masked, and ignores a key from the environment", async () => {
     const { webKeyView } = await import("../shared/plugin-settings.js");
     const key = { id: "tavily", name: "Tavily", ref: "TAVILY_API_KEY", keyUrl: "https://app.tavily.com" };
     const saved = webKeyView({ ...key, credential: { configured: true, writable: true, source: "file", masked: "tvly…abcd" } }, { kind: "untouched" });
     expect(saved.placeholder).toBe("tvly…abcd");
     expect(saved.saved).toEqual({ ref: "TAVILY_API_KEY", masked: "tvly…abcd", writable: true });
-    expect(webKeyView({ ...key, credential: { configured: true, writable: true, source: "env" } }, { kind: "untouched" }).hint).toEqual({ text: "Env var detected. (TAVILY_API_KEY)", tone: "success" });
+    const fromEnv = webKeyView({ ...key, credential: { configured: true, writable: true, source: "env" } }, { kind: "untouched" });
+    expect(fromEnv.saved).toBeUndefined();
+    expect(fromEnv.hint?.text).toMatch(/^No key: its keyed web providers are skipped/);
     expect(webKeyView({ ...key, credential: { configured: false, writable: true } }, { kind: "untouched" }).hint?.text).toMatch(/^No key: its keyed web providers are skipped/);
     expect(webKeyView({ ...key, credential: { configured: false, writable: true } }, { kind: "typed", text: "has space" }).failure?.text).toMatch(/not in a valid format/);
   });

@@ -42,7 +42,7 @@ function usableApiKey(raw: string, plugin: string, ref: string): string {
   if (checked.ok) return checked.value;
   throw new LlmError(
     checked.reason === "empty"
-      ? `${plugin}: the API key resolved from ${ref} is blank; set ${ref} to the raw key on the plugin's Models tab or export it`
+      ? `${plugin}: the API key resolved from ${ref} is blank; set ${ref} to the raw key on the plugin's Models tab`
       : `${plugin}: the API key resolved from ${ref} contains characters no HTTP header can carry; set ${ref} to the raw key alone on the plugin's Models tab`,
     INVALID_CREDENTIAL_CODE,
   );
@@ -142,7 +142,7 @@ export function registerPiRoute(ctx: Context, options: PiRouteOptions): boolean 
       const hit = (await credentials?.resolve(credentialRef(ref)))?.value;
       if (hit) return usableApiKey(hit, options.plugin, ref);
     }
-    throw new LlmError(`${options.plugin}: no ${options.displayName} API key; store ${refs[0]} on the plugin's Models tab or export it`, "MISSING_CREDENTIAL");
+    throw new LlmError(`${options.plugin}: no ${options.displayName} API key; store ${refs[0]} on the plugin's Models tab`, "MISSING_CREDENTIAL");
   };
 
   const adapter = new RouteAdapter(

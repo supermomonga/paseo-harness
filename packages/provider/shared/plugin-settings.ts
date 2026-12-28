@@ -207,18 +207,17 @@ export const sameWebOrder = (a: readonly WebEntryView[], b: readonly WebEntryVie
   a.length === b.length && a.every((entry, index) => entry.id === b[index]!.id && entry.enabled === b[index]!.enabled);
 
 /**
- * The key field of one vendor. A key saved in dsh's credential store shows its masked preview; one
- * found in the environment or a `.env` file is named; without either, the vendor's keyed Web
- * providers are skipped.
+ * The key field of one vendor. A key saved in dsh's credential store shows its masked preview;
+ * without one, the vendor's keyed Web providers are skipped. Environment variables are not used
+ * (ADR 62).
  */
-export function webKeyView(key: WebKeyView, draft: KeyDraft): Pick<KeyView, "placeholder" | "hint" | "failure" | "helpRefs" | "saved"> {
+export function webKeyView(key: WebKeyView, draft: KeyDraft): Pick<KeyView, "placeholder" | "hint" | "failure" | "saved"> {
   const info = key.credential;
   const saved = info?.configured && info.source === "file" ? { ref: key.ref, masked: info.masked, writable: info.writable } : undefined;
   const placeholder = draft.kind === "untouched" && saved ? (saved.masked ?? "••••••••") : "Enter your API key";
   let hint: KeyView["hint"];
   if (draft.kind !== "untouched" || saved) hint = undefined;
   else if (info === undefined) hint = { text: "Whether a key is set could not be read.", tone: "muted" };
-  else if (info.configured) hint = { text: `Env var detected. (${key.ref})`, tone: "success" };
   else hint = { text: `No key: its keyed web providers are skipped. Get one at ${key.keyUrl}`, tone: "muted" };
   const shape = apiKeyFailure(draft.kind === "typed" ? draft.text : "");
   const failure =
@@ -227,7 +226,7 @@ export function webKeyView(key: WebKeyView, draft: KeyDraft): Pick<KeyView, "pla
       : shape
         ? { text: "This API key is not in a valid format. Please check it.", requirement: false }
         : undefined;
-  return { placeholder, hint, failure, helpRefs: [key.ref], saved };
+  return { placeholder, hint, failure, saved };
 }
 
 /** Seconds as the dialog shows a time limit stored in milliseconds. */

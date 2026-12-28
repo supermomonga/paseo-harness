@@ -145,7 +145,7 @@ export function CustomProviderCard({
         />
       </Field>
       <ApiKeyField
-        view={{ placeholder: "Enter your API key", hint: undefined, failure: keyFailure, helpRefs: [], saved: undefined }}
+        view={{ placeholder: "Enter your API key", hint: undefined, failure: keyFailure, saved: undefined }}
         value={key}
         onChange={setKey}
         disabled={!writable || busy}

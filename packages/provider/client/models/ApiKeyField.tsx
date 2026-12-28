@@ -19,7 +19,7 @@ export function ApiKeyField({
 }: {
   /** The field's label, such as "Exa API key". */
   label?: string;
-  view: Pick<KeyView, "placeholder" | "hint" | "failure" | "helpRefs" | "saved">;
+  view: Pick<KeyView, "placeholder" | "hint" | "failure" | "saved">;
   value: KeyDraft;
   onChange: (key: KeyDraft) => void;
   disabled: boolean;
@@ -34,15 +34,7 @@ export function ApiKeyField({
       ? { text: view.hint.text, tone: view.hint.tone }
       : undefined;
   return (
-    <Field
-      label={label}
-      info={
-        view.helpRefs.length > 0
-          ? `Saved credentials are used first. Environment fallbacks, in order: ${view.helpRefs.join(" / ")}. Sources are the launch environment, $cwd/.env, then $DSH_HOME/.env.`
-          : undefined
-      }
-      theme={theme}
-    >
+    <Field label={label} theme={theme}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <View style={{ flex: 1 }}>
           <TextBox

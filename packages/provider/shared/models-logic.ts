@@ -79,7 +79,7 @@ export const providerLabel = (row: Pick<ProviderRow, "provider" | "displayName">
 /** The stored key deleting a provider also removes, or undefined to keep it. */
 export function deleteCredentialRef(row: ProviderRow): string | undefined {
   const derived = deriveKeyRef(row.provider);
-  return row.apiKeyEnv === derived && row.credential?.configured === true && row.credential.writable ? derived : undefined;
+  return row.apiKeyEnv === derived && row.credential?.configured === true && row.credential.source === "file" && row.credential.writable ? derived : undefined;
 }
 
 /** dsh's official DeepSeek route: a whole adapter plugin, always loaded, rather than an entry. */
@@ -97,9 +97,11 @@ const userKeys = (row: ProviderRow): string[] => (isPlainObject(row.profile.user
 
 /**
  * Whether a built-in route counts as added. dsh always loads it, but it serves nothing without a
- * key, so the tab lists it once it has a key, or settings someone customized.
+ * key, so the tab lists it once it has a key stored by the settings screen, or settings someone
+ * customized. Environment variables do not count (ADR 62).
  */
-export const officialAdded = (row: ProviderRow): boolean => row.credential?.configured === true || userKeys(row).length > 0;
+export const officialAdded = (row: ProviderRow): boolean =>
+  (row.credential?.configured === true && row.credential.source === "file") || userKeys(row).length > 0;
 
 type Namespaces = Readonly<Record<string, unknown>>;
 
@@ -296,8 +298,6 @@ export interface KeyView {
   hint?: { text: string; tone: "muted" | "success" | "notice" } | undefined;
   /** Why Apply and Fetch are blocked by the key, or undefined. */
   failure?: { text: string; requirement: boolean } | undefined;
-  /** The environment variables the help text names. */
-  helpRefs: string[];
 }
 
 export interface KeyInputs {
@@ -320,36 +320,23 @@ export function keyView({ layout, row, draft, effective, base, key }: KeyInputs)
   const endpointRefs = new Set(row.baseURLEnv ?? []);
   const authRefs = namedRef !== undefined ? [namedRef] : (native?.env ?? []).filter((ref) => !endpointRefs.has(ref));
   const visibleRefs = authRefs.filter((ref) => !ref.toLowerCase().includes("oauth"));
-  const keyHint = visibleRefs[0];
   const checked = authRefs.flatMap((ref) => {
     const info: CredentialState | undefined = row.credentialChecks?.[ref] ?? (ref === namedRef ? row.credential : undefined);
     return info ? [{ ref, info }] : [];
   });
-  const detected = checked.find((check) => check.info.configured);
-  const detectedVisible = detected && visibleRefs.includes(detected.ref) ? detected.ref : undefined;
-  const missingRefs = checked.length > 0 && checked.every((check) => !check.info.configured);
-  const savedCredential = detected?.info.source === "file" && detectedVisible !== undefined;
+  const detected = checked.find((check) => check.info.configured && check.info.source === "file" && visibleRefs.includes(check.ref));
+  const savedCredential = detected !== undefined;
   const keyRef = stringAt(effective, "apiKeyEnv") ?? derived;
 
   const typed = key.kind === "typed" ? key.text : "";
-  let placeholder = keyHint === undefined ? "Enter your API key" : `Leave blank to use env as auth (${keyHint})`;
+  let placeholder = "Enter your API key";
   // A saved key whose credential store gives no preview still shows that one is saved.
   if (key.kind === "untouched" && savedCredential) placeholder = detected?.info.masked ?? "••••••••";
 
-  // As on dsh's Models page, the line below the field speaks only for environment fallbacks and
-  // for a cleared key that needs another Apply.
+  // Environment variables do not authenticate a provider; the line below the field speaks only
+  // for a cleared key that needs another Apply (ADR 62).
   let hint: KeyView["hint"];
-  const shown = detectedVisible ?? keyHint;
-  if (key.kind === "typed" && typed !== "") hint = undefined;
-  else if (removal)
-    hint = removal.applied ? { text: "Key cleared. Apply again to finish settings; this deletion cannot be undone.", tone: "notice" } : undefined;
-  else if (keyHint === undefined || savedCredential) hint = undefined;
-  else if (detected === undefined)
-    hint = missingRefs
-      ? { text: `Env var not detected. Enter an API key, or configure ${shown} in your env.`, tone: "notice" }
-      : { text: "Environment credential status has not been confirmed.", tone: "muted" };
-  else if (detectedVisible === undefined) hint = { text: "Env var detected.", tone: "success" };
-  else hint = { text: `Env var detected. (${detectedVisible})`, tone: "success" };
+  if (removal?.applied === true) hint = { text: "Key cleared. Apply again to finish settings; this deletion cannot be undone.", tone: "notice" };
 
   let failure: KeyView["failure"];
   const shape = apiKeyFailure(typed);
@@ -372,7 +359,6 @@ export function keyView({ layout, row, draft, effective, base, key }: KeyInputs)
     placeholder,
     hint,
     failure,
-    helpRefs: visibleRefs,
   };
 }
 

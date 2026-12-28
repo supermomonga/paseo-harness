@@ -23,6 +23,9 @@ import { maskProxyUrl, PROXIES_REF, proxyUrlProblem, storedProxies } from "./pro
  * dsh's settings forms and credential descriptions, writes through dsh's settings service into the
  * profile's `cordis.patch.yml`, and model discovery. Schema reads happen here, so the client gets
  * a schema-free view.
+ *
+ * Provider keys are read only from dsh's credential file; the launch environment is narrowed so
+ * environment variables never configure a provider (ADR 62).
  */
 
 /** A route key that cannot collide with a configured one, for reading a dict's entry schema. */

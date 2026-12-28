@@ -14,8 +14,8 @@ export interface WebProviderFacts {
 
 /**
  * Registers the Bundle's own Web providers with the web service (ADR 33). A keyed one is ready
- * only while dsh's credential store, the environment, or a `.env` file dsh reads holds the
- * vendor's key; a keyless one is always ready.
+ * only while dsh's credential store holds the vendor's key; a keyless one is always ready.
+ * Environment variables are not used (ADR 62).
  */
 export function registerBundleWebProviders(ctx: Context, web: WebRuntime, record: (capability: WebCapability, id: string, facts: WebProviderFacts) => void): void {
   const keyOf = async (provider: BundleWebProvider): Promise<string | undefined> => {

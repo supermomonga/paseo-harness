@@ -3,6 +3,7 @@ import { exitOnStdinEnd, parseCmdline } from "@deepseek-ai/dsh-cmdline";
 import { launchEnvironmentOf } from "@deepseek-ai/dsh-launch-environment";
 import { HARNESS_ENV, HARNESS_PROTOCOL_VERSION, PROFILE_NAME, type HarnessRole } from "../../provider/server/protocol.js";
 import { Command } from "commander";
+import { restrictLaunchEnvironment } from "./stored-credentials.js";
 
 export const name = "paseo-harness-startup";
 export const inject = ["cmdlineArgs"];
@@ -28,6 +29,8 @@ const REFUSAL =
  * cannot supply them.
  */
 export function apply(ctx: Context): void {
+  // Provider API keys come only from the settings screen, not the launch environment (ADR 62).
+  restrictLaunchEnvironment(ctx);
   const program = new Command()
     .name(`dsh --profile ${PROFILE_NAME}`)
     .description("Serve one Paseo session over the paseo-harness protocol. Started by the paseo-harness Paseo plugin.")
