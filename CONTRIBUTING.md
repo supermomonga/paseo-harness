@@ -15,14 +15,16 @@ The design is recorded in [`docs/adr`](docs/adr) and the vocabulary in [`CONTEXT
 
 ## How it works
 
-- Paseo talks to the Provider Plugin through its provider protocol. For every session, the Provider Plugin starts `dsh --profile paseo-harness` with its own Node.js and its own `DSH_HOME` (the **Harness Home**), and relays messages over stdio (ADR 2, ADR 10).
+- Paseo talks to the Provider Plugin through its provider protocol. For every session, the Provider Plugin starts `dsh --profile paseo-harness-<id>` with its own Node.js and its own `DSH_HOME` (the **Harness Home**), and relays messages over stdio (ADR 2, ADR 10).
+- A **Harness Profile** is a dsh profile of its own. Before a session, the Provider Plugin brings its folder in line with **Global**, the dsh profile `paseo-harness` that holds the shared settings and plugins: the bundle list, the links to Global's packages, and a generated patch with the profile's system prompt and Skills. The agent's provider option `harness_profile` names the profile, and an `agent.create.before` hook fills in the project's default (ADR 65). The code is in `packages/provider/server/profiles`.
+- dsh plugins are installed, configured, and removed by dsh's own plugin manager, in a settings process that runs the profile with the pinned pnpm. Skills are installed with the pinned `skills` CLI into one store and linked into Global and the profiles (ADR 66).
 - The Bundle maps dsh onto Paseo: token-by-token text and reasoning, typed tool cards (shell, read, edit, write, search, fetch, subagent, plan), todos, usage, turn metrics, approvals, questions, plan review, slash commands for dsh skills and commands, images, and structured output.
 - Paseo's MCP servers (including tools from other Paseo plugins, such as mail or canvas) are connected to every session (ADR 3).
 - dsh's `subagent`, `send_message`, `interrupt_agent`, `list_agents`, and `wait_agent` keep their names and parameters, but each subagent is a **Paseo child agent** on the `paseo-harness` Provider, visible in Paseo. `subagent` also takes a `mode`. Children are archived with their parent (ADR 4, ADR 6, ADR 9). Children on other Providers are created with Paseo's own agent tools.
 - dsh's goal, background jobs, and trajectory appear in the plugin's own composer pills and panels, and "Rewind to this message" forks the dsh session (ADR 14, ADR 15).
 - Auto memory is a shared file store under the Harness Home's `memory/` directory. Root agents get the memory prompt sections, `memory_read`, `memory_save`, and `memory_delete` tools, and logged edit-operation extraction with a range cursor after completed turns; the Provider Plugin serves the `/memory` panel over its RPCs (ADR 40, ADR 53).
 - Model Routers are a dsh LLM adapter for the provider route `router`, in the Bundle's `router` entry point: each request goes to the first of a Router's Routes that can serve it, under that Route's own retry policy. Sessions report the Routes they rest to the Provider Plugin, which sends every session what all of them learned, with the latest usage readings. The rules both sides apply are in `packages/provider/shared/router-rules.ts` (ADR 35).
-- The Managed Runtime installs dsh with `npm ci` from the lockfile in [`packages/provider/runtime/dsh`](packages/provider/runtime/dsh) (ADR 29), and npm runs only the install scripts that its manifest approves (ADR 31). The plugin refreshes the Harness Profile from its embedded Bundle before the next session when the Bundle changes (ADR 30).
+- The Managed Runtime installs dsh with `npm ci` from the lockfile in [`packages/provider/runtime/dsh`](packages/provider/runtime/dsh) (ADR 29), and npm runs only the install scripts that its manifest approves (ADR 31). pnpm and `skills` come from a second lockfile, in [`packages/provider/runtime/tools`](packages/provider/runtime/tools) (ADR 66). The plugin refreshes the Harness Profile from its embedded Bundle before the next session when the Bundle changes (ADR 30).
 - The profile refuses to start outside Paseo.
 
 ## Development
@@ -34,11 +36,14 @@ bun install
 bun run build      # the Bundle, then the files embedded into the Provider Plugin
 bun run check      # build, embed checks, typecheck, unit and end-to-end tests
 bun run lock:dsh   # re-resolve the Managed Runtime's dsh lock after changing the pinned dsh
+bun run lock:tools # the same for its pnpm and skills
 ```
 
-The end-to-end tests start the real dsh with the embedded Bundle in a throwaway Harness Home, against dsh's mock LLM server. After changing the Bundle, run `bun run build` and commit the generated files; the Provider Plugin carries a generated copy of it (ADR 12), and CI fails when the committed copy is out of date. To try the plugin in a local Paseo, install `packages/provider` by path and reload it after each change.
+The end-to-end tests start the real dsh with the embedded Bundle in a throwaway Harness Home, against dsh's mock LLM server. The tests of Harness Profiles also run the real pnpm and `skills`, from the Bundle's development dependencies, and use only local folders and repositories. After changing the Bundle, run `bun run build` and commit the generated files; the Provider Plugin carries a generated copy of it (ADR 12), and CI fails when the committed copy is out of date. To try the plugin in a local Paseo, install `packages/provider` by path and reload it after each change.
 
 To change the pinned dsh, edit `MANAGED_DSH_VERSION` in `packages/provider/server/runtime/pins.ts`, run `bun run lock:dsh`, and review the new lock. `lock:dsh` asks the npm registry for package metadata only; it installs nothing and runs no scripts. It then approves, in the manifest's `allowScripts`, the install scripts of the packages that `INSTALL_SCRIPTS` in [`scripts/embed-dsh-lock.ts`](scripts/embed-dsh-lock.ts) allows, at their new versions. When the new lock adds a dependency with install scripts, `lock:dsh` fails: read that dependency's scripts, add it to `INSTALL_SCRIPTS` as `true` (run) or `false` (skip), and run `lock:dsh` again.
+
+To change the pinned pnpm or `skills`, edit `MANAGED_TOOLS` in the same file and the matching development dependencies in `packages/bundle/package.json`, then run `bun install` and `bun run lock:tools`. A test fails while the two differ. The lock may not add a package with install scripts.
 
 ## Tracking upstream releases
 

@@ -17,6 +17,8 @@ import { createProvider } from "./server/provider.js";
 import { createRuntimeSetupHandlers } from "./server/runtime-setup.js";
 import { ManagedRuntimeInstaller } from "./server/runtime/installer.js";
 import { harnessHome, OVERRIDE_ENV } from "./server/runtime/layout.js";
+import { registerProfiles } from "./server/profiles/handlers.js";
+import { HarnessProfiles } from "./server/profiles/service.js";
 import { provisionProfile } from "./server/runtime/profile.js";
 import { goalSettingsApplyRpc, goalSettingsRpc, pluginSettingsApplyRpc, pluginSettingsRpc, systemPromptApplyRpc, webSettingsApplyRpc } from "./shared/plugin-settings.js";
 import { modelsApplyRpc, modelsDiscoverRpc, modelsViewRpc, routeModelsRpc } from "./shared/models.js";
@@ -41,6 +43,7 @@ export default function contribute(server: PluginServerContext): () => void {
   const router = new RouterHub(quotas);
   const usageTargets = new UsageTargets();
   const memory = new MemoryProjectDirectory();
+  const profiles = new HarnessProfiles(environment, log);
   const children = new ChildAgents(api, (parentId, notice) => {
     if (!directory.deliver(parentId, notice))
       log("warn", `Subagent ${notice.name} settled, but its parent ${parentId} has no open session.`);
@@ -97,6 +100,7 @@ export default function contribute(server: PluginServerContext): () => void {
       router,
       usageTargets,
       memory,
+      profiles,
       log,
       environment,
       catalogRevision: () => catalogRevision(harnessHome(environment), BUNDLE_VERSION),
@@ -106,6 +110,7 @@ export default function contribute(server: PluginServerContext): () => void {
   registerAgentUi(server, directory, states);
   registerMemoryUi(server, memory, environment);
   registerInstructionsUi(server, environment);
+  const stopProfiles = registerProfiles(server, profiles, environment, log);
   const stopQuota = registerQuota(server, quotas, environment, (message) => log("warn", message), usageTargets);
 
   const setup = createRuntimeSetupHandlers(installer, environment);
@@ -113,7 +118,9 @@ export default function contribute(server: PluginServerContext): () => void {
   server.handle(runtimeInstallRpc, () => setup.install());
   server.handle(runtimeRemoveRpc, () => setup.remove());
 
-  const models = createModelsHandlers(environment);
+  // Global's settings go through the profiles, because some of them build on what Global says (ADR 65).
+  const changeGlobal: typeof runAdminAction = (action) => profiles.changeGlobal(action);
+  const models = createModelsHandlers(environment, changeGlobal);
   server.handle(modelsViewRpc, () => models.view());
   server.handle(modelsApplyRpc, async (input, { paseo }) => {
     const result = await models.apply(input);
@@ -125,27 +132,24 @@ export default function contribute(server: PluginServerContext): () => void {
   server.handle(modelsDiscoverRpc, (input) => models.discover(input));
   server.handle(routeModelsRpc, (input) => models.routeModels(input));
   server.handle(goalSettingsRpc, () => runAdminAction({ kind: "goals.settings" }, environment));
-  server.handle(goalSettingsApplyRpc, (input) => runAdminAction({ kind: "goals.apply", maxRounds: input.maxRounds, version: input.version }, environment));
+  server.handle(goalSettingsApplyRpc, (input) => changeGlobal({ kind: "goals.apply", maxRounds: input.maxRounds, version: input.version }));
   server.handle(pluginSettingsRpc, () => runAdminAction({ kind: "plugins.settings" }, environment));
-  server.handle(pluginSettingsApplyRpc, (input) => runAdminAction({ kind: "plugins.apply", ns: input.ns, ops: input.ops, version: input.version }, environment));
+  server.handle(pluginSettingsApplyRpc, (input) => changeGlobal({ kind: "plugins.apply", ns: input.ns, ops: input.ops, version: input.version }));
   server.handle(webSettingsApplyRpc, (input) =>
-    runAdminAction(
-      {
-        kind: "web.apply",
-        version: input.version,
-        ...(input.search !== undefined ? { search: input.search } : {}),
-        ...(input.fetch !== undefined ? { fetch: input.fetch } : {}),
-        ...(input.timeouts !== undefined ? { timeouts: input.timeouts } : {}),
-        ...(input.keys !== undefined ? { keys: input.keys } : {}),
-      },
-      environment,
-    ),
+    changeGlobal({
+      kind: "web.apply",
+      version: input.version,
+      ...(input.search !== undefined ? { search: input.search } : {}),
+      ...(input.fetch !== undefined ? { fetch: input.fetch } : {}),
+      ...(input.timeouts !== undefined ? { timeouts: input.timeouts } : {}),
+      ...(input.keys !== undefined ? { keys: input.keys } : {}),
+    }),
   );
-  server.handle(systemPromptApplyRpc, (input) => runAdminAction({ kind: "systemPrompt.apply", changes: input.changes, version: input.version }, environment));
+  server.handle(systemPromptApplyRpc, (input) => changeGlobal({ kind: "systemPrompt.apply", changes: input.changes, version: input.version }));
   // Model Routers (ADR 35): saved Routers reach running sessions at once, and Paseo lists them again.
   server.handle(routerSettingsRpc, () => runAdminAction({ kind: "router.settings" }, environment));
   server.handle(routerApplyRpc, async (input, { paseo }) => {
-    const result = await runAdminAction({ kind: "router.apply", routers: input.routers, version: input.version }, environment);
+    const result = await changeGlobal({ kind: "router.apply", routers: input.routers, version: input.version });
     router.config(result.routers);
     void (servicePaseo ?? paseo).providers.refresh({ providers: [PROVIDER_ID] }).catch((error: unknown) => log("warn", `Refreshing the model list failed: ${errorMessage(error)}`));
     return result;
@@ -159,6 +163,7 @@ export default function contribute(server: PluginServerContext): () => void {
   server.registerUsageSource(createRouterPlusPassUsageSource(environment, usageTargets));
 
   return () => {
+    stopProfiles();
     stopQuota();
     router.dispose();
   };

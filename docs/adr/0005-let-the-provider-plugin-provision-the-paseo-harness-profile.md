@@ -8,6 +8,8 @@ links:
   kind: supersededby
 - target: 30
   kind: amendedby
+- target: 65
+  kind: amendedby
 ---
 
 # Let the Provider Plugin provision the paseo-harness profile

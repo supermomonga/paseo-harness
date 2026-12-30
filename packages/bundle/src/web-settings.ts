@@ -18,7 +18,7 @@ import { VENDORS } from "./web-vendors.js";
 import type { WebOrderRow, WebOrders } from "./web.js";
 
 /**
- * The Plugins tab's Web search and fetch dialog (ADR 32): both orders, the time limits, and the
+ * The Built-in tools tab's Web search and fetch dialog (ADR 32): both orders, the time limits, and the
  * vendors' API keys, read from and written to the Bundle's web service and dsh's credential store.
  */
 
@@ -150,7 +150,7 @@ export async function applyWebSettings(ctx: Context, changes: WebSettingsChanges
     } else ops.push({ op: "set", path: [capability], value: entries.map((entry) => ({ id: entry.id, enabled: entry.enabled })) });
   }
   for (const [field, value] of Object.entries(changes.timeouts ?? {}) as Array<[WebTimeoutField, number | null | undefined]>) {
-    if (!TIMEOUT_FIELDS.includes(field)) throw new Error(`The Plugins tab does not edit ${WEB_NS}.${field}.`);
+    if (!TIMEOUT_FIELDS.includes(field)) throw new Error(`The Built-in tools tab does not edit ${WEB_NS}.${field}.`);
     if (value === undefined) continue;
     if (value !== null && (!Number.isSafeInteger(value) || value < WEB_TIMEOUTS.minMs || value > maxOf(field)))
       throw new Error(`A time limit must be a whole number of milliseconds from ${WEB_TIMEOUTS.minMs} to ${maxOf(field)}.`);

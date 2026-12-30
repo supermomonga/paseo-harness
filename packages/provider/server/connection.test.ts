@@ -48,6 +48,10 @@ describe("provider capabilities", () => {
         resolveLaunch: async () => {
           throw new Error("not used");
         },
+        openProfile: async () => {
+          throw new Error("not used");
+        },
+        holdProfile: () => () => {},
         log: () => {},
       },
       new SessionDirectory(),
@@ -69,6 +73,10 @@ describe("provider capabilities", () => {
         resolveLaunch: async () => {
           throw new Error("not used");
         },
+        openProfile: async () => {
+          throw new Error("not used");
+        },
+        holdProfile: () => () => {},
         log: () => {},
       },
       new SessionDirectory(),
@@ -106,6 +114,11 @@ describe("provider capabilities", () => {
           launches += 1;
           throw new Error("dsh must not start");
         },
+        openProfile: async () => {
+          launches += 1;
+          throw new Error("dsh must not start");
+        },
+        holdProfile: () => () => {},
         log: () => {},
       },
       new SessionDirectory(),
@@ -133,6 +146,11 @@ describe("provider capabilities", () => {
           launches += 1;
           throw new Error("dsh must not start");
         },
+        openProfile: async () => {
+          launches += 1;
+          throw new Error("dsh must not start");
+        },
+        holdProfile: () => () => {},
         log: () => {},
       },
       new SessionDirectory(),
@@ -172,7 +190,15 @@ process.stdin.resume();
         api,
         children: new ChildAgents(api, () => {}),
         usageTargets: targets,
-        resolveLaunch: async () => ({ node: process.execPath, entry: script, home: directory }),
+        resolveLaunch: async () => {
+          throw new Error("not used");
+        },
+        openProfile: async () => ({
+          launch: { node: process.execPath, entry: script, home: directory },
+          env: {},
+          profile: { id: "default", name: "default", chosen: false, choices: [] },
+        }),
+        holdProfile: () => () => {},
         log: () => {},
       },
       new SessionDirectory(),

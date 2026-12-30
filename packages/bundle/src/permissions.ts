@@ -11,7 +11,7 @@ import type {
 } from "@getpaseo/plugin/server/provider";
 import type { HostChannel } from "./channel.js";
 import { mcpToolIdentity } from "./mcp-tool.js";
-import { READ_ONLY_TOOLS, type ModeDefinition } from "./modes.js";
+import { BUILT_IN_TOOLS, READ_ONLY_TOOLS, type ModeDefinition } from "./modes.js";
 import { toolDetail } from "./tool-detail.js";
 
 const ALLOW_ONCE = "allow_once";
@@ -55,6 +55,13 @@ export function isPreapprovedMcpTool(toolName: string, toolPolicy: ProviderToolP
   );
 }
 
+/** Whether a tool came with a dsh plugin the user added: neither built in nor from one of Paseo's MCP servers. */
+export function isAddedTool(toolName: string, mcpServers: ReadonlySet<string>): boolean {
+  if (BUILT_IN_TOOLS.has(toolName)) return false;
+  const mcp = mcpToolIdentity(toolName);
+  return mcp === undefined || !mcpServers.has(mcp.server);
+}
+
 export interface PermissionState {
   /** Keys from {@link allowKey} the user allowed for the rest of the session. Saved with the session. */
   readonly allowed: Set<string>;
@@ -66,6 +73,8 @@ export interface PermissionsOptions {
   readonly state: PermissionState;
   readonly mode: () => ModeDefinition;
   readonly toolPolicy: ProviderToolPolicy | undefined;
+  /** The names of the MCP servers Paseo gave the session. */
+  readonly mcpServers: ReadonlySet<string>;
   /** Called after the allowed set changes, so the session can save it. */
   readonly persist: () => void;
 }
@@ -93,7 +102,9 @@ export class Permissions {
         if (decision.kind !== "allow") return decision;
         const args = (exec.arguments ?? {}) as Args;
         this.argsByCall.set(String(exec.callId), args);
-        if (!this.options.mode().confirmTools || this.skipsConfirmation(exec.name, args)) return decision;
+        const mode = this.options.mode();
+        const confirm = mode.confirmTools || (mode.confirmAddedTools === true && isAddedTool(exec.name, this.options.mcpServers));
+        if (!confirm || this.skipsConfirmation(exec.name, args)) return decision;
         return { kind: "ask", reason: `Run ${exec.name}` };
       }),
       agentCtx.on("approval/request", async (request, next) => {

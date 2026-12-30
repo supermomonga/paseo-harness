@@ -14,7 +14,7 @@ const GoalSettingsSchema = z.object({
   version: z.string(),
 });
 
-/** dsh's round limit for new goals (ADR 21), edited on the Plugins tab's Goal (ADR 23). */
+/** dsh's round limit for new goals (ADR 21), edited on the Built-in tools tab's Goal (ADR 23). */
 export const goalSettingsRpc = defineRpc({ name: "goals.settings", permissions: "daemon.read", input: z.object({}), output: GoalSettingsSchema });
 
 /** Sets the round limit for new goals, or returns it to dsh's default when null. */
@@ -91,7 +91,7 @@ const PluginSettingsSchema = z.object({
   systemPrompt: SystemPromptSchema,
 });
 
-/** The dsh plugin settings the Plugins tab edits, as dsh Web's Plugins page does (ADR 23). */
+/** The dsh plugin settings the Built-in tools tab edits, as dsh Web's Plugins page does (ADR 23). */
 export const pluginSettingsRpc = defineRpc({ name: "plugins.settings", permissions: "daemon.read", input: z.object({}), output: PluginSettingsSchema });
 
 const OpSchema = z.discriminatedUnion("op", [

@@ -47,7 +47,7 @@ export const WEB_TIMEOUTS = {
   searchTotalMs: 60_000,
   fetchMs: 30_000,
   fetchTotalMs: 120_000,
-  /** The Plugins tab accepts 1 second to 5 minutes per Web provider, and up to 10 minutes in all. */
+  /** The Built-in tools tab accepts 1 second to 5 minutes per Web provider, and up to 10 minutes in all. */
   minMs: 1_000,
   maxPerProviderMs: 300_000,
   maxTotalMs: 600_000,
@@ -149,7 +149,7 @@ export class WalkFailed extends Error {
   ) {
     super(
       skipped.length === 0
-        ? `No web provider is switched on for ${capability}. Switch one on in the Plugins tab of the paseo-harness settings.`
+        ? `No web provider is switched on for ${capability}. Switch one on in the Built-in tools tab of the paseo-harness settings.`
         : `No web provider could ${capability}. ${skipNote(skipped)}`,
     );
   }

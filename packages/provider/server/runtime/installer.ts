@@ -7,10 +7,12 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { errorMessage, HarnessError } from "../errors.js";
 import { managedLayout, type ManagedLayout } from "./layout.js";
+import { toolsIn } from "./tools.js";
 import { DSH_RUNTIME_CHECKSUM, DSH_LOCKED_PACKAGES, DSH_RUNTIME_FILES } from "../generated/dsh-runtime-files.js";
-import { MANAGED_DSH_PACKAGE, managedPlatform, type ManagedPlatform } from "./pins.js";
+import { TOOLS_RUNTIME_CHECKSUM, TOOLS_RUNTIME_FILES } from "../generated/tools-runtime-files.js";
+import { MANAGED_DSH_PACKAGE, MANAGED_TOOLS, managedPlatform, type ManagedPlatform } from "./pins.js";
 
-export type SetupStep = "node" | "dsh" | "profile";
+export type SetupStep = "node" | "dsh" | "tools" | "profile";
 
 export type SetupState =
   | { readonly state: "idle" }
@@ -34,7 +36,9 @@ interface Marker {
 export interface InstalledRuntime {
   readonly node?: string;
   readonly dsh?: string;
-  /** Both pinned components are installed. */
+  /** Whether this release's pnpm and `skills` are installed. */
+  readonly tools: boolean;
+  /** Every pinned component is installed. */
   readonly pinned: boolean;
 }
 
@@ -78,18 +82,19 @@ async function readMarker(directory: string): Promise<Marker | undefined> {
 }
 
 export async function installedRuntime(layout: ManagedLayout): Promise<InstalledRuntime> {
-  const [node, dsh] = await Promise.all([readMarker(layout.node.directory), readMarker(layout.dsh.prefix)]);
+  const [node, dsh, tools] = await Promise.all([readMarker(layout.node.directory), readMarker(layout.dsh.prefix), readMarker(layout.tools.prefix)]);
   const nodeOk = node?.checksum === layout.node.archive.sha256;
   const dshOk = dsh?.checksum === DSH_RUNTIME_CHECKSUM;
   return {
     ...(node ? { node: node.version } : {}),
     ...(dsh ? { dsh: dsh.version } : {}),
-    pinned: nodeOk && dshOk,
+    tools: tools?.checksum === TOOLS_RUNTIME_CHECKSUM,
+    pinned: nodeOk && dshOk && tools?.checksum === TOOLS_RUNTIME_CHECKSUM,
   };
 }
 
 /**
- * Installs the pinned Node.js and dsh, then provisions the Harness Profile. One job runs at a time
+ * Installs the pinned Node.js, dsh, pnpm, and `skills`, then provisions the Harness Profile. One job runs at a time
  * per plugin process; a lock directory also guards other processes sharing the data directory.
  */
 export class ManagedRuntimeInstaller {
@@ -130,6 +135,8 @@ export class ManagedRuntimeInstaller {
   start(report?: (line: string) => void): boolean {
     if (this.job !== undefined) return false;
     this.log.length = 0;
+    // The settings screen reads the state right after starting, and follows it only while setup runs.
+    this.set({ state: "running", step: "node", phase: "verify" });
     this.job = this.install(report)
       .then(
         () => this.set({ state: "succeeded" }),
@@ -180,6 +187,7 @@ export class ManagedRuntimeInstaller {
     try {
       await this.installNode(layout, report);
       await this.installDsh(layout, report);
+      await this.installTools(layout, report);
       this.set({ state: "running", step: "profile", phase: "install" });
       this.line("Preparing the Harness Profile", report);
       await this.dependencies.provisionProfile(layout, (text) => this.line(text, report));
@@ -196,6 +204,7 @@ export class ManagedRuntimeInstaller {
     try {
       const { url, sha256, size } = layout.node.archive;
       const archive = join(staging, url.endsWith(".zip") ? "node.zip" : "node.tar.gz");
+      this.set({ state: "running", step: "node", phase: "download", receivedBytes: 0, totalBytes: size });
       this.line(`Downloading Node.js ${layout.node.version}`, report);
       await this.download(url, archive, size, sha256);
       this.set({ state: "running", step: "node", phase: "extract" });
@@ -230,27 +239,10 @@ export class ManagedRuntimeInstaller {
       for (const [file, contents] of Object.entries(DSH_RUNTIME_FILES)) await writeFile(join(prefix, file), contents);
       this.set({ state: "running", step: "dsh", phase: "install" });
       this.line(`Installing dsh ${MANAGED_DSH_PACKAGE.version} and its dependencies (${DSH_LOCKED_PACKAGES} locked packages) with npm ci`, report);
-      const env: NodeJS.ProcessEnv = {
-        ...this.environment,
-        PATH: `${dirname(layout.node.executable)}${delimiter}${this.environment.PATH ?? ""}`,
-        npm_config_update_notifier: "false",
-        npm_config_fund: "false",
-        npm_config_audit: "false",
-      };
-      try {
-        const { stdout, stderr } = await run(
-          layout.node.executable,
-          [layout.node.npmCli, "ci", "--omit=dev", "--no-audit", "--no-fund", "--loglevel=error"],
-          { env, cwd: prefix, timeout: 1_800_000 },
-        );
-        for (const text of [stdout, stderr]) if (text) this.line(text, report);
-      } catch (error) {
-        const output = (error as { stderr?: string }).stderr ?? "";
-        throw setupFailure(`npm could not install dsh${output ? `:\n${output.slice(-2000)}` : ""}`, error);
-      }
+      await this.npmCi(layout, prefix, "dsh", report);
       this.set({ state: "running", step: "dsh", phase: "verify" });
       const entry = join(prefix, layout.dsh.entry.slice(layout.dsh.prefix.length + 1));
-      const { stdout } = await run(layout.node.executable, [entry, "--version"], { env, timeout: 60_000 });
+      const { stdout } = await run(layout.node.executable, [entry, "--version"], { env: this.npmEnvironment(layout), timeout: 60_000 });
       if (stdout.trim().split(/\s+/u).at(-1) !== MANAGED_DSH_PACKAGE.version)
         throw setupFailure(`The installed dsh reports version ${stdout}, not ${MANAGED_DSH_PACKAGE.version}`);
       await writeFile(join(prefix, MARKER), JSON.stringify({ version: MANAGED_DSH_PACKAGE.version, checksum: DSH_RUNTIME_CHECKSUM }));
@@ -258,6 +250,57 @@ export class ManagedRuntimeInstaller {
       await rename(prefix, layout.dsh.prefix);
     } finally {
       await rm(staging, { recursive: true, force: true });
+    }
+  }
+
+  /** Installs the locked pnpm and `skills`, which the Harness profiles tab adds dsh plugins and Skills with (ADR 66). */
+  private async installTools(layout: ManagedLayout, report?: (line: string) => void): Promise<void> {
+    const marker = await readMarker(layout.tools.prefix);
+    if (marker?.checksum === TOOLS_RUNTIME_CHECKSUM) return;
+    const staging = await this.staging(layout, "tools");
+    try {
+      const prefix = join(staging, "prefix");
+      await mkdir(prefix);
+      for (const [file, contents] of Object.entries(TOOLS_RUNTIME_FILES)) await writeFile(join(prefix, file), contents);
+      this.set({ state: "running", step: "tools", phase: "install" });
+      this.line(`Installing pnpm ${MANAGED_TOOLS.pnpm} and skills ${MANAGED_TOOLS.skills} with npm ci`, report);
+      await this.npmCi(layout, prefix, "pnpm and skills", report);
+      this.set({ state: "running", step: "tools", phase: "verify" });
+      const { pnpmCli, skillsCli } = toolsIn(prefix);
+      for (const [name, entry, version] of [["pnpm", pnpmCli, MANAGED_TOOLS.pnpm], ["skills", skillsCli, MANAGED_TOOLS.skills]] as const) {
+        const { stdout } = await run(layout.node.executable, [entry, "--version"], { env: this.npmEnvironment(layout), cwd: prefix, timeout: 60_000 });
+        if (stdout.trim() !== version) throw setupFailure(`The installed ${name} reports version ${stdout}, not ${version}`);
+      }
+      await writeFile(join(prefix, MARKER), JSON.stringify({ version: layout.tools.version, checksum: TOOLS_RUNTIME_CHECKSUM }));
+      await rm(layout.tools.prefix, { recursive: true, force: true });
+      await rename(prefix, layout.tools.prefix);
+    } finally {
+      await rm(staging, { recursive: true, force: true });
+    }
+  }
+
+  private npmEnvironment(layout: ManagedLayout): NodeJS.ProcessEnv {
+    return {
+      ...this.environment,
+      PATH: `${dirname(layout.node.executable)}${delimiter}${this.environment.PATH ?? ""}`,
+      npm_config_update_notifier: "false",
+      npm_config_fund: "false",
+      npm_config_audit: "false",
+    };
+  }
+
+  /** Installs exactly the packages the lock in `prefix` names. */
+  private async npmCi(layout: ManagedLayout, prefix: string, what: string, report?: (line: string) => void): Promise<void> {
+    try {
+      const { stdout, stderr } = await run(
+        layout.node.executable,
+        [layout.node.npmCli, "ci", "--omit=dev", "--no-audit", "--no-fund", "--loglevel=error"],
+        { env: this.npmEnvironment(layout), cwd: prefix, timeout: 1_800_000 },
+      );
+      for (const text of [stdout, stderr]) if (text) this.line(text, report);
+    } catch (error) {
+      const output = (error as { stderr?: string }).stderr ?? "";
+      throw setupFailure(`npm could not install ${what}${output ? `:\n${output.slice(-2000)}` : ""}`, error);
     }
   }
 
@@ -301,10 +344,10 @@ export class ManagedRuntimeInstaller {
   }
 
   private async removeStale(layout: ManagedLayout): Promise<void> {
-    const keep = new Set([layout.node.directory, layout.dsh.prefix]);
+    const keep = new Set([layout.node.directory, layout.dsh.prefix, layout.tools.prefix]);
     for (const entry of await readdir(layout.runtimes)) {
       const path = join(layout.runtimes, entry);
-      if (!keep.has(path) && (entry === ".staging" || /^(node-v|dsh-)/u.test(entry)))
+      if (!keep.has(path) && (entry === ".staging" || /^(node-v|dsh-|tools-)/u.test(entry)))
         await rm(path, { recursive: true, force: true }).catch(() => {});
     }
   }

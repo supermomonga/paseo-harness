@@ -4,7 +4,7 @@ import type { WebFetchProvider, WebRuntime, WebSearchProvider } from "@deepseek-
 import type { WebCapability } from "./web-order.js";
 import { bundleWebProviders, type BundleWebProvider } from "./web-vendors.js";
 
-/** What the Plugins tab knows about one of the Bundle's Web providers (ADR 33). */
+/** What the Built-in tools tab knows about one of the Bundle's Web providers (ADR 33). */
 export interface WebProviderFacts {
   /** The vendor, whose one API key serves both its search and its fetch. */
   readonly vendor: string;

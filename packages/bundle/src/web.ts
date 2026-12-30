@@ -68,7 +68,7 @@ const ConfigSchema = z.object({
   fetchTotalTimeoutMs: timeout(WEB_TIMEOUTS.fetchTotalMs, WEB_TIMEOUTS.maxTotalMs),
 });
 
-/** A row of an order as the Plugins tab shows it. */
+/** A row of an order as the Built-in tools tab shows it. */
 export interface WebOrderRow {
   readonly id: string;
   readonly enabled: boolean;
@@ -137,7 +137,7 @@ export default class PaseoWebRuntime extends WebRuntime {
     return effectiveOrder(saved, [...this.providersOf(capability).keys()], capability === "search" ? DEFAULT_SEARCH_ORDER : DEFAULT_FETCH_ORDER);
   }
 
-  /** The order a capability walks with no saved rows, as the Plugins tab shows the default. */
+  /** The order a capability walks with no saved rows, as the Built-in tools tab shows the default. */
   defaultOrder(capability: WebCapability): WebEntry[] {
     return effectiveOrder(undefined, [...this.providersOf(capability).keys()], capability === "search" ? DEFAULT_SEARCH_ORDER : DEFAULT_FETCH_ORDER);
   }
@@ -238,7 +238,7 @@ export default class PaseoWebRuntime extends WebRuntime {
     return await this.anyReady("fetch", llmProvider);
   }
 
-  /** Both orders with what the Plugins tab shows about each row. */
+  /** Both orders with what the Built-in tools tab shows about each row. */
   async orders(): Promise<WebOrders> {
     const rows = async (capability: WebCapability): Promise<WebOrderRow[]> => {
       const providers = this.providersOf(capability);

@@ -6,6 +6,8 @@ date: 2026-12-01
 links:
 - target: 23
   kind: amends
+- target: 65
+  kind: amendedby
 ---
 
 # Edit the persona text and switches of dsh's system prompt on the Plugins tab

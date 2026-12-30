@@ -10,6 +10,7 @@ import {
 import { errorMessage, HarnessError } from "./errors.js";
 import { callMcpTool } from "./mcp-call.js";
 import type { PaseoAgentHandle, PaseoApiHolder } from "./paseo-api.js";
+import { PROFILE_OPTION } from "../shared/profile-rules.js";
 
 /** The parent session as the child-agent service needs it. */
 export interface ChildParent {
@@ -84,12 +85,15 @@ export class ChildAgents {
       throw new HarnessError("SUBAGENT_NO_MODEL", "This session has no model yet, so the subagent's model is unknown. Name a provider and model.");
     const mode = params.mode ?? parent.defaults.mode;
     const thinkingOption = params.thinkingOption ?? parent.defaults.thinkingOption;
+    // Named even when it is the parent's, so that the project's default never applies to a subagent (ADR 65).
+    const profile = params.profile ?? parent.context.profile?.id;
     const label = params.description.trim().slice(0, 60) || params.name;
     const handle = await this.api.get().agents.create({
       config: {
         provider: `${PROVIDER_ID}/${model}`,
         ...(mode ? { modeId: mode } : {}),
         ...(thinkingOption ? { thinkingOptionId: thinkingOption } : {}),
+        ...(profile ? { options: { [PROFILE_OPTION]: profile } } : {}),
       },
       cwd: params.cwd ?? parent.cwd,
       parent: parentId,

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Context } from "@deepseek-ai/cordis";
 import { renderPrompt } from "@deepseek-ai/dsh-system-prompt";
 import type { SystemPromptField, SystemPromptSettingsState, SystemPromptValues } from "../../provider/server/protocol.js";
+import { PROMPT_VARIABLES } from "../../provider/shared/profile-rules.js";
 import { editEntry, entryConfig, entryLayers, type Config } from "./config-editor.js";
 
 /**
@@ -16,8 +17,6 @@ const ENTRY = "system-prompt";
 const FIELDS: readonly SystemPromptField[] = ["personaPrefix", "personaSuffix", "includeHarnessIdentity", "includeRuntimeContext"];
 /** dsh-system-prompt's own defaults. */
 const DEFAULTS: SystemPromptValues = { personaPrefix: "", personaSuffix: "", includeHarnessIdentity: true, includeRuntimeContext: true };
-/** The variables dsh registers for prompt templates. */
-export const PROMPT_VARIABLES = ["model", "provider"];
 /** Longer persona text would crowd the model's context with every request. */
 const MAX_TEXT = 20_000;
 
@@ -58,7 +57,7 @@ export function templateProblem(name: string, text: string): string | undefined 
 
 export function systemPromptSettings(ctx: Context): SystemPromptSettingsState {
   const found = entryLayers(ctx, ENTRY);
-  if (found === undefined) return { available: false, value: DEFAULTS, base: DEFAULTS, custom: [], version: "", variables: PROMPT_VARIABLES };
+  if (found === undefined) return { available: false, value: DEFAULTS, base: DEFAULTS, custom: [], version: "", variables: [...PROMPT_VARIABLES] };
   const base = valuesOf(found.inherited, DEFAULTS);
   const value = valuesOf(entryConfig(ctx, ENTRY), base);
   return {
@@ -67,7 +66,7 @@ export function systemPromptSettings(ctx: Context): SystemPromptSettingsState {
     base,
     custom: FIELDS.filter((field) => value[field] !== base[field]),
     version: versionOf(found.override),
-    variables: PROMPT_VARIABLES,
+    variables: [...PROMPT_VARIABLES],
   };
 }
 

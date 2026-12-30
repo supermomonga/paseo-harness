@@ -20,6 +20,10 @@ export interface HarnessLaunch {
   readonly entry: string;
   /** The Harness Home, passed to dsh as DSH_HOME. */
   readonly home: string;
+  /** The dsh profile to run; Global's when absent (ADR 65). */
+  readonly profile?: string;
+  /** Patch files dsh applies after the profile's own, in order; it watches them as it runs. */
+  readonly patches?: readonly string[];
 }
 
 export interface SpawnHarnessOptions {
@@ -63,6 +67,14 @@ export function startupTurn(): Promise<() => void> {
   turn = previous.then(() => Promise.race([released, new Promise<void>((resolve) => setTimeout(resolve, TURN_HOLD_MS).unref?.())]));
   return previous.then(() => release);
 }
+
+/** dsh's arguments for a launch, after the Node.js executable. */
+export const launchArguments = ({ entry, profile = PROFILE_NAME, patches = [] }: HarnessLaunch): string[] => [
+  entry,
+  "--profile",
+  profile,
+  ...patches.flatMap((patch) => ["--patch", patch]),
+];
 
 /** One dsh process running the Harness Profile, speaking the harness protocol over stdio. */
 export class HarnessProcess {
@@ -144,7 +156,7 @@ export class HarnessProcess {
     env.DSH_HOME = this.launch.home;
     env[HARNESS_ENV.protocol] = String(HARNESS_PROTOCOL_VERSION);
     env[HARNESS_ENV.role] = this.options.role;
-    const child = spawnProcess(this.launch.node, [this.launch.entry, "--profile", PROFILE_NAME], {
+    const child = spawnProcess(this.launch.node, launchArguments(this.launch), {
       cwd: this.options.cwd,
       env,
       stdio: "pipe",

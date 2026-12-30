@@ -6,6 +6,8 @@ date: 2026-12-19
 links:
 - target: 23
   kind: amends
+- target: 65
+  kind: amendedby
 ---
 
 # Edit the Harness Home's global AGENTS.md on the Plugins tab

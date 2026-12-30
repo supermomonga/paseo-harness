@@ -4,7 +4,7 @@ import { errorMessage, HarnessError } from "../errors.js";
 import type { HarnessLaunch } from "../harness-process.js";
 import { installedRuntime } from "./installer.js";
 import { harnessHome, managedLayout, OVERRIDE_ENV } from "./layout.js";
-import { MANAGED_DSH_VERSION, MANAGED_NODE_VERSION } from "./pins.js";
+import { MANAGED_DSH_VERSION, MANAGED_NODE_VERSION, MANAGED_TOOLS } from "./pins.js";
 import { ensureProfile } from "./profile.js";
 
 export interface ResolvedRuntime extends HarnessLaunch {
@@ -42,7 +42,7 @@ export async function resolveRuntime(environment: NodeJS.ProcessEnv = process.en
     throw new HarnessError(
       "RUNTIME_NOT_INSTALLED",
       installed.dsh !== undefined || installed.node !== undefined
-        ? `This Paseo Harness release needs its runtime updated (dsh ${MANAGED_DSH_VERSION}, Node.js ${MANAGED_NODE_VERSION}). Update it from Settings → Plugins → Paseo Harness → Runtime.`
+        ? `This Paseo Harness release needs its runtime updated (dsh ${MANAGED_DSH_VERSION}, Node.js ${MANAGED_NODE_VERSION}, pnpm ${MANAGED_TOOLS.pnpm}, skills ${MANAGED_TOOLS.skills}). Update it from Settings → Plugins → Paseo Harness → Runtime.`
         : `The Paseo Harness runtime (dsh ${MANAGED_DSH_VERSION}, Node.js ${MANAGED_NODE_VERSION}) is not installed. Install it from Settings → Plugins → Paseo Harness → Runtime.`,
     );
   await requireProfile({ home, node: layout.node.executable, entry: layout.dsh.entry, environment });

@@ -5,8 +5,8 @@ import { promptText, toDshContent } from "./content.js";
 import { rewindBoundary } from "./rewind.js";
 import { MODE_ICONS, modeById, MODES, PLAN_CONTROL, PLAN_OPTION, READ_ONLY_TOOLS } from "./modes.js";
 import { mcpToolIdentity } from "./mcp-tool.js";
-import { allowKey, isPreapprovedMcpTool, permissionDescription } from "./permissions.js";
-import { ChildDirectory, childName, settledNoticeText } from "./subagent-tools.js";
+import { allowKey, isAddedTool, isPreapprovedMcpTool, permissionDescription } from "./permissions.js";
+import { ChildDirectory, childName, profileParameter, settledNoticeText } from "./subagent-tools.js";
 import { contentText, parseArguments, toolDetail } from "./tool-detail.js";
 import { toolJobsNoticeItem } from "./tool-jobs-notice.js";
 import { jobSummary } from "./jobs.js";
@@ -233,7 +233,21 @@ describe("background job notices", () => {
   });
 });
 
+test("the subagent tool names Harness profiles only when there is a choice (ADR 65)", () => {
+  const base = { id: "default", name: "default", description: "" };
+  expect(profileParameter(undefined)).toEqual({} as never);
+  expect(profileParameter([base])).toEqual({} as never);
+  const { profile } = profileParameter([base, { id: "reviewer-b10a", name: "Reviewer", description: "Reads code" }]);
+  expect(profile.enum).toEqual(["default", "Reviewer"]);
+  expect(profile.description).toContain('"default"; "Reviewer" (Reads code). Yours when omitted.');
+});
+
 describe("permissions", () => {
+  test("a tool is added when neither the harness nor one of Paseo's MCP servers brings it (ADR 66)", () => {
+    const servers = new Set(["paseo", "docs"]);
+    expect(["bash", "read", "subagent", "mcp__paseo__create_agent", "mcp__docs__search"].filter((name) => isAddedTool(name, servers))).toEqual([]);
+    expect(["echo_text", "mcp__plugin__run"].filter((name) => isAddedTool(name, servers))).toEqual(["echo_text", "mcp__plugin__run"]);
+  });
   test("approval cards describe the call, not the tool name again", () => {
     expect(permissionDescription("bash", { command: "ls", description: "List files" }, "Run bash")).toBe("List files");
     expect(permissionDescription("bash", { command: "ls" }, "Run bash")).toBeUndefined();

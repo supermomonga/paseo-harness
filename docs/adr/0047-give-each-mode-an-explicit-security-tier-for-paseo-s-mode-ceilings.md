@@ -6,6 +6,8 @@ date: 2026-12-19
 links:
 - target: 22
   kind: amends
+- target: 66
+  kind: amendedby
 ---
 
 # Give each mode an explicit security tier for Paseo's mode ceilings

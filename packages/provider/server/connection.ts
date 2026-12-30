@@ -31,6 +31,7 @@ import { errorMessage, HarnessError } from "./errors.js";
 import { describeExit, HarnessProcess, type HarnessLaunch } from "./harness-process.js";
 import type { PaseoApiHolder } from "./paseo-api.js";
 import type { MemoryProjectDirectory } from "./memory.js";
+import type { ProfileLaunch } from "./profiles/service.js";
 
 /** What the Bundle implements. Paseo offers a subset; the negotiated set reaches the Bundle. */
 export const SUPPORTED_CAPABILITIES = [
@@ -63,8 +64,12 @@ export interface ConnectionDependencies {
   readonly usageTargets?: UsageTargets;
   /** The project key each session reported for the Memory panel. */
   readonly memory?: MemoryProjectDirectory;
-  /** Finds the Managed Runtime or its override; throws a HarnessError when there is none. */
+  /** Finds the Managed Runtime or its override, for Global's dsh profile; throws a HarnessError when there is none. */
   resolveLaunch(): Promise<HarnessLaunch>;
+  /** Prepares the Harness profile an agent's provider options name (ADR 65). */
+  openProfile(options: Readonly<Record<string, unknown>> | undefined): Promise<ProfileLaunch>;
+  /** Marks a Harness profile as in use by a session, until the returned function is called. */
+  holdProfile(id: string): () => void;
   readonly api: PaseoApiHolder;
   readonly children: ChildAgents;
   readonly limits?: ChildLimits;
@@ -232,18 +237,19 @@ export async function connectHarness(
 
   const openSession = async (input: Extract<ProviderInput, { type: "session.open" }>) => {
     const agentId = input.config.env.PASEO_AGENT_ID || undefined;
-    const context = await contextFor(agentId);
-    let launch: HarnessLaunch;
+    let opened: ProfileLaunch;
     try {
-      launch = await dependencies.resolveLaunch();
+      opened = await dependencies.openProfile(input.config.providerOptions);
     } catch (error) {
       fail(input.requestId, error);
       return;
     }
-    const harness = HarnessProcess.spawn(launch, {
+    const context: HarnessSessionContext = { ...(await contextFor(agentId)), profile: opened.profile };
+    const releaseProfile = dependencies.holdProfile(opened.profile.id);
+    const harness = HarnessProcess.spawn(opened.launch, {
       role: "session",
       cwd: input.config.cwd,
-      env: { ...baseEnv(), ...input.config.env },
+      env: { ...baseEnv(), ...opened.env, ...input.config.env },
       ...(input.config.wrap ? { wrap: input.config.wrap } : {}),
     });
     const session = new SessionRuntime(
@@ -300,6 +306,7 @@ export async function connectHarness(
     });
     let detachRouter: (() => void) | undefined;
     harness.onExit((exit) => {
+      releaseProfile();
       sessions.delete(input.sessionId);
       directory.remove(session);
       dependencies.usageTargets?.forget(agentId, input.sessionId);

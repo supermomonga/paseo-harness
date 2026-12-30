@@ -10,7 +10,7 @@ import { profileDirectory } from "./runtime/profile.js";
  * RPC handlers behind the Models settings tab. Each runs in a short-lived dsh process, so settings
  * go through dsh's settings service and keys through its credential store (ADR 10, ADR 17).
  */
-export function createModelsHandlers(environment: NodeJS.ProcessEnv = process.env) {
+export function createModelsHandlers(environment: NodeJS.ProcessEnv = process.env, change: typeof runAdminAction = runAdminAction) {
   return {
     async view(): Promise<ModelsView> {
       try {
@@ -21,7 +21,7 @@ export function createModelsHandlers(environment: NodeJS.ProcessEnv = process.en
       }
     },
     apply(input: RpcInput<typeof modelsApplyRpc>) {
-      return runAdminAction({ kind: "models.apply", steps: input.steps, versions: input.versions }, environment);
+      return change({ kind: "models.apply", steps: input.steps, versions: input.versions }, environment);
     },
     discover(input: RpcInput<typeof modelsDiscoverRpc>) {
       return runAdminAction({ kind: "models.discover", settingsNs: input.settingsNs, request: input.request }, environment);

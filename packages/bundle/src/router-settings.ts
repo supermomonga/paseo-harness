@@ -14,7 +14,7 @@ import { versionOf } from "./models-settings.js";
 /**
  * The Model Routers the Model Router tab edits (ADR 35): the `routers` field of this Bundle's
  * paseo-harness-router row, which dsh's settings service writes to the Harness Profile's
- * cordis.patch.yml like the Plugins tab's fields.
+ * cordis.patch.yml like the Built-in tools tab's fields.
  */
 
 export const ROUTER_NS = "paseo-harness-router";

@@ -51,6 +51,7 @@ jobs:
           bun install --frozen-lockfile
           bun run build
           bun scripts/embed-dsh-lock.ts --check
+          bun scripts/embed-tools-lock.ts --check
           git diff --exit-code -- packages/provider/server/generated
 
       - name: Publish to npm
