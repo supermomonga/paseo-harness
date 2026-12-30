@@ -62,3 +62,5 @@
 * [62. Use only provider credentials saved in the settings screen](0062-use-only-provider-credentials-saved-in-the-settings-screen.md)
 * [63. Recover from pi-ai's silent output clamp with a context-overflow error](0063-recover-from-pi-ai-s-silent-output-clamp.md)
 * [64. Scope plugin RPCs and agent panels for Paseo's permissions and SessionScope](0064-scope-plugin-rpcs-and-agent-panels-for-paseo-s-permissions-and-sessionscope.md)
+* [65. Run agents in named Harness Profiles layered over a shared Global profile](0065-run-agents-in-named-harness-profiles-layered-over-a-shared-global-profile.md)
+* [66. Manage dsh plugins and Skills with dsh's plugin manager, a pinned pnpm, and the skills CLI](0066-manage-dsh-plugins-and-skills-with-dsh-s-plugin-manager-a-pinned-pnpm-and-the-skills-cli.md)

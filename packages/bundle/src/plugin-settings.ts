@@ -7,12 +7,12 @@ import { versionOf } from "./models-settings.js";
 import { webSettings } from "./web-settings.js";
 
 /**
- * The settings of dsh's built-in plugins that the plugin's Plugins tab edits, as dsh Web's
+ * The settings of dsh's built-in plugins that the plugin's Built-in tools tab edits, as dsh Web's
  * Plugins page does (ADR 23): read and written through dsh's settings service, which edits only
  * the fields a plugin marks volatile and checks them against its schema.
  */
 
-/** The namespaces the Plugins tab reads, and the fields of each it shows. */
+/** The namespaces the Built-in tools tab reads, and the fields of each it shows. */
 export const PLUGIN_FIELDS: Readonly<Record<string, readonly string[]>> = {
   "bash-sandbox": ["timeoutMs", "maxOutputBytes"],
   "pwsh-sandbox": ["timeoutMs", "maxOutputBytes"],
@@ -48,8 +48,8 @@ export async function pluginSettings(ctx: Context): Promise<PluginSettingsState>
 /** Writes one namespace's shown fields. Refuses a write from a screen that read older settings. */
 export async function applyPluginSettings(ctx: Context, ns: string, ops: readonly SettingsOp[], version: string): Promise<PluginSettingsState> {
   const fields = PLUGIN_FIELDS[ns];
-  if (fields === undefined) throw new Error(`The Plugins tab does not edit "${ns}".`);
-  for (const op of ops) if (op.path.length !== 1 || !fields.includes(op.path[0]!)) throw new Error(`The Plugins tab does not edit ${ns}.${op.path.join(".")}.`);
+  if (fields === undefined) throw new Error(`The Built-in tools tab does not edit "${ns}".`);
+  for (const op of ops) if (op.path.length !== 1 || !fields.includes(op.path[0]!)) throw new Error(`The Built-in tools tab does not edit ${ns}.${op.path.join(".")}.`);
   const descriptor = ctx.settings.describe({ redactSecrets: true }).find((candidate) => String(candidate.ns) === ns);
   if (descriptor === undefined) throw new Error(`dsh's "${ns}" plugin is not loaded, so it cannot be configured.`);
   if (versionOf(descriptor) !== version) throw new Error("These settings changed after the screen loaded them. Reload and try again.");

@@ -10,6 +10,8 @@ links:
   kind: amends
 - target: 6
   kind: amends
+- target: 65
+  kind: amendedby
 ---
 
 # Limit subagent children to paseo-harness and expose Paseo agent tools for other Providers

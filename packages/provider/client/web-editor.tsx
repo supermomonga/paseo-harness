@@ -45,7 +45,7 @@ const TIMEOUT_FIELDS: ReadonlyArray<{ field: WebTimeoutField; label: string; hin
 
 const COUNT_FIELD = { ns: "web-deepseek-api", field: "count", min: 1, max: 50 } as const;
 
-/** The row line under the Plugins tab's Web search and fetch row. */
+/** The row line under the Built-in tools tab's Web search and fetch row. */
 export function webSummary(web: WebSettingsView): string {
   const part = (kind: WebKind, rows: readonly WebRowView[]) => {
     const on = rows.filter((row) => row.enabled && row.registered);
@@ -55,7 +55,7 @@ export function webSummary(web: WebSettingsView): string {
   return `${part("search", web.search)} · ${part("fetch", web.fetch)}`;
 }
 
-/** The warnings the Plugins tab's row shows for the saved orders. */
+/** The warnings the Built-in tools tab's row shows for the saved orders. */
 export const webWarnings = (web: WebSettingsView): string => [webWarning("search", web.search), webWarning("fetch", web.fetch)].filter(Boolean).join(" ");
 
 /**

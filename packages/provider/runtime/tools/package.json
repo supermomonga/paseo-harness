@@ -1,0 +1,9 @@
+{
+  "name": "paseo-harness-tools-runtime",
+  "private": true,
+  "description": "pnpm and the skills CLI of paseo-harness's Managed Runtime, which install dsh plugins and Skills. Its lock fixes every installed package (ADR 66).",
+  "dependencies": {
+    "pnpm": "11.29.1",
+    "skills": "1.13.1"
+  }
+}

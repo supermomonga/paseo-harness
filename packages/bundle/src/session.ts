@@ -29,6 +29,9 @@ import {
 } from "../../provider/server/protocol.js";
 import { routeKey, waitText } from "../../provider/shared/router-rules.js";
 import { formatTokensPerSecond } from "../../provider/shared/format.js";
+import { DEFAULT_PROFILE_ID, PROFILE_OPTION } from "../../provider/shared/profile-rules.js";
+import { inactivePlugins } from "./bundles.js";
+import { entryConfig } from "./config-editor.js";
 import { GoalController } from "./goal.js";
 import { JobsController } from "./jobs.js";
 import { fetchQuota, quotaSupported } from "./quota.js";
@@ -155,6 +158,7 @@ export class HarnessSession {
       state: this.permissionState,
       mode: () => this.mode,
       toolPolicy: input.config.toolPolicy,
+      mcpServers: new Set(Object.keys(input.config.mcpServers)),
       persist: () => this.emitPersistence(),
     });
     this.goal = new GoalController(ctx, () => this.agent);
@@ -223,9 +227,26 @@ export class HarnessSession {
     await this.emitConfig();
     this.disposers.push(this.ctx.on("skills/change", () => this.scheduleCommandsRefresh()));
     this.disposers.push(this.ctx.on("commands/change", () => this.scheduleCommandsRefresh()));
+    // The Skills a Harness profile leaves out change with its configuration, which dsh reloads live.
+    this.disposers.push(this.ctx.on("loader/config-update", () => this.scheduleCommandsRefresh()));
     await this.refreshCommands();
     this.channel.emit({ type: "session.ready", requestId: this.input.requestId, sessionId: this.sessionId });
     this.sendState();
+    await this.reportProfile();
+  }
+
+  /** Tells the user when the agent runs without the Harness profile or the dsh plugins it should have (ADR 65). */
+  private async reportProfile(): Promise<void> {
+    const profile = this.context.profile;
+    if (profile === undefined) return;
+    const warn = (message: string) => this.emitItem({ type: "notification", id: `profile:${randomUUID()}`, level: "warning", message });
+    if (profile.deleted !== undefined) warn(`The Harness profile "${profile.deleted}" was deleted. This agent now uses "${profile.name}".`);
+    const inactive = await inactivePlugins(this.ctx).catch((error: unknown) => {
+      this.channel.log("warn", `Could not check the dsh plugins: ${error instanceof Error ? error.message : String(error)}`);
+      return [];
+    });
+    if (inactive.length > 0)
+      warn(`Some dsh plugins of the Harness profile "${profile.name}" do not run. See Settings → Plugins → Paseo Harness → Harness profiles.\n${inactive.map((plugin) => `- ${plugin}`).join("\n")}`);
   }
 
   private async setup(agentCtx: Context, agent: Agent): Promise<void> {
@@ -360,9 +381,13 @@ export class HarnessSession {
         modes: MODES.map((mode) => mode.mode),
         thinkingOptions,
         controls: [PLAN_CONTROL],
-        providerOptions: { [PLAN_OPTION]: this.plan },
+        providerOptions: { [PLAN_OPTION]: this.plan, ...(this.context.profile?.chosen ? { [PROFILE_OPTION]: this.profileId } : {}) },
       },
     });
+  }
+
+  private get profileId(): string {
+    return this.context.profile?.id ?? DEFAULT_PROFILE_ID;
   }
 
   private async emitCommands(): Promise<void> {
@@ -380,8 +405,10 @@ export class HarnessSession {
     }
     try {
       const skills = await this.ctx.skills.list({ cwd: this.input.config.cwd });
+      const excluded = entryConfig(this.ctx, "tool-skill")?.excludedSkills;
+      const left = new Set(Array.isArray(excluded) ? excluded : []);
       for (const skill of skills)
-        if (skill.invocation.userInvocable && !commands.some((c) => c.name === skill.name))
+        if (skill.invocation.userInvocable && !left.has(skill.name) && !commands.some((c) => c.name === skill.name))
           commands.push({ name: skill.name, description: skill.description, kind: "skill" });
     } catch (error) {
       this.channel.log("warn", `Could not list skills: ${error instanceof Error ? error.message : String(error)}`);
@@ -426,8 +453,10 @@ export class HarnessSession {
   async configure(requestId: string, changes: ProviderConfigChanges): Promise<void> {
     try {
       const options = changes.providerOptions ?? {};
-      const unknown = Object.keys(options).filter((key) => key !== PLAN_OPTION);
+      const unknown = Object.keys(options).filter((key) => key !== PLAN_OPTION && key !== PROFILE_OPTION);
       if (unknown.length > 0) throw new Error(`paseo-harness has no provider option ${unknown.join(", ")}`);
+      const profile = options[PROFILE_OPTION];
+      if (profile !== undefined && profile !== null && profile !== this.profileId && this.context.profile?.deleted === undefined) throw new Error("An agent keeps the Harness profile it was created with. Create another agent to use a different one.");
       const plan = options[PLAN_OPTION];
       if (plan !== undefined && plan !== null && typeof plan !== "boolean") throw new Error(`${PLAN_OPTION} must be true or false`);
       if (changes.model !== undefined || changes.thinkingOption !== undefined) {

@@ -69,6 +69,13 @@ export const MANAGED_DSH_PACKAGE = {
   version: MANAGED_DSH_VERSION,
 } as const;
 
+/**
+ * What installs dsh plugins and Skills (ADR 66): pnpm, which dsh's plugin manager runs, and the
+ * `skills` CLI. Setup installs both with `npm ci` from the manifest and lock in `runtime/tools`,
+ * apart from dsh, so that updating one leaves the other's lock and installation alone.
+ */
+export const MANAGED_TOOLS = { pnpm: "11.29.1", skills: "1.13.1" } as const;
+
 export function managedPlatform(
   platform: NodeJS.Platform = process.platform,
   arch: string = process.arch,

@@ -11,15 +11,27 @@ DeepSeek Harness（dsh）を Paseo 専用のハーネスにするための、dsh
 _Avoid_: dsh プラグイン、拡張
 
 **Harness Profile**:
-Bundle を入れた dsh の profile `paseo-harness`。Harness Home の中にあり、Provider Plugin が作成・更新し、起動する。
+Bundle を入れた dsh の profile。Harness Home の中に複数持つことができ、エージェントはそのうち 1 つで動く。最初からあるのは `default` だけで、ほかはユーザーが名前を付けて追加する。画面では「Harness profile」と表記する。
 _Avoid_: profile（単独で使うこと）、dsh profile、agent profile（Paseo の別概念）
+
+**Global**:
+すべての Harness Profile に共通して効く階層。ここに追加した dsh プラグインは、`default` を含むどの Harness Profile でも必ず使われる。システムプロンプトと Skills は Harness Profile の側で変えられる。モデルや API キーのように、Global にしか無い設定もある。
+_Avoid_: shared、共通 profile、ベース
+
+**プロジェクトのデフォルト profile**:
+Paseo のプロジェクトごとに設定する、新しいエージェントが使う Harness Profile。設定が無いプロジェクトでは `default` になる。エージェントの作成時に Harness Profile を選んだ場合は、その選択が優先される。
+_Avoid_: 前回の profile、既定の profile（`default` と区別できない）
+
+**dsh プラグイン**:
+ユーザーが Global か Harness Profile に追加する、dsh の bundle として配布されているパッケージ。npm、Git のリポジトリ、tarball、手元のフォルダーから入れる。
+_Avoid_: プラグイン（単独で使うこと。Paseo の plugin と区別できない）、拡張、追加 bundle
 
 **Harness Home**:
 Provider Plugin 専用の DSH_HOME。Harness Profile、Route と API キーの設定、セッションを置く。ユーザーが普段使う `~/.dsh` とは別のもの。
 _Avoid_: DSH_HOME（単独で使うこと）、`~/.dsh`
 
 **Managed Runtime**:
-Provider Plugin が版を固定して入れ、管理する Node.js と dsh の組。Harness Profile はこれで動く。
+Provider Plugin が版を固定して入れ、管理する Node.js、dsh、pnpm、`skills` CLI の組。Harness Profile は Node.js と dsh で動き、dsh プラグインは pnpm で、Skill は `skills` で入れる。
 _Avoid_: 同梱の dsh、ローカルの dsh
 
 **Provider Plugin**:
@@ -57,7 +69,7 @@ _Avoid_: ラッパーツール、Paseo 版ツール
 ### 指示
 
 **Global AGENTS.md**:
-Harness Home の `AGENTS.md`。dsh がすべての paseo-harness エージェントに、共用の `AGENTS.md`（既定は `~/.agents/AGENTS.md`）と各リポジトリの `AGENTS.md` と並べて読み込ませる、プロジェクトに依存しない指示。Provider Plugin の Plugins タブで編集する。
+Harness Home の `AGENTS.md`。dsh がすべての paseo-harness エージェントに、共用の `AGENTS.md`（既定は `~/.agents/AGENTS.md`）と各リポジトリの `AGENTS.md` と並べて読み込ませる、プロジェクトに依存しない指示。Harness Profile ごとには変えられない。
 _Avoid_: グローバルプロンプト、共通プロンプト、CLAUDE.md
 
 ### Web の検索と取得

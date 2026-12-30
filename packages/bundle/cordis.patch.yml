@@ -25,7 +25,7 @@
   disabled: true
 # web_search and web_fetch walk the Bundle's ordered Web providers (ADR 32): this Bundle's
 # paseo-harness-web row provides the `web` service in place of dsh's. Its own timeouts apply, so the
-# tools' budgets sit above the longest the Plugins tab allows (10 minutes).
+# tools' budgets sit above the longest the Built-in tools tab allows (10 minutes).
 - id: web
   disabled: true
 # Session logs go to the official DeepSeek API only when the user turns the upload on (ADR 38).

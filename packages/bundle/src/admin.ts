@@ -2,6 +2,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import type {} from "@deepseek-ai/dsh-settings";
 import { DEEPSEEK_API_KEY_REF, type AdminAction, type AdminResults, type CredentialSummary } from "../../provider/server/protocol.js";
+import { approveVersion, bundleVersions, configureRow, installBundle, listBundles, removeBundle, rowConfigs, updateBundle } from "./bundles.js";
 import { commandCodeModels, explabsModels, fireworksNexusModels, mistralVibeModels, routerPlusPassModels, sakuraModels, vercelTokenPassModels } from "./commandcode-models.js";
 import { ROUTE as FIREWORKS_NEXUS_ROUTE } from "./fireworks-nexus-catalog.js";
 import { applyGoalSettings, goalSettings } from "./goal-settings.js";
@@ -104,6 +105,22 @@ export async function runAdmin(ctx: Context, action: AdminAction): Promise<Admin
       return routerSettings(ctx);
     case "router.apply":
       return applyRouterSettings(ctx, action.routers, action.version);
+    case "profile.rows":
+      return rowConfigs(ctx, action.ids);
+    case "bundles.list":
+      return listBundles(ctx, action.hidden);
+    case "bundles.install":
+      return installBundle(ctx, action.spec, { ...(action.approvedBuilds ? { approvedBuilds: action.approvedBuilds } : {}), ...(action.saveExact ? { saveExact: true } : {}) });
+    case "bundles.remove":
+      return removeBundle(ctx, action.name);
+    case "bundles.update":
+      return updateBundle(ctx, action.name, action.version, { ...(action.spec ? { spec: action.spec } : {}), ...(action.approvedBuilds ? { approvedBuilds: action.approvedBuilds } : {}) });
+    case "bundles.versions":
+      return bundleVersions(ctx, action.name);
+    case "bundles.approve":
+      return approveVersion(ctx, action.plugin, action.runtime, action.approved);
+    case "bundles.configure":
+      return configureRow(ctx, action.row, action.yaml, action.version, action.hidden);
     case "models.discover":
       return { models: await discoverModels(ctx, action.settingsNs, action.request) };
     case "deepseek.balance": {

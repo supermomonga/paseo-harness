@@ -149,11 +149,13 @@ export function Check({
   checked,
   onToggle,
   disabled,
+  prose = false,
   theme,
 }: {
   label: string;
-  /** A muted second line under the label. */
+  /** A muted second line under the label: an ID, unless `prose` says it is a sentence. */
   description?: string | undefined;
+  prose?: boolean;
   checked: boolean;
   onToggle: () => void;
   disabled?: boolean;
@@ -166,6 +168,7 @@ export function Check({
       accessibilityRole="checkbox"
       accessibilityLabel={lines ? `${label}, ${description}` : label}
       accessibilityState={{ checked, disabled: !!disabled }}
+      aria-checked={checked}
       disabled={disabled}
       onPress={onToggle}
       style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: lines ? 4 : 2, opacity: disabled ? 0.5 : 1 }}
@@ -187,7 +190,7 @@ export function Check({
       {lines ? (
         <View style={{ flex: 1, gap: 1 }}>
           <Text style={{ color: theme.colors.foreground, fontSize: font.base }}>{label}</Text>
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: font.code, fontFamily: MONO }}>{description}</Text>
+          <Text style={{ color: theme.colors.foregroundMuted, ...(prose ? { fontSize: font.sm, lineHeight: leading(font.sm) } : { fontSize: font.code, fontFamily: MONO }) }}>{description}</Text>
         </View>
       ) : (
         <Text style={{ color: theme.colors.foreground, fontSize: font.base }}>{label}</Text>
@@ -224,6 +227,7 @@ export function Segmented<Value extends string>({
             accessibilityRole="radio"
             accessibilityLabel={option.label}
             accessibilityState={{ checked: selected, disabled: !!off }}
+            aria-checked={selected}
             disabled={off}
             onPress={() => onChange(option.value)}
             style={{

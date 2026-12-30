@@ -12,6 +12,11 @@ export interface ModeDefinition {
   readonly preset: "read-only" | "workspace-write" | "danger-full-access" | "auto";
   /** Whether the Bundle asks before tools that change files, run commands, or call MCP tools. */
   readonly confirmTools: boolean;
+  /**
+   * Whether the Bundle asks before a tool of an added dsh plugin. dsh's sandbox holds only its own
+   * tools, so nothing else keeps such a tool from writing in a read-only mode (ADR 66).
+   */
+  readonly confirmAddedTools?: boolean;
   readonly mode: ProviderMode;
 }
 
@@ -34,10 +39,11 @@ export const MODES: readonly ModeDefinition[] = [
     id: "read-only",
     preset: "read-only",
     confirmTools: false,
+    confirmAddedTools: true,
     mode: {
       id: "read-only",
       label: "Read Only",
-      description: "Reads inside a read-only sandbox. Asks before anything more, such as editing files.",
+      description: "Reads inside a read-only sandbox. Asks before anything more, such as editing files or using a tool of an added dsh plugin.",
       icon: "ShieldCheck",
       colorTier: "safe",
       permissionTier: "safe",
@@ -155,4 +161,23 @@ export const READ_ONLY_TOOLS = new Set([
   "working_directory",
   "structured_output",
   "memory_read",
+]);
+
+/**
+ * The tools of dsh-base and this Bundle. dsh does not record which plugin registered a tool, so any
+ * other name counts as an added plugin's; a tool missing here asks once too often, never too rarely.
+ */
+export const BUILT_IN_TOOLS: ReadonlySet<string> = new Set([
+  ...READ_ONLY_TOOLS,
+  "apply_patch",
+  "bash",
+  "edit",
+  "interrupt_agent",
+  "job_kill",
+  "memory_delete",
+  "memory_save",
+  "pwsh",
+  "send_message",
+  "subagent",
+  "write",
 ]);

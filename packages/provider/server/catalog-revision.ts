@@ -54,12 +54,12 @@ async function catalogFacts(home: string): Promise<string> {
 }
 
 /**
- * Changes whenever anything that shapes the catalog changes: the Bundle, the settings and keys in
- * the Harness Home, and Command Code's plan and catalog. Paseo discovers the catalog again when it
+ * Changes whenever anything that shapes the catalog changes: the Bundle, Global's dsh plugins, the
+ * settings and keys in the Harness Home, and Command Code's plan and catalog. Paseo discovers the catalog again when it
  * does.
  */
 export async function catalogRevision(home: string, bundleVersion: string): Promise<string> {
-  const files = [join(profileDirectory(home), "cordis.patch.yml"), join(home, "cordis.patch.yml"), join(home, ".credentials.yaml"), join(home, ".env")];
+  const files = [join(profileDirectory(home), "cordis.patch.yml"), join(profileDirectory(home), "package.json"), join(home, "cordis.patch.yml"), join(home, ".credentials.yaml"), join(home, ".env")];
   const [stamps, catalog] = await Promise.all([Promise.all(files.map((file) => stat(file).then((s) => s.mtimeMs, () => 0))), catalogFacts(home)]);
   return `${bundleVersion}:${stamps.join(",")}:${catalog}`;
 }

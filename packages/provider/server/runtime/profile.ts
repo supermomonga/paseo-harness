@@ -1,31 +1,31 @@
 import { execFile } from "node:child_process";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { GLOBAL_SCOPE } from "../../shared/profile-rules.js";
 import { PROFILE_NAME } from "../protocol.js";
 import { HarnessError } from "../errors.js";
 import { isProfileRace, startupTurn } from "../harness-process.js";
 import { BUNDLE_DIGEST, BUNDLE_FILES, BUNDLE_NAME, BUNDLE_VERSION } from "../generated/bundle-files.js";
+import { BASE_BUNDLE, linkDirectory, readJson, scopeDirectory, WORKSPACE_YAML, writeIfMissing } from "../profiles/files.js";
 
-const BASE_BUNDLE = "@deepseek-ai/dsh-base";
 const MARKER = ".paseo-harness.json";
 
 export type ProfileStatus =
   | { state: "ready"; bundleVersion: string }
   | { state: "missing" | "outdated"; reason: string; bundleVersion?: string };
 
-export const profileDirectory = (home: string) => join(home, "profiles", PROFILE_NAME);
-const bundleDirectory = (home: string) => join(profileDirectory(home), "node_modules", ...BUNDLE_NAME.split("/"));
+/** The dsh profile that holds Global: the settings and dsh plugins every Harness profile shares (ADR 65). */
+export const profileDirectory = (home: string) => scopeDirectory(home, GLOBAL_SCOPE);
+/**
+ * The Bundle's one copy, outside the profile's packages because npm does not have it and pnpm would
+ * look there, and inside the profiles folder because dsh serves its own packages only to modules there.
+ */
+const bundleDirectory = (home: string) => join(profileDirectory(home), "bundle");
+const bundleLink = (home: string) => join(profileDirectory(home), "node_modules", ...BUNDLE_NAME.split("/"));
+/** `bundleDirectory` from the profile's manifest. */
+const BUNDLE_SPEC = "link:bundle";
 
-async function readJson(path: string): Promise<Record<string, unknown> | undefined> {
-  try {
-    const parsed: unknown = JSON.parse(await readFile(path, "utf8"));
-    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Whether the Harness Profile exists and carries this plugin release's Bundle. */
+/** Whether Global's dsh profile exists and carries this plugin release's Bundle. */
 export async function profileStatus(home: string): Promise<ProfileStatus> {
   const installed = await readJson(join(bundleDirectory(home), "package.json"));
   if (installed === undefined) return { state: "missing", reason: "the Harness Profile has no Bundle" };
@@ -43,12 +43,6 @@ export async function profileStatus(home: string): Promise<ProfileStatus> {
   return { state: "ready", bundleVersion: BUNDLE_VERSION };
 }
 
-async function writeIfMissing(path: string, contents: string): Promise<void> {
-  await writeFile(path, contents, { flag: "wx" }).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "EEXIST") throw error;
-  });
-}
-
 export interface ProvisionOptions {
   readonly home: string;
   /** Runs dsh to check the profile once it is written. */
@@ -61,7 +55,8 @@ export interface ProvisionOptions {
 /**
  * Creates or updates the Harness Profile in the Harness Home (ADR 10, ADR 12). The profile is
  * `@deepseek-ai/dsh-base` plus this release's Bundle, written from the plugin's own copy. Files the
- * user may edit, such as `cordis.patch.yml`, are created only when missing.
+ * user may edit, such as `cordis.patch.yml`, are created only when missing. This profile is Global;
+ * each Harness profile's own folder follows it (ADR 65).
  */
 export function provisionProfile(options: ProvisionOptions): Promise<void> {
   return oneAtATime(() => writeProfile(options));
@@ -98,14 +93,14 @@ async function writeProfile(options: ProvisionOptions): Promise<void> {
 
   const manifestPath = join(directory, "package.json");
   const manifest = (await readJson(manifestPath)) ?? { name: `dsh-profile-${PROFILE_NAME}`, private: true };
-  const dependencies = { ...((manifest.dependencies as Record<string, string> | undefined) ?? {}), [BUNDLE_NAME]: BUNDLE_VERSION };
+  const dependencies = { ...((manifest.dependencies as Record<string, string> | undefined) ?? {}), [BUNDLE_NAME]: BUNDLE_SPEC };
   const dsh = (manifest.dsh as { profile?: { bundles?: string[] } } | undefined) ?? {};
   const bundles = [BASE_BUNDLE, BUNDLE_NAME, ...(dsh.profile?.bundles ?? []).filter((b) => b !== BASE_BUNDLE && b !== BUNDLE_NAME)];
   await writeFile(
     manifestPath,
     `${JSON.stringify({ ...manifest, dependencies, dsh: { ...dsh, profile: { ...dsh.profile, bundles } } }, null, 2)}\n`,
   );
-  await writeIfMissing(join(directory, "pnpm-workspace.yaml"), "packages:\n  - .\nnodeLinker: hoisted\nautoInstallPeers: false\n");
+  await writeIfMissing(join(directory, "pnpm-workspace.yaml"), WORKSPACE_YAML);
   await writeIfMissing(
     join(directory, "cordis.patch.yml"),
     "# Your own patch layer for the paseo-harness profile. The plugin never changes this file.\n[]\n",
@@ -123,6 +118,8 @@ async function writeProfile(options: ProvisionOptions): Promise<void> {
   await rm(target, { recursive: true, force: true });
   await mkdir(dirname(target), { recursive: true });
   await rename(staging, target);
+  // Earlier releases copied the Bundle into the packages themselves.
+  await linkDirectory(target, bundleLink(home), true);
   report(`Wrote Bundle ${BUNDLE_VERSION} into ${directory}`);
 
   const output = await dumpConfig(options);

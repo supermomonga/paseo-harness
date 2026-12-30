@@ -10,12 +10,13 @@
  */
 import type { ProviderEvent, ProviderInput } from "@getpaseo/plugin/server/provider";
 import type { AgentMemoryState } from "../shared/memory-rules.js";
+import type { ProfileChoice } from "../shared/profile-rules.js";
 
 export type { ProviderEvent, ProviderInput };
 
 export const HARNESS_PROTOCOL_VERSION = 1 as const;
 
-/** The Provider ID, the Paseo plugin ID, and the dsh profile name are the same string. */
+/** The Provider ID, the Paseo plugin ID, and the name of the dsh profile that holds Global (ADR 65) are the same string. */
 export const PROVIDER_ID = "paseo-harness";
 export const PLUGIN_ID = "paseo-harness";
 export const PROFILE_NAME = "paseo-harness";
@@ -49,7 +50,91 @@ export type AdminAction =
   | ({ kind: "web.apply" } & WebSettingsChanges)
   | { kind: "systemPrompt.apply"; changes: Partial<Record<SystemPromptField, string | boolean | null>>; version: string }
   | { kind: "router.settings" }
-  | { kind: "router.apply"; routers: RouterConfig[]; version: string };
+  | { kind: "router.apply"; routers: RouterConfig[]; version: string }
+  /** The configuration in force of the dsh rows a Harness profile's own layer builds on (ADR 65). */
+  | { kind: "profile.rows"; ids: string[] }
+  // The dsh plugins of the dsh profile the process runs, through dsh's plugin manager (ADR 66).
+  | { kind: "bundles.list"; hidden: string[] }
+  | { kind: "bundles.install"; spec: string; approvedBuilds?: string[]; saveExact?: boolean }
+  | { kind: "bundles.remove"; name: string }
+  | { kind: "bundles.update"; name: string; version: string; spec?: string; approvedBuilds?: string[] }
+  | { kind: "bundles.versions"; name: string }
+  | { kind: "bundles.approve"; plugin: string; runtime: string; approved: boolean }
+  | { kind: "bundles.configure"; row: string; yaml: string; version: string; hidden: string[] };
+
+// --- dsh plugins of a Harness profile (ADR 66) -----------------------------------------------------
+
+/** A plugin version whose supported dsh versions leave out the running one. */
+export interface IncompatibleVersion {
+  /** The exact package and version, as approvals name it: `name@version`. */
+  plugin: string;
+  /** The running dsh version. */
+  runtime: string;
+  /** What the plugin asks for, such as `engines.dsh`: `^0.3.0`. */
+  requirements: Record<string, string>;
+}
+
+/** One dsh row a plugin adds, whose configuration the settings screen edits as YAML. */
+export interface PluginRowState {
+  id: string;
+  module: string;
+  /** The user's own configuration as YAML; empty without one. */
+  yaml: string;
+  /** The configuration the plugin comes with, as YAML; empty without one. */
+  base: string;
+  /** A fingerprint of the user's configuration, for refusing writes from a stale screen. */
+  version: string;
+  /** Why the row does not run. */
+  problem?: string;
+}
+
+export interface BundleState {
+  name: string;
+  title: string;
+  description?: string;
+  version?: string;
+  /** What it was installed from: a version, a Git address, or a path. */
+  source?: string;
+  /** Whether dsh ships or publishes it itself. */
+  official: boolean;
+  enabled: boolean;
+  /** How a newer version is found; absent when it cannot be updated. */
+  update?: "registry" | "git";
+  /** Why dsh does not load it. */
+  problem?: string;
+  incompatible?: IncompatibleVersion[];
+  /** Whether this version runs only because the user approved it for the running dsh. */
+  approved: boolean;
+  rows: PluginRowState[];
+}
+
+export interface BundlesState {
+  runtime: string;
+  bundles: BundleState[];
+  /** dsh's own optional plugins that are off, for the ones the screen offers. */
+  available: Array<{ name: string; title: string; description?: string }>;
+}
+
+/** What one plugin change came to. A refusal the user can answer names what it needs. */
+export interface BundleChange {
+  ok: boolean;
+  /** The package it concerned, once known. */
+  name?: string;
+  version?: string;
+  message?: string;
+  /** Packages whose install scripts wait for approval. */
+  pendingBuilds?: string[];
+  incompatible?: IncompatibleVersion[];
+  /** Set when the plugin was installed but did not start. */
+  installed?: boolean;
+}
+
+export interface BundleVersions {
+  installed?: string;
+  /** Newer versions, newest first. */
+  versions: Array<{ version: string; prerelease: boolean; latest: boolean; incompatible?: IncompatibleVersion }>;
+  problem?: string;
+}
 
 // --- Model Routers (ADR 35) ---------------------------------------------------------------------
 
@@ -311,7 +396,7 @@ export interface GoalSettingsState {
   version: string;
 }
 
-/** One dsh plugin namespace as the Plugins tab shows it: only the fields it edits. */
+/** One dsh plugin namespace as the Built-in tools tab shows it: only the fields it edits. */
 export interface PluginNamespaceState {
   /** A fingerprint of the stored settings, for refusing writes from a stale screen. */
   version: string;
@@ -337,7 +422,7 @@ export interface WebOrderEntry {
   enabled: boolean;
 }
 
-/** A row of an order as the Plugins tab shows it. */
+/** A row of an order as the Built-in tools tab shows it. */
 export interface WebOrderRowState extends WebOrderEntry {
   /** False when no Web provider with this id is registered, for example one whose dsh plugin is off. */
   registered: boolean;
@@ -400,7 +485,7 @@ export interface WebSettingsChanges {
   version: string;
 }
 
-/** The fields of dsh's `system-prompt` plugin the Plugins tab edits (ADR 25). */
+/** The fields of dsh's `system-prompt` plugin the Harness profiles tab edits (ADR 25). */
 export type SystemPromptField = "personaPrefix" | "personaSuffix" | "includeHarnessIdentity" | "includeRuntimeContext";
 
 export interface SystemPromptValues {
@@ -428,7 +513,7 @@ export interface SystemPromptSettingsState {
   variables: string[];
 }
 
-/** The dsh plugin settings the Plugins tab edits (ADR 23). */
+/** The dsh plugin settings the Built-in tools tab edits (ADR 23). */
 export interface PluginSettingsState {
   /** By namespace; a namespace dsh does not load is absent. */
   namespaces: Record<string, PluginNamespaceState>;
@@ -452,6 +537,14 @@ export interface AdminResults {
   "models.discover": { models: DiscoveredModel[] };
   "router.settings": RouterSettingsState;
   "router.apply": RouterSettingsState;
+  "profile.rows": Record<string, Record<string, Json>>;
+  "bundles.list": BundlesState;
+  "bundles.install": BundleChange;
+  "bundles.remove": BundleChange;
+  "bundles.update": BundleChange;
+  "bundles.versions": BundleVersions;
+  "bundles.approve": BundleChange;
+  "bundles.configure": BundlesState;
   "credentials.describe": { deepseek: CredentialSummary; sakura: CredentialSummary; routerplusPass: CredentialSummary };
   "deepseek.balance": {
     available: boolean;
@@ -493,6 +586,23 @@ export interface HarnessSessionContext {
   /** The agent's name when its parent created it with `subagent`. */
   childName?: string;
   limits: ChildLimits;
+  /** The Harness profile the process runs (ADR 65); absent in catalog and settings processes. */
+  profile?: SessionProfile;
+}
+
+/** The Harness profile of a session, and the ones its `subagent` tool may choose. */
+export interface SessionProfile {
+  id: string;
+  name: string;
+  /**
+   * Whether the agent's options name a profile. Paseo also opens sessions for drafts, whose profile
+   * the project decides later; reporting one for them would show it as chosen.
+   */
+  chosen: boolean;
+  /** Set when the agent was created with a profile that was deleted since, so it runs in `default`. */
+  deleted?: string;
+  /** Every profile when the session opened, or none while `default` is the only one. */
+  choices: ProfileChoice[];
 }
 
 /** A child agent as the harness's subagent tools report it. */
@@ -521,6 +631,8 @@ export interface ChildCreateParams {
   thinkingOption?: string;
   /** The paseo-harness mode for the child. The parent's when absent. */
   mode?: string;
+  /** The ID of the child's Harness profile. The parent's when absent. */
+  profile?: string;
   /** dsh's subagent limits in the parent's session; the host's defaults when absent (ADR 23). */
   limits?: ChildLimits;
 }

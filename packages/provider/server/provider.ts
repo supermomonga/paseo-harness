@@ -11,13 +11,15 @@ import { connectHarness, SessionDirectory, type ConnectionDependencies } from ".
 import { errorMessage } from "./errors.js";
 import { installedRuntime, type ManagedRuntimeInstaller } from "./runtime/installer.js";
 import { managedLayout, OVERRIDE_ENV } from "./runtime/layout.js";
-import { MANAGED_DSH_VERSION, MANAGED_NODE_VERSION } from "./runtime/pins.js";
+import { MANAGED_DSH_VERSION, MANAGED_NODE_VERSION, MANAGED_TOOLS } from "./runtime/pins.js";
 import { resolveRuntime } from "./runtime/resolve.js";
+import type { HarnessProfiles } from "./profiles/service.js";
 
 const DOCS_URL = "https://github.com/supermomonga/paseo-harness#readme";
-const PINNED_LABEL = `dsh ${MANAGED_DSH_VERSION} (Node.js ${MANAGED_NODE_VERSION})`;
+const PINNED_LABEL = `dsh ${MANAGED_DSH_VERSION} (Node.js ${MANAGED_NODE_VERSION}, pnpm ${MANAGED_TOOLS.pnpm}, skills ${MANAGED_TOOLS.skills})`;
 
-export interface ProviderDependencies extends Omit<ConnectionDependencies, "resolveLaunch"> {
+export interface ProviderDependencies extends Omit<ConnectionDependencies, "resolveLaunch" | "openProfile" | "holdProfile"> {
+  readonly profiles: Pick<HarnessProfiles, "open" | "hold">;
   readonly installer: ManagedRuntimeInstaller;
   readonly directory: SessionDirectory;
   /** Changes when anything that shapes the catalog changes, such as the Routes in the Harness Home. */
@@ -56,7 +58,16 @@ export function createProvider(dependencies: ProviderDependencies): ProviderRegi
     },
     installation: createInstallation(dependencies.installer, environment),
     connect: (request) =>
-      connectHarness(request, { ...dependencies, resolveLaunch: () => resolveRuntime(environment) }, dependencies.directory),
+      connectHarness(
+        request,
+        {
+          ...dependencies,
+          resolveLaunch: () => resolveRuntime(environment),
+          openProfile: (options) => dependencies.profiles.open(options),
+          holdProfile: (id) => dependencies.profiles.hold(id),
+        },
+        dependencies.directory,
+      ),
   };
 }
 

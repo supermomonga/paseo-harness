@@ -4,6 +4,7 @@ import {
   MANAGED_DSH_PACKAGE,
   MANAGED_NODE_ARCHIVES,
   MANAGED_NODE_VERSION,
+  MANAGED_TOOLS,
   managedPlatform,
   type ManagedPlatform,
   type PinnedArchive,
@@ -15,6 +16,8 @@ export const OVERRIDE_ENV = {
   node: "PASEO_HARNESS_NODE",
   /** An absolute path to dsh's `lib/bin.js`. Set together with `node`. */
   dsh: "PASEO_HARNESS_DSH",
+  /** An absolute path to a directory whose `node_modules` has pnpm and `skills`, for managing dsh plugins and Skills. */
+  tools: "PASEO_HARNESS_TOOLS",
   /** An absolute path to use as the Harness Home instead of the plugin's data directory. */
   home: "PASEO_HARNESS_HOME",
 } as const;
@@ -51,13 +54,23 @@ export interface DshComponent {
   readonly entry: string;
 }
 
+export interface ToolsComponent {
+  readonly version: string;
+  /** The directory whose `npm ci` installed pnpm and `skills` from the lock (ADR 66). */
+  readonly prefix: string;
+}
+
 export interface ManagedLayout {
   readonly root: string;
   readonly runtimes: string;
   readonly platform: ManagedPlatform;
   readonly node: NodeComponent;
   readonly dsh: DshComponent;
+  readonly tools: ToolsComponent;
 }
+
+/** One version for the pair, naming its directory. */
+const TOOLS_VERSION = `pnpm-${MANAGED_TOOLS.pnpm}-skills-${MANAGED_TOOLS.skills}`;
 
 export function managedLayout(
   environment: NodeJS.ProcessEnv = process.env,
@@ -87,6 +100,7 @@ export function managedLayout(
       prefix: dshPrefix,
       entry: join(dshPrefix, "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js"),
     },
+    tools: { version: TOOLS_VERSION, prefix: join(runtimes, `tools-${TOOLS_VERSION}`) },
   };
 }
 

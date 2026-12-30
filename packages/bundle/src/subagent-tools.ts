@@ -10,6 +10,7 @@ import {
 import { routeId } from "./catalog.js";
 import type { HostChannel } from "./channel.js";
 import { modeById, MODES } from "./modes.js";
+import type { ProfileChoice } from "../../provider/shared/profile-rules.js";
 
 const NAME = /^[a-z][a-z0-9-]{0,31}$/u;
 
@@ -111,6 +112,24 @@ export function routerHint(routers: ReadonlyArray<{ id: string; name: string }> 
   return ` To use a Model Router, which switches between several Routes as their quotas run out, give provider "${ROUTER_PROVIDER}" and the Router's ID as model. Model Routers: ${list}.`;
 }
 
+interface ProfileParameter {
+  readonly profile: { readonly type: "string"; readonly enum: string[]; readonly description: string };
+}
+
+/** The `subagent` tool's `profile` parameter; absent while `default` is the only Harness profile (ADR 65). */
+export function profileParameter(choices: readonly ProfileChoice[] | undefined): ProfileParameter {
+  // The tool's arguments are typed from its parameters, so one left out keeps its type.
+  if (choices === undefined || choices.length < 2) return {} as ProfileParameter;
+  const list = choices.map(({ name, description }) => (description === "" ? JSON.stringify(name) : `${JSON.stringify(name)} (${description})`)).join("; ");
+  return {
+    profile: {
+      type: "string",
+      enum: choices.map(({ name }) => name),
+      description: `Harness profile for the subagent, which decides its plugins, Skills, and instructions: ${list}. Yours when omitted.`,
+    },
+  };
+}
+
 /**
  * dsh's subagent tools with their names and parameters (ADR 4, ADR 9), backed by Paseo child
  * agents on the paseo-harness Provider (ADR 6). Registered on one agent's context.
@@ -120,6 +139,7 @@ export function registerSubagentTools(agentCtx: Context, options: SubagentToolsO
   const removers: Array<() => void> = [];
   const canCreate = context.agentId !== undefined && context.depth < context.limits.maxDepth;
   const modeIds = MODES.map((mode) => mode.id);
+  const profiles = context.profile?.choices;
 
   if (canCreate)
     removers.push(
@@ -144,6 +164,7 @@ export function registerSubagentTools(agentCtx: Context, options: SubagentToolsO
               enum: modeIds,
               description: `Permission mode for the subagent: ${MODES.map((m) => `${m.id} (${m.mode.description})`).join("; ")}. Yours when omitted.`,
             },
+            ...profileParameter(profiles),
           },
           output: {
             schema: {
@@ -161,6 +182,8 @@ export function registerSubagentTools(agentCtx: Context, options: SubagentToolsO
             if (args.mode !== undefined && modeById(args.mode) === undefined) throw new Error(`Unknown mode ${args.mode}`);
             if ((args.provider === undefined) !== (args.model === undefined))
               throw new Error("Give both provider and model to choose a Route, or neither.");
+            const profile = args.profile === undefined ? undefined : profiles?.find((choice) => choice.name === args.profile);
+            if (args.profile !== undefined && profile === undefined) throw new Error(`Unknown Harness profile ${args.profile}`);
             const name = children.reserve(args.name, args.description);
             const child = await channel.request("child.create", {
               name,
@@ -170,6 +193,7 @@ export function registerSubagentTools(agentCtx: Context, options: SubagentToolsO
               ...(args.provider && args.model ? { model: routeId({ provider: args.provider, model: args.model }) } : {}),
               ...(args.reasoning_effort ? { thinkingOption: args.reasoning_effort } : {}),
               ...(args.mode ? { mode: modeById(args.mode)!.id } : {}),
+              ...(profile ? { profile: profile.id } : {}),
               limits: context.limits,
             }).finally(() => children.release(name));
             children.remember(child);

@@ -2,7 +2,7 @@ import type { RuntimeStatus } from "../shared/runtime.js";
 import { errorMessage } from "./errors.js";
 import { installedRuntime, type ManagedRuntimeInstaller } from "./runtime/installer.js";
 import { harnessHome, OVERRIDE_ENV } from "./runtime/layout.js";
-import { MANAGED_DSH_VERSION, MANAGED_NODE_VERSION } from "./runtime/pins.js";
+import { MANAGED_DSH_VERSION, MANAGED_NODE_VERSION, MANAGED_TOOLS } from "./runtime/pins.js";
 import { profileStatus } from "./runtime/profile.js";
 import { resolveRuntime } from "./runtime/resolve.js";
 
@@ -25,10 +25,11 @@ export function createRuntimeSetupHandlers(installer: ManagedRuntimeInstaller, e
       }
       return {
         source: overridden ? "override" : installed.pinned ? "managed" : "none",
-        pinned: { dsh: MANAGED_DSH_VERSION, node: MANAGED_NODE_VERSION },
+        pinned: { dsh: MANAGED_DSH_VERSION, node: MANAGED_NODE_VERSION, pnpm: MANAGED_TOOLS.pnpm, skills: MANAGED_TOOLS.skills },
         installed: {
           ...("dsh" in installed && installed.dsh ? { dsh: installed.dsh } : {}),
           ...("node" in installed && installed.node ? { node: installed.node } : {}),
+          tools: "tools" in installed && installed.tools === true,
         },
         ready,
         ...(problem ? { problem } : {}),

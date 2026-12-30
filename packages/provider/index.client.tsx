@@ -1,11 +1,13 @@
 import type { PluginAgentCommandContext, PluginClientContext } from "@getpaseo/plugin/client";
 import { GoalPill, JobsPill, RouterPill } from "./client/agent-pills";
 import { AutoMemoryFooterItem } from "./client/auto-memory-footer";
+import { BuiltInToolsTab } from "./client/built-in-tools-tab";
 import { GoalPanel } from "./client/goal";
 import { JobsPanel } from "./client/jobs";
 import { MemoryPanel } from "./client/memory";
 import { MemorySettingsTab } from "./client/memory-settings";
-import { PluginsTab } from "./client/plugins-tab";
+import { HarnessProfileItem, NewWorkspaceProject } from "./client/profiles/composer";
+import { ProfilesTab } from "./client/profiles/ProfilesTab";
 import { RouterTab } from "./client/router-tab";
 import { ModelsTab } from "./client/models/ModelsTab";
 import { RuntimeTab } from "./client/runtime";
@@ -27,7 +29,8 @@ export default function contribute(client: PluginClientContext): () => void {
     client.addSettingsScreen({ id: "runtime", title: "Runtime", icon: "HardDriveDownload", Component: RuntimeTab }),
     client.addSettingsScreen({ id: "models", title: "Models", icon: "KeyRound", Component: ModelsTab }),
     client.addSettingsScreen({ id: "router", title: "Model Router", icon: "Route", Component: RouterTab }),
-    client.addSettingsScreen({ id: "plugins", title: "Plugins", icon: "Puzzle", Component: PluginsTab }),
+    client.addSettingsScreen({ id: "profiles", title: "Harness profiles", icon: "Layers", Component: ProfilesTab }),
+    client.addSettingsScreen({ id: "plugins", title: "Built-in tools", icon: "Wrench", Component: BuiltInToolsTab }),
     client.addSettingsScreen({ id: "memory", title: "Memory", icon: "Brain", Component: MemorySettingsTab }),
     client.addAgentPanel({ id: "goal", title: "Goal", icon: "Goal", locations: ["explorer", "workspace"], minWidth: PANEL_MIN_WIDTH, Component: GoalPanel }),
     client.addAgentPanel({ id: "trajectory", title: "Trajectory", icon: "ChartGantt", locations: ["explorer", "workspace"], minWidth: PANEL_MIN_WIDTH, Component: TrajectoryPanel }),
@@ -84,6 +87,8 @@ export default function contribute(client: PluginClientContext): () => void {
     client.addSlashCommand({ name: "trajectory", description: "Show the paseo-harness trajectory", argumentHint: "", context: "agent", onSubmit: opener("trajectory") }),
     client.addSlashCommand({ name: "jobs", description: "Show paseo-harness background jobs", argumentHint: "", context: "agent", onSubmit: opener("jobs") }),
     client.addSlashCommand({ name: "memory", description: "View and edit paseo-harness auto memory", argumentHint: "", context: "agent", onSubmit: opener("memory") }),
+    client.addComposerItem({ id: "harness-profile", Component: HarnessProfileItem }),
+    client.addNewWorkspaceItem({ id: "harness-profile-project", Component: NewWorkspaceProject }),
     client.addComposerPillItem({ id: "goal", title: "Goal", Component: GoalPill }),
     client.addComposerPillItem({ id: "jobs", title: "Background jobs", Component: JobsPill }),
     client.addComposerPillItem({ id: "router", title: "Model Router", Component: RouterPill }),

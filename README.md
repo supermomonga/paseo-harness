@@ -31,7 +31,9 @@ Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepse
 - **Goals, background jobs, and the trajectory**: pills above the composer and panels to follow long-running work, and "Rewind to this message".
 - **Archive checks**: before you archive a workspace, Paseo Harness warns about dsh background jobs still running in its agents and about auto memory saved in a projectless workspace whose Paseo-managed folder will be deleted.
 - **Auto memory**: agents can save durable notes in a project's or workspace's own memory, `/memory` opens a panel to review, edit, and clear them and to control automatic extraction, and a card at the bottom of the chat surfaces auto-save failures and conflicts.
-- **Global instructions**: edit the Harness Home's `AGENTS.md`, which every agent receives alongside each project's `AGENTS.md`, on the plugin's **Plugins** tab.
+- **Harness profiles**: give each kind of work its own dsh plugins, system prompt, Skills, and environment variables, and pick the profile next to the mode, or set one as a project's default. **Global** holds what every profile shares.
+- **dsh plugins and Skills**: add them from npm, a Git repository, a tarball, or a folder on the plugin's **Harness profiles** tab, and update them there.
+- **Global instructions**: edit the Harness Home's `AGENTS.md`, which every agent receives alongside each project's `AGENTS.md`, on the same tab.
 - **Any model provider**: add providers, keys, endpoints, model lists, reasoning levels, retry policies, and per-provider proxies on the plugin's **Models** tab.
 - **Model Routers**: pick a named list of models as the agent's model. When one plan's quota or credit runs out, the next model takes over within the same request, and the Router goes back when the plan recovers.
 - **Plan limits at a glance**: OpenCode Go, Command Code, Experiential Labs, Fireworks Nexus, Mistral, Mistral Vibe, and Vercel Token Pass usage, your DeepSeek balance, and the plan labels of Sakura AI Engine and RouterPlus Pass, in Paseo's Usage view and in the context-window popup for the current model's provider (the active Route's provider for a Model Router).
@@ -45,7 +47,8 @@ Under the hood, it runs [DeepSeek Harness](https://github.com/deepseek-ai/deepse
 ![Choosing a model from the configured providers](packages/provider/assets/listing/4-models.webp)
 ![Editing a provider's key, proxy, retry policy, and models](packages/provider/assets/listing/5-providers.webp)
 ![Plan limits in Paseo's Usage view](packages/provider/assets/listing/6-usage.webp)
-![The Plugins tab with dsh's built-in plugins and global instructions](packages/provider/assets/listing/7-plugins.webp)
+![The Harness profiles tab with a profile's settings and dsh plugins](packages/provider/assets/listing/7-profiles.webp)
+![The settings of the built-in tools on the Built-in tools tab](packages/provider/assets/listing/10-tools.webp)
 ![The Runtime tab after setup](packages/provider/assets/listing/8-runtime.webp)
 ![A Model Router on the Model Router tab, its first Route resting until its 5-hour limit resets](packages/provider/assets/listing/9-router.webp)
 
@@ -168,11 +171,39 @@ The router reports the context window and image support of its first Route. A co
 
 Paseo's external MCP server can start and message Paseo Harness agents like any other Paseo provider. Call `create_agent` with a model from the **Models** tab as `provider` (for example `paseo-harness/deepseek-official/deepseek-flash`) and a mode in `settings.modeId`. `send_agent_prompt`, durable subscriptions, and completion notifications work as they do for other Paseo providers.
 
-### dsh's built-in plugins
+### Harness profiles
 
-The **Plugins** tab sets dsh's own plugins: the shell's timeout and output limit, parallel tool calls, web search and fetch, subagent depth and count, the round limit of goals, the persona text of the system prompt, and the session log upload.
+A Harness profile is a set of dsh plugins, a system prompt, Skills, and environment variables that an agent runs with. **default** is always there; add others on the **Harness profiles** tab.
 
-The tab's **Global instructions** section edits the Harness Home's `AGENTS.md`, the instructions dsh loads for every paseo-harness agent alongside `~/.agents/AGENTS.md` and each project's own `AGENTS.md` files. Saving writes the file as plain Markdown in the Harness Home, and agents use the change from their next request; new and resumed sessions load it as their baseline. Saving empty text removes the file. A file must fit in dsh's 65,536-byte user-global instruction budget. Paseo's **Settings → Tools & prompts → System prompt** and agent profiles remain separate.
+- **Choosing one**: the **Harness profile** control in the composer, beside the mode. An agent keeps the profile it was created with. Under **Default profile by project**, set the profile that new agents of a project get when none is chosen, also from the CLI and schedules. A project without one uses **default**.
+- **Global** is what every profile shares. A dsh plugin added there is on in every profile. Model providers, Model Routers, API keys, Memory, and the built-in tools are always shared.
+- **System prompt**: a profile keeps Global's text, adds to it, or replaces it, separately for the text before and after dsh's own guidance.
+- **Subagents** run in their parent's profile, and the agent can pick another one for each. Give a profile a description, because the agent chooses by it.
+- **Environment variables** are set for the profile's agents, for plugins and Skills that read them. They are saved as plain text, so keep API keys out of them.
+- **Deleting a profile** removes its plugins and settings. Agents that used it open in **default** and say so in the timeline.
+
+Agents and settings from versions before Harness profiles carry over: the settings are in Global, and the agents run in **default**.
+
+### dsh plugins and Skills
+
+**Add…** on the **Harness profiles** tab takes an npm package, a Git repository (`owner/repo` or a URL), a tarball, or a folder on the daemon's computer, for Global or for one profile. For a repository or a folder, it lists the dsh plugins and Skills inside, and you choose which to add.
+
+- **Plugins** from a repository stay at the commit you added until you update them. **Check for updates** looks for newer versions when you press it. **Settings** edits a plugin's settings as YAML, which the plugin checks when you save.
+- **Running agents** get plugins you add, change, or remove right away. An update is used the next time an agent's dsh process starts.
+- **Before anything unusual** you are asked: when packages want to run install scripts, and when a plugin does not support this version of dsh. The second approval is for that version of the plugin on that version of dsh.
+- **In Read only**, tools from added plugins ask before they run. In the other modes, they follow the mode as MCP tools do.
+- **Skills** are installed with the [`skills`](https://github.com/vercel-labs/skills) CLI into the Harness Home, and are switched on or off for Global and for each profile. A Skill from a folder is linked, so your edits apply. The Skills in your `~/.agents/skills` are listed too, and can be switched off by profile.
+
+> [!WARNING]
+> dsh plugins and their install scripts run with your account's rights, outside dsh's sandbox. Add only plugins you trust.
+
+### Built-in tools
+
+The **Built-in tools** tab sets dsh's own tools: the shell's timeout and output limit, parallel tool calls, web search and fetch, subagent depth and count, the round limit of goals, and the session log upload.
+
+### Global instructions
+
+**Global AGENTS.md**, under **Global** on the **Harness profiles** tab, edits the Harness Home's `AGENTS.md`, the instructions dsh loads for every paseo-harness agent alongside `~/.agents/AGENTS.md` and each project's own `AGENTS.md` files. Saving writes the file as plain Markdown in the Harness Home, and agents use the change from their next request; new and resumed sessions load it as their baseline. Saving empty text removes the file. A file must fit in dsh's 65,536-byte user-global instruction budget. Paseo's **Settings → Tools & prompts → System prompt** and agent profiles remain separate.
 
 ### Web search and fetch
 
@@ -194,21 +225,23 @@ Provider API keys and web provider keys are not read from the daemon's environme
 | Variable | Effect |
 | --- | --- |
 | `PASEO_HARNESS_NODE` and `PASEO_HARNESS_DSH` | Absolute paths to a Node.js executable that dsh supports (24.22.3+ or 26.13.1+) and to dsh's `lib/bin.js`, used instead of the plugin's own runtime. Set both. |
+| `PASEO_HARNESS_TOOLS` | An absolute path to a directory whose `node_modules` has pnpm and `skills`, for managing dsh plugins and Skills when `PASEO_HARNESS_NODE` and `PASEO_HARNESS_DSH` are set. |
 | `PASEO_HARNESS_HOME` | An absolute path for the plugin's dsh home. |
 
 ## Data and privacy
 
-- **Setup** downloads Node.js 24.22.3 from nodejs.org and checks it against a pinned SHA-256. It then installs dsh 0.4.0-rc.2 and its dependencies from registry.npmjs.org with the lockfile shipped in the plugin, so every package is fixed by version and integrity.
+- **Setup** downloads Node.js 24.22.3 from nodejs.org and checks it against a pinned SHA-256. It then installs dsh 0.4.0-rc.2 and its dependencies, pnpm 11.29.1, and `skills` 1.13.1 from registry.npmjs.org with the lockfiles shipped in the plugin, so every package is fixed by version and integrity.
+- **dsh plugins and Skills** you add are downloaded from where you point to: the npm registry, the Git repository, or the tarball's address. The `skills` CLI fetches some GitHub repositories through skills.sh. Its usage reporting is turned off. Updates are looked up only when you choose **Check for updates**.
 - **Workspace files** created by dsh's `write` and `apply_patch` tools use the host's umask (usually `0644`). To keep them private, run the daemon with `umask 077` or put workspaces in a private directory. The Harness Home's auto memory and Global instructions keep their own `0600` / `0700` modes.
 - **Prompts**, the conversation, files the agent reads, and tool results go to the provider of the selected model, through that provider's proxy when one is set.
 - **Web search and fetch** send search queries, and URLs that Direct fetch cannot serve, to the switched-on providers in order until one answers. By default these are Exa, Parallel, Keenable, and Firecrawl for searches, and Jina, Exa, Parallel, Firecrawl, and Keenable for fetches, all without a key, followed by the keyed providers you have keys for. Keenable logs and stores the queries and URLs it receives without a key. URLs on your machine or local network go only to Direct fetch. Requests identify themselves as `paseo-harness`.
 - **Usage readings** call the provider's usage API with the stored key: a few seconds after each response while a session uses it, right after a Model Router's request to the provider fails for a quota or rate limit, and otherwise every 10 minutes.
-- **Local data** stays in `~/.local/share/paseo-harness` (or `%LOCALAPPDATA%\paseo-harness` on Windows): the runtime, and a dsh home with the profile, credentials, and sessions.
+- **Local data** stays in `~/.local/share/paseo-harness` (or `%LOCALAPPDATA%\paseo-harness` on Windows): the runtime, and a dsh home with the profiles, credentials, and sessions.
 - **Auto memory** is stored as plain Markdown files in the Harness Home's `memory/` directory (mode `0700` directories, `0600` files), keyed by the project's canonical root or a workspace's folder path, and is included in prompts and session logs when the agent reads it. Auto-save memories sends the recent completed turns and existing memory contents as an extra request to the selected model Route, and retries a failed range with the next completed turn before discarding it. Likely secrets such as API keys and private keys are refused by the memory store. Memory is not sent anywhere else and is never uploaded separately from the session.
-- **Global instructions** are the Harness Home's `AGENTS.md`, a plain Markdown file edited on the **Plugins** tab. They are included in every agent's prompts and session logs alongside the shared `~/.agents/AGENTS.md` and the project's `AGENTS.md`.
+- **Global instructions** are the Harness Home's `AGENTS.md`, a plain Markdown file edited on the **Harness profiles** tab. They are included in every agent's prompts and session logs alongside the shared `~/.agents/AGENTS.md` and the project's `AGENTS.md`.
 
 > [!IMPORTANT]
-> **Upload Session Log when using the official model API** is off by default: the session log is not sent to the official DeepSeek API unless you turn the switch on in the **Plugins** tab to help improve DeepSeek's models. dsh's telemetry uploads a session's log only when you send feedback with `/feedback`; a non-empty `DSH_TELEMETRY_DISABLED` in the daemon's environment turns it off.
+> **Upload Session Log when using the official model API** is off by default: the session log is not sent to the official DeepSeek API unless you turn the switch on in the **Built-in tools** tab to help improve DeepSeek's models. dsh's telemetry uploads a session's log only when you send feedback with `/feedback`; a non-empty `DSH_TELEMETRY_DISABLED` in the daemon's environment turns it off.
 
 ## Limitations
 

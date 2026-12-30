@@ -8,6 +8,8 @@ import { describeError, Value } from "./value";
 
 const megabytes = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
 
+const STEP_NAMES: Record<Extract<RuntimeStatus["setup"], { state: "running" }>["step"], string> = { node: "Node.js", dsh: "dsh", tools: "pnpm and skills", profile: "Harness Profile" };
+
 function setupLabel(setup: RuntimeStatus["setup"]): string {
   switch (setup.state) {
     case "idle":
@@ -17,7 +19,7 @@ function setupLabel(setup: RuntimeStatus["setup"]): string {
     case "failed":
       return `Failed (${setup.code})`;
     case "running": {
-      const name = setup.step === "node" ? "Node.js" : setup.step === "dsh" ? "dsh" : "Harness Profile";
+      const name = STEP_NAMES[setup.step];
       if (setup.phase !== "download") return `${name}: ${setup.phase}ing`;
       const received = setup.receivedBytes ?? 0;
       return setup.totalBytes
@@ -99,13 +101,13 @@ export function RuntimeTab({ theme, layout }: PluginSurfaceProps) {
           </SettingsRow>
           <SettingsRow label="Pinned" hint="Installed by this plugin release">
             <Value color={theme.colors.foreground} theme={theme}>
-              {`dsh ${status.pinned.dsh}, Node.js ${status.pinned.node}`}
+              {`dsh ${status.pinned.dsh}, Node.js ${status.pinned.node}, pnpm ${status.pinned.pnpm}, skills ${status.pinned.skills}`}
             </Value>
           </SettingsRow>
           <SettingsRow label="Installed">
             <Value color={muted} theme={theme}>
               {status.installed.dsh || status.installed.node
-                ? `dsh ${status.installed.dsh ?? "—"}, Node.js ${status.installed.node ?? "—"}`
+                ? `dsh ${status.installed.dsh ?? "—"}, Node.js ${status.installed.node ?? "—"}, pnpm and skills${status.installed.tools ? "" : " —"}`
                 : "Nothing yet"}
             </Value>
           </SettingsRow>
@@ -142,7 +144,7 @@ export function RuntimeTab({ theme, layout }: PluginSurfaceProps) {
           hint={
             status.ready
               ? "Rewrites the Harness Profile's Bundle from this plugin release. Your cordis.patch.yml is kept."
-              : "Downloads about 60 MB, then installs dsh with npm (about 1.3 GB on disk)."
+              : "Downloads about 60 MB, then installs dsh, pnpm, and skills with npm (about 1.1 GB on disk)."
           }
           actionLabel={running ? "Installing…" : status.ready ? "Reinstall profile" : "Install"}
           disabled={busy}
@@ -159,7 +161,7 @@ export function RuntimeTab({ theme, layout }: PluginSurfaceProps) {
       <SettingsSection title="Remove">
         <SettingsAction
           label="Managed Runtime"
-          hint="Deletes the installed Node.js and dsh. The Harness Home, with its Routes, keys, and sessions, is kept."
+          hint="Deletes the installed Node.js, dsh, pnpm, and skills. The Harness Home, with its Routes, keys, Harness profiles, and sessions, is kept."
           actionLabel={confirmRemove ? "Confirm removal" : "Remove"}
           disabled={busy}
           onPress={() => {

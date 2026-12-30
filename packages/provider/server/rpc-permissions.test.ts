@@ -26,6 +26,22 @@ import {
   systemPromptApplyRpc,
   webSettingsApplyRpc,
 } from "../shared/plugin-settings.js";
+import {
+  pluginConfigureRpc,
+  profileAgentsRpc,
+  profileCreateRpc,
+  profileDetailRpc,
+  profileEditRpc,
+  profileOperationCancelRpc,
+  profileOperationRpc,
+  profileOperationStartRpc,
+  profilePluginsRpc,
+  profileRemoveRpc,
+  profilesSubscription,
+  projectProfileRpc,
+  skillsRpc,
+  skillUseRpc,
+} from "../shared/profiles.js";
 import { quotaListRpc, quotaRefreshRpc } from "../shared/quota.js";
 import { routerApplyRpc, routerSettingsRpc, routerStatusRpc } from "../shared/router.js";
 import { runtimeInstallRpc, runtimeRemoveRpc, runtimeStatusRpc } from "../shared/runtime.js";
@@ -64,6 +80,20 @@ const expected = [
   [routerStatusRpc, "daemon.read"],
   [globalInstructionsRpc, "daemon.read"],
   [globalInstructionsApplyRpc, "daemon.manage"],
+  [profilesSubscription, "workspace.read"],
+  [profileDetailRpc, "daemon.manage"],
+  [profileCreateRpc, "daemon.manage"],
+  [profileEditRpc, "daemon.manage"],
+  [profileAgentsRpc, "daemon.manage"],
+  [profileRemoveRpc, "daemon.manage"],
+  [projectProfileRpc, "daemon.manage"],
+  [skillsRpc, "daemon.read"],
+  [skillUseRpc, "daemon.manage"],
+  [profilePluginsRpc, "daemon.manage"],
+  [pluginConfigureRpc, "daemon.manage"],
+  [profileOperationStartRpc, "daemon.manage"],
+  [profileOperationRpc, "daemon.manage"],
+  [profileOperationCancelRpc, "daemon.manage"],
 ] as const;
 
 describe("plugin RPC permissions", () => {
