@@ -3,7 +3,7 @@ import { type PluginAgentPanelProps, useRpc, useSubscription } from "@getpaseo/p
 import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
-import { agentStatesSubscription, jobKillRpc, jobOutputRpc, type JobSummaryView } from "../shared/agent-ui";
+import { agentStatesSubscription, jobKillRpc, jobOutputRpc, type AgentUiState, type JobSummaryView } from "../shared/agent-ui";
 import { Badge, Button, formatDuration } from "./controls";
 import { useAgentPanelTitle } from "./panel-title";
 import { fontSizes, leading } from "./typography";
@@ -135,14 +135,13 @@ export function JobsPanel({ params, theme, layout, tab, workspaceId }: PluginAge
   const [jobs, setJobs] = useState<JobSummaryView[] | undefined>();
   const [live, setLive] = useState(false);
   const receive = useCallback(
-    ({ agents }: { agents: { agentId: string; jobs: JobSummaryView[]; live: boolean }[] }) => {
-      const state = agents.find((candidate) => candidate.agentId === agentId);
+    ({ state }: { state: AgentUiState | null }) => {
       setJobs(state?.jobs ?? []);
       setLive(state?.live ?? false);
     },
-    [agentId],
+    [],
   );
-  const subscription = useSubscription(agentStatesSubscription, {}, receive);
+  const subscription = useSubscription(agentStatesSubscription, { agentId }, receive);
   const kill = useRpc(jobKillRpc);
   const [selected, setSelected] = useState<string | null>(null);
   const [confirmStop, setConfirmStop] = useState(false);

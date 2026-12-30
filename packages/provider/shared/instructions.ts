@@ -23,6 +23,7 @@ const GlobalInstructionsSchema = z.object({
 /** The Harness Home's global AGENTS.md and its revision. */
 export const globalInstructionsRpc = defineRpc({
   name: "instructions.global.settings",
+  permissions: "daemon.read",
   input: z.object({}),
   output: GlobalInstructionsSchema,
 });
@@ -30,6 +31,7 @@ export const globalInstructionsRpc = defineRpc({
 /** Replaces the Harness Home's AGENTS.md, or removes it when the text is empty. */
 export const globalInstructionsApplyRpc = defineRpc({
   name: "instructions.global.apply",
+  permissions: "daemon.manage",
   input: z.object({
     content: z.string().max(GLOBAL_INSTRUCTIONS_MAX_BYTES),
     expectedRevision: z.string().max(128),

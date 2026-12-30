@@ -58,7 +58,27 @@ describe("agent UI state", () => {
     });
     const state = store.all()[0]!;
     expect(AgentUiStateSchema.parse(state)).toEqual(state);
-    expect(agentStatesSubscription.event.parse({ agents: [state] }).agents).toEqual([state]);
+    expect(agentStatesSubscription.event.parse({ state }).state).toEqual(state);
+    expect(agentStatesSubscription.event.parse({ state: null }).state).toBeNull();
+    expect(agentStatesSubscription.input.parse({ agentId: "agent-1" })).toEqual({ agentId: "agent-1" });
+  });
+
+  test("reports one agent's state and ignores changes to other agents", async () => {
+    const store = new AgentStateStore();
+    const seen: Array<string | null> = [];
+    const release = store.subscribeAgent("agent-1", (state) => seen.push(state?.agentId ?? null));
+    store.update("agent-2", { goal: null, jobs: [], router: null });
+    await Promise.resolve();
+    expect(seen).toEqual([]);
+    store.update("agent-1", { goal: null, jobs: [], router: null, memory: { projectKey: "key" } });
+    await Promise.resolve();
+    expect(seen).toEqual(["agent-1"]);
+    expect(store.get("agent-1")?.memory?.projectKey).toBe("key");
+    expect(store.get("agent-2")).toBeNull();
+    release();
+    store.offline("agent-1");
+    await Promise.resolve();
+    expect(seen).toEqual(["agent-1"]);
   });
 
   test("serializes a job's description through the agents.state schema", () => {

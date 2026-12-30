@@ -65,6 +65,7 @@ export type QuotaWindowView = z.infer<typeof QuotaWindowSchema>;
 /** The latest reading of each provider, and when the next poll is due. */
 export const quotaListRpc = defineRpc({
   name: "quota.list",
+  permissions: "daemon.read",
   input: z.object({}),
   output: z.object({
     providers: z.array(
@@ -82,6 +83,7 @@ export const quotaListRpc = defineRpc({
 /** Reads one provider's usage now. */
 export const quotaRefreshRpc = defineRpc({
   name: "quota.refresh",
+  permissions: "daemon.read",
   input: z.object({ provider: z.string() }),
   output: QuotaReadingSchema,
 });

@@ -11,6 +11,7 @@ import {
   type MemorySettingsStateView,
 } from "../shared/memory.js";
 import { CHILD_LABELS, PROVIDER_ID } from "./protocol.js";
+import { refreshAgentSnapshot } from "./paseo-api.js";
 import { harnessHome } from "./runtime/layout.js";
 import {
   deleteMemoryTopic,
@@ -50,14 +51,7 @@ async function projectForAgent(
   agentId: string,
   context: PluginHandlerContext,
 ): Promise<MemoryProject> {
-  let refreshed;
-  try {
-    refreshed = await context.paseo.agents.ref(agentId).refresh();
-  } catch {
-    throw new Error("The Paseo agent is not available. Reopen the agent and try again.");
-  }
-  const snapshot = refreshed?.agent;
-  if (snapshot === undefined || snapshot === null) throw new Error("The Paseo agent is not available. Reopen the agent and try again.");
+  const snapshot = await refreshAgentSnapshot(context, agentId);
   const provider = (snapshot as { provider?: unknown }).provider;
   if (typeof provider === "string" && provider !== PROVIDER_ID) {
     throw new Error("Auto memory is available for paseo-harness agents only.");

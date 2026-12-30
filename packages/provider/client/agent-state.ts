@@ -4,12 +4,11 @@ import { agentStatesSubscription, type AgentUiState } from "../shared/agent-ui";
 
 /**
  * One agent's UI state from the plugin's `agents.state` subscription: `undefined` before the
- * first event, and null when no state is reported for that agent.
+ * first event for that agent, and null when no state is reported for it.
  */
 export function useAgentUiState(agentId: string): AgentUiState | null | undefined {
-  const [agents, setAgents] = useState<AgentUiState[] | undefined>(undefined);
-  const receive = useCallback(({ agents }: { agents: AgentUiState[] }) => setAgents(agents), []);
-  useSubscription(agentStatesSubscription, {}, receive);
-  if (agents === undefined) return undefined;
-  return agents.find((candidate) => candidate.agentId === agentId) ?? null;
+  const [snapshot, setSnapshot] = useState<{ agentId: string; state: AgentUiState | null } | undefined>(undefined);
+  const receive = useCallback(({ state }: { state: AgentUiState | null }) => setSnapshot({ agentId, state }), [agentId]);
+  useSubscription(agentStatesSubscription, { agentId }, receive);
+  return snapshot?.agentId === agentId ? snapshot.state : undefined;
 }

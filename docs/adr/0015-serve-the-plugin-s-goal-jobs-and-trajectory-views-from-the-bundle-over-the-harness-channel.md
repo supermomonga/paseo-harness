@@ -3,6 +3,9 @@ number: 15
 title: Serve the plugin's goal, jobs, and trajectory views from the Bundle over the harness channel
 status: accepted
 date: 2026-11-29
+links:
+- target: 64
+  kind: amendedby
 ---
 
 # Serve the plugin's goal, jobs, and trajectory views from the Bundle over the harness channel

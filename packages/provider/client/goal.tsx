@@ -3,7 +3,7 @@ import { useRpc, useSubscription } from "@getpaseo/plugin/client";
 import { ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
-import { agentStatesSubscription, goalActionRpc, type GoalStateView } from "../shared/agent-ui";
+import { agentStatesSubscription, goalActionRpc, type AgentUiState, type GoalStateView } from "../shared/agent-ui";
 import { Button } from "./controls";
 import { goalPhaseLabel, goalResumable, phaseColor } from "./goal-view";
 import { Line } from "./models/kit";
@@ -17,13 +17,12 @@ export function GoalPanel({ params, theme, layout, tab, workspaceId }: PluginAge
   useAgentPanelTitle(tab, "Goal", agentId, workspaceId);
   const [read, setRead] = useState<{ goal: GoalStateView | null; live: boolean } | undefined>();
   const receive = useCallback(
-    ({ agents }: { agents: { agentId: string; goal: GoalStateView | null; live: boolean }[] }) => {
-      const state = agents.find((candidate) => candidate.agentId === agentId);
+    ({ state }: { state: AgentUiState | null }) => {
       setRead({ goal: state?.goal ?? null, live: state?.live ?? false });
     },
-    [agentId],
+    [],
   );
-  const subscription = useSubscription(agentStatesSubscription, {}, receive);
+  const subscription = useSubscription(agentStatesSubscription, { agentId }, receive);
   const act = useRpc(goalActionRpc);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

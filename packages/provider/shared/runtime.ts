@@ -35,18 +35,21 @@ export type RuntimeStatus = z.infer<typeof RuntimeStatusSchema>;
 
 export const runtimeStatusRpc = defineRpc({
   name: "runtime.status",
+  permissions: "daemon.read",
   input: z.object({}),
   output: RuntimeStatusSchema,
 });
 
 export const runtimeInstallRpc = defineRpc({
   name: "runtime.install",
+  permissions: "daemon.manage",
   input: z.object({}),
   output: z.object({ started: z.boolean() }),
 });
 
 export const runtimeRemoveRpc = defineRpc({
   name: "runtime.remove",
+  permissions: "daemon.manage",
   input: z.object({}),
   output: z.object({ removed: z.boolean() }),
 });

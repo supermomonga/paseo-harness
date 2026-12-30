@@ -53,15 +53,17 @@ export type JobSummaryView = z.infer<typeof JobSummarySchema>;
 export type AgentMemoryStateView = z.infer<typeof AgentMemoryStateSchema>;
 export type MemoryExtractionStateView = z.infer<typeof MemoryExtractionStateSchema>;
 
-/** The UI state of every paseo-harness agent with something to show, resent whole on each change. */
+/** The UI state of one paseo-harness agent, resent on each change; null when it has nothing to show. */
 export const agentStatesSubscription = defineSubscription({
   name: "agents.state",
-  input: z.object({}).strict(),
-  event: z.object({ agents: z.array(AgentUiStateSchema) }),
+  permissions: "workspace.read",
+  input: z.object({ agentId: z.string() }).strict(),
+  event: z.object({ state: AgentUiStateSchema.nullable() }),
 });
 
 export const goalActionRpc = defineRpc({
   name: "goal.action",
+  permissions: "workspace.write",
   input: z.discriminatedUnion("action", [
     z.object({ agentId: z.string(), action: z.enum(["pause", "resume", "clear", "complete"]) }),
     z.object({ agentId: z.string(), action: z.literal("edit"), objective: z.string().min(1).max(4000) }),
@@ -72,6 +74,7 @@ export const goalActionRpc = defineRpc({
 
 export const jobOutputRpc = defineRpc({
   name: "jobs.output",
+  permissions: "workspace.read",
   input: z.object({ agentId: z.string(), jobId: z.string(), from: z.number().optional() }),
   output: z.object({
     job: JobSummarySchema,
@@ -83,6 +86,7 @@ export const jobOutputRpc = defineRpc({
 
 export const jobKillRpc = defineRpc({
   name: "jobs.kill",
+  permissions: "workspace.write",
   input: z.object({ agentId: z.string(), jobId: z.string() }),
   output: z.object({ outcome: z.enum(["requested", "already-finished"]) }),
 });
@@ -105,6 +109,7 @@ export type TrajectoryRowView = z.infer<typeof TrajectoryRowSchema>;
 
 export const trajectoryListRpc = defineRpc({
   name: "trajectory.list",
+  permissions: "workspace.read",
   input: z.object({ agentId: z.string() }),
   output: z.object({
     rows: z.array(TrajectoryRowSchema),
@@ -125,6 +130,7 @@ export type TrajectoryList = z.infer<typeof trajectoryListRpc.output>;
 
 export const trajectoryDetailRpc = defineRpc({
   name: "trajectory.detail",
+  permissions: "workspace.read",
   input: z.object({ agentId: z.string(), seq: z.number() }),
   output: z.object({
     seq: z.number(),

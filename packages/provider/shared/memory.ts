@@ -97,18 +97,21 @@ const AgentInput = z.object({ agentId: z.string().min(1).max(256) });
 
 export const memoryViewRpc = defineRpc({
   name: "memory.view",
+  permissions: "workspace.read",
   input: AgentInput,
   output: MemoryViewSchema,
 });
 
 export const memoryReadRpc = defineRpc({
   name: "memory.read",
+  permissions: "workspace.read",
   input: AgentInput.extend({ name: z.string().min(1).max(MEMORY_NAME_MAX_CHARS) }),
   output: z.object({ topic: MemoryTopicDetailSchema }),
 });
 
 export const memorySaveRpc = defineRpc({
   name: "memory.save",
+  permissions: "workspace.write",
   input: AgentInput.extend({
     name: z.string().min(1).max(MEMORY_NAME_MAX_CHARS),
     title: z.string().max(MEMORY_TITLE_MAX_CHARS).optional(),
@@ -123,6 +126,7 @@ export const memorySaveRpc = defineRpc({
 
 export const memoryDeleteRpc = defineRpc({
   name: "memory.delete",
+  permissions: "workspace.write",
   input: AgentInput.extend({
     name: z.string().min(1).max(MEMORY_NAME_MAX_CHARS),
     expectedVersion: z.string().min(1).max(256),
@@ -132,6 +136,7 @@ export const memoryDeleteRpc = defineRpc({
 
 export const memorySettingsRpc = defineRpc({
   name: "memory.settings",
+  permissions: "workspace.write",
   input: AgentInput.extend({
     autoMemoryEnabled: z.boolean().optional(),
     autoExtractEnabled: z.boolean().optional(),
@@ -145,12 +150,14 @@ export const memorySettingsRpc = defineRpc({
 /** Global memory switches for the Settings tab; these do not depend on a particular agent. */
 export const memoryGlobalSettingsRpc = defineRpc({
   name: "memory.global.settings",
+  permissions: "daemon.read",
   input: z.object({}),
   output: MemorySettingsStateSchema,
 });
 
 export const memoryGlobalSettingsApplyRpc = defineRpc({
   name: "memory.global.apply",
+  permissions: "daemon.manage",
   input: z
     .object({
       autoMemoryEnabled: z.boolean().optional(),

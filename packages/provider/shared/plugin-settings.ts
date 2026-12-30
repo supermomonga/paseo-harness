@@ -15,11 +15,12 @@ const GoalSettingsSchema = z.object({
 });
 
 /** dsh's round limit for new goals (ADR 21), edited on the Plugins tab's Goal (ADR 23). */
-export const goalSettingsRpc = defineRpc({ name: "goals.settings", input: z.object({}), output: GoalSettingsSchema });
+export const goalSettingsRpc = defineRpc({ name: "goals.settings", permissions: "daemon.read", input: z.object({}), output: GoalSettingsSchema });
 
 /** Sets the round limit for new goals, or returns it to dsh's default when null. */
 export const goalSettingsApplyRpc = defineRpc({
   name: "goals.settings.apply",
+  permissions: "daemon.manage",
   input: z.object({ maxRounds: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable(), version: z.string() }),
   output: GoalSettingsSchema,
 });
@@ -91,7 +92,7 @@ const PluginSettingsSchema = z.object({
 });
 
 /** The dsh plugin settings the Plugins tab edits, as dsh Web's Plugins page does (ADR 23). */
-export const pluginSettingsRpc = defineRpc({ name: "plugins.settings", input: z.object({}), output: PluginSettingsSchema });
+export const pluginSettingsRpc = defineRpc({ name: "plugins.settings", permissions: "daemon.read", input: z.object({}), output: PluginSettingsSchema });
 
 const OpSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("set"), path: z.array(z.string()).length(1), value: z.any() }),
@@ -101,6 +102,7 @@ const OpSchema = z.discriminatedUnion("op", [
 /** Writes the shown fields of one dsh plugin namespace through dsh's settings service. */
 export const pluginSettingsApplyRpc = defineRpc({
   name: "plugins.settings.apply",
+  permissions: "daemon.manage",
   input: z.object({ ns: z.string().min(1), ops: z.array(OpSchema).max(8), version: z.string() }),
   output: PluginSettingsSchema,
 });
@@ -138,6 +140,7 @@ export function fieldOps(user: Readonly<Record<string, unknown>>, draft: Readonl
 /** Saves the Web search and fetch dialog: both orders, the time limits, and the vendors' API keys. */
 export const webSettingsApplyRpc = defineRpc({
   name: "web.settings.apply",
+  permissions: "daemon.manage",
   input: z.object({
     search: z.array(WebEntrySchema).max(64).nullable().optional(),
     fetch: z.array(WebEntrySchema).max(64).nullable().optional(),
@@ -246,6 +249,7 @@ export type SystemPromptValuesView = z.infer<typeof SystemPromptValuesSchema>;
 /** Changes the persona text and switches of dsh's system prompt; null returns a field to its default. */
 export const systemPromptApplyRpc = defineRpc({
   name: "system-prompt.apply",
+  permissions: "daemon.manage",
   input: z.object({
     changes: z
       .object({

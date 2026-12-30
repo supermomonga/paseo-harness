@@ -77,12 +77,14 @@ export type AgentRouterView = z.infer<typeof AgentRouterStateSchema>;
 
 export const routerSettingsRpc = defineRpc({
   name: "router.settings",
+  permissions: "daemon.read",
   input: z.object({}).strict(),
   output: RouterSettingsStateSchema,
 });
 
 export const routerApplyRpc = defineRpc({
   name: "router.apply",
+  permissions: "daemon.manage",
   input: z.object({ routers: z.array(RouterConfigSchema), version: z.string() }),
   output: RouterSettingsStateSchema,
 });
@@ -90,6 +92,7 @@ export const routerApplyRpc = defineRpc({
 /** What every agent has learned about the Routes, and how many agents use each Router. */
 export const routerStatusRpc = defineRpc({
   name: "router.status",
+  permissions: "daemon.read",
   input: z.object({}).strict(),
   output: z.object({
     blocks: z.array(RouteBlockSchema),

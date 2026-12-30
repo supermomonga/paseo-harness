@@ -61,3 +61,4 @@
 * [61. Bundle a RouterPlus Pass route for its monthly allowance](0061-bundle-a-routerplus-pass-route-for-its-monthly-allowance.md)
 * [62. Use only provider credentials saved in the settings screen](0062-use-only-provider-credentials-saved-in-the-settings-screen.md)
 * [63. Recover from pi-ai's silent output clamp with a context-overflow error](0063-recover-from-pi-ai-s-silent-output-clamp.md)
+* [64. Scope plugin RPCs and agent panels for Paseo's permissions and SessionScope](0064-scope-plugin-rpcs-and-agent-panels-for-paseo-s-permissions-and-sessionscope.md)

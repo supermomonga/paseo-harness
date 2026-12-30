@@ -12,7 +12,7 @@ import { createRouterPlusPassUsageSource, createSakuraUsageSource, createUsageSo
 import { SessionDirectory } from "./server/connection.js";
 import { errorMessage } from "./server/errors.js";
 import { BUNDLE_VERSION } from "./server/generated/bundle-files.js";
-import { PaseoApiHolder } from "./server/paseo-api.js";
+import { PaseoApiHolder, servicePaseoOf } from "./server/paseo-api.js";
 import { createProvider } from "./server/provider.js";
 import { createRuntimeSetupHandlers } from "./server/runtime-setup.js";
 import { ManagedRuntimeInstaller } from "./server/runtime/installer.js";
@@ -33,6 +33,8 @@ const log = (level: "info" | "warn" | "error", message: string) =>
 export default function contribute(server: PluginServerContext): () => void {
   const environment = process.env;
   const api = new PaseoApiHolder();
+  const servicePaseo = servicePaseoOf(server);
+  if (servicePaseo !== undefined) api.rememberService(servicePaseo);
   const directory = new SessionDirectory();
   const states = new AgentStateStore();
   const quotas = new QuotaStore();
@@ -57,7 +59,8 @@ export default function contribute(server: PluginServerContext): () => void {
     },
   });
 
-  // Paseo hands its API to hooks, not to provider connections (ADR 7). Notification hooks are used
+  // Paseo hands its API to hooks, not to provider connections (ADR 7). Paseo 0.23's `server.paseo`
+  // already seeds the holder; notification hooks still seed it on older releases. They are used
   // because an `agent.open.before` hook makes Paseo reopen every open agent when the plugin loads.
   server.addHook("agent.create.after", async (_payload, { paseo }) => {
     api.remember(paseo);
@@ -116,7 +119,7 @@ export default function contribute(server: PluginServerContext): () => void {
     const result = await models.apply(input);
     // Paseo keeps the model list it discovered; a saved change has it discover the list again.
     if (result.completed > 0)
-      void paseo.providers.refresh({ providers: [PROVIDER_ID] }).catch((error: unknown) => log("warn", `Refreshing the model list failed: ${errorMessage(error)}`));
+      void (servicePaseo ?? paseo).providers.refresh({ providers: [PROVIDER_ID] }).catch((error: unknown) => log("warn", `Refreshing the model list failed: ${errorMessage(error)}`));
     return result;
   });
   server.handle(modelsDiscoverRpc, (input) => models.discover(input));
@@ -144,7 +147,7 @@ export default function contribute(server: PluginServerContext): () => void {
   server.handle(routerApplyRpc, async (input, { paseo }) => {
     const result = await runAdminAction({ kind: "router.apply", routers: input.routers, version: input.version }, environment);
     router.config(result.routers);
-    void paseo.providers.refresh({ providers: [PROVIDER_ID] }).catch((error: unknown) => log("warn", `Refreshing the model list failed: ${errorMessage(error)}`));
+    void (servicePaseo ?? paseo).providers.refresh({ providers: [PROVIDER_ID] }).catch((error: unknown) => log("warn", `Refreshing the model list failed: ${errorMessage(error)}`));
     return result;
   });
   server.handle(routerStatusRpc, async (_input, { paseo }) => {

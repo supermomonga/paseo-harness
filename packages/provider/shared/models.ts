@@ -90,6 +90,7 @@ export type ModelsView = z.infer<typeof ModelsViewSchema>;
 
 export const modelsViewRpc = defineRpc({
   name: "models.view",
+  permissions: "daemon.read",
   input: z.object({}),
   output: ModelsViewSchema,
 });
@@ -112,6 +113,7 @@ export type SettingsOp = z.infer<typeof SettingsOpSchema>;
 /** Runs a save's steps in order in dsh and answers with the providers as they now stand. */
 export const modelsApplyRpc = defineRpc({
   name: "models.apply",
+  permissions: "daemon.manage",
   input: z.object({ steps: z.array(ModelsStepSchema).min(1).max(64), versions: z.record(z.string(), z.string()) }),
   output: z.object({
     completed: z.number(),
@@ -133,6 +135,7 @@ export type DiscoveredModel = z.infer<typeof DiscoveredModelSchema>;
 /** Asks an endpoint, or the adapter for a route it knows, which models it serves. */
 export const modelsDiscoverRpc = defineRpc({
   name: "models.discover",
+  permissions: "daemon.manage",
   input: z.object({
     settingsNs: z.string().min(1),
     request: z.object({
@@ -149,6 +152,7 @@ export const modelsDiscoverRpc = defineRpc({
 /** A bundled route's visible models, with the key's plan where it gates models, for its model picker (ADR 20, ADR 27). */
 export const routeModelsRpc = defineRpc({
   name: "models.route",
+  permissions: "daemon.manage",
   input: z.object({ provider: z.string().min(1), apiKey: z.string().max(4096).optional() }),
   output: z.object({
     plan: z.object({ id: z.string(), label: z.string() }).nullable().optional(),

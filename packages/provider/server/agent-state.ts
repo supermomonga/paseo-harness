@@ -9,9 +9,13 @@ export class AgentStateStore {
 
   /** The agents with a goal, jobs, a Model Router, or auto memory state to show. */
   all(): AgentUiState[] {
-    return [...this.states.values()].filter(
-      (state) => state.goal !== null || state.jobs.length > 0 || state.router !== null || state.memory !== null,
-    );
+    return [...this.states.values()].filter((state) => this.visible(state));
+  }
+
+  /** One agent's state, or null when it has nothing to show. */
+  get(agentId: string): AgentUiState | null {
+    const state = this.states.get(agentId);
+    return state !== undefined && this.visible(state) ? state : null;
   }
 
   update(agentId: string, patch: Partial<HarnessState>): void {
@@ -44,6 +48,20 @@ export class AgentStateStore {
   subscribe(listener: (states: AgentUiState[]) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  subscribeAgent(agentId: string, listener: (state: AgentUiState | null) => void): () => void {
+    let previous = this.get(agentId);
+    return this.subscribe(() => {
+      const next = this.get(agentId);
+      if (next === previous) return;
+      previous = next;
+      listener(next);
+    });
+  }
+
+  private visible(state: AgentUiState): boolean {
+    return state.goal !== null || state.jobs.length > 0 || state.router !== null || state.memory !== null;
   }
 
   /** Changes within one tick go out together. */

@@ -3,6 +3,9 @@ number: 7
 title: Route Bundle calls to Paseo through the Provider Plugin
 status: accepted
 date: 2026-11-29
+links:
+- target: 64
+  kind: amendedby
 ---
 
 # Route Bundle calls to Paseo through the Provider Plugin
