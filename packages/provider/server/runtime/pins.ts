@@ -57,7 +57,7 @@ export const MANAGED_NODE_ARCHIVES: Readonly<Record<ManagedPlatform, PinnedArchi
   ),
 };
 
-export const MANAGED_DSH_VERSION = "0.4.0-rc.1";
+export const MANAGED_DSH_VERSION = "0.4.0-rc.2";
 
 /**
  * The dsh package. Setup installs it with `npm ci` from the manifest and lock in
