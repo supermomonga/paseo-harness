@@ -16,7 +16,7 @@
     "list:undecided-paseo-issues": "bun scripts/list-undecided-paseo-issues.ts",
     "list:undecided-dsh-issues": "bun scripts/list-undecided-dsh-issues.ts",
     "typecheck": "bun run --cwd packages/bundle typecheck && bun run --cwd packages/provider typecheck",
-    "test": "bun test scripts && bun test --cwd packages/bundle && bun test --cwd packages/provider",
+    "test": "bun test scripts && bun test --cwd packages/bundle --max-concurrency 4 && bun test --cwd packages/provider",
     "check": "bun run build && bun scripts/embed-bundle.ts --check && bun scripts/embed-dsh-lock.ts --check && bun scripts/embed-tools-lock.ts --check && bun run typecheck && bun run test"
   },
   "devDependencies": {

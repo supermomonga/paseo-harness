@@ -25,8 +25,10 @@ const run = promisify(execFile);
 const PACKAGE = join(import.meta.dir, "..");
 const ECHO = join(import.meta.dir, "fixtures", "echo-plugin");
 const MODEL = "deepseek-official/deepseek-flash";
+/** Each test starts dsh many times, and shares the cores with the others: on a CI runner that can take minutes. */
+const TIMEOUT_MS = 180_000;
 
-const until = async <T>(read: () => T | undefined | false | Promise<T | undefined | false>, message: string, timeoutMs = 20_000): Promise<T> => {
+const until = async <T>(read: () => T | undefined | false | Promise<T | undefined | false>, message: string, timeoutMs = 30_000): Promise<T> => {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = await read();
@@ -259,7 +261,7 @@ describe.skipIf(!available)("Harness profiles", () => {
       expect(profile!.description).toContain('"default"; "Reviewer" (Reads code); "Writer"');
       expect(plain.rpcs.find((rpc) => rpc.call.method === "child.create")?.call.params).toMatchObject({ profile: reviewer.id });
     }),
-    60_000,
+    TIMEOUT_MS,
   );
 
   test.concurrent(
@@ -287,7 +289,7 @@ describe.skipIf(!available)("Harness profiles", () => {
       await until(async () => (await prompt(session), !toolsOf(llm).includes("echo_text")), "the removed tool");
       expect((await harness.operations.plugins(profile.id)).plugins).toEqual([]);
     }),
-    60_000,
+    TIMEOUT_MS,
   );
 
   test.concurrent(
@@ -322,7 +324,7 @@ describe.skipIf(!available)("Harness profiles", () => {
       await harness.done({ kind: "remove-plugin", scope: "global", name: "dsh-echo-plugin" });
       await until(async () => (await Promise.all(sessions.map((session) => prompt(session))), llms.every((llm) => !toolsOf(llm).includes("echo_text"))), "the plugin to leave both agents");
     }),
-    60_000,
+    TIMEOUT_MS,
   );
 
   test.concurrent(
@@ -344,7 +346,7 @@ describe.skipIf(!available)("Harness profiles", () => {
       expect(toolsOf(llm)).not.toContain("echo_text");
       expect(notices(session).join("\n")).toContain("dsh-echo-plugin: dsh-echo-plugin@1.0.0 supports @deepseek-ai/dsh 0.1.x");
     }),
-    60_000,
+    TIMEOUT_MS,
   );
 
   test.concurrent(
@@ -367,7 +369,7 @@ describe.skipIf(!available)("Harness profiles", () => {
       expect(await readFile(marker, "utf8")).toBe("built");
       expect((await harness.operations.plugins("default")).plugins).toHaveLength(1);
     }),
-    60_000,
+    TIMEOUT_MS,
   );
 
   test.concurrent(
@@ -419,7 +421,7 @@ describe.skipIf(!available)("Harness profiles", () => {
       expect(await harness.skills.list()).toEqual([]);
       await until(() => !commands(session).includes("release-notes"), "the removed Skill to leave the commands");
     }),
-    90_000,
+    TIMEOUT_MS,
   );
 
   test.concurrent(
@@ -439,7 +441,7 @@ describe.skipIf(!available)("Harness profiles", () => {
       expect(llms.map((llm) => llm.requests.at(-1)!.text.includes("Echo: hi"))).toEqual([true, true]);
       expect(writes.events.some((event) => event.type === "session.permission")).toBe(false);
     }),
-    60_000,
+    TIMEOUT_MS,
   );
 
   test.concurrent(
@@ -453,7 +455,7 @@ describe.skipIf(!available)("Harness profiles", () => {
       const session = await harness.agent(llm);
       await until(async () => (await prompt(session, "Look it up"), llm.requests.at(-1)!.text.includes("the word heron")), "the search to find the earlier session");
     }),
-    60_000,
+    TIMEOUT_MS,
   );
 
   test.concurrent(
@@ -489,7 +491,7 @@ describe.skipIf(!available)("Harness profiles", () => {
       resumed.send({ type: "session.configure", requestId: "c", sessionId: "s", changes: { providerOptions: { plan_mode: true, harness_profile: profile.id } } });
       await resumed.next("request.completed", (event) => event.requestId === "c");
     }),
-    60_000,
+    TIMEOUT_MS,
   );
 
   test.concurrent(
@@ -514,6 +516,6 @@ describe.skipIf(!available)("Harness profiles", () => {
       expect(llm.requests.at(-1)!.text).toContain("Global words.");
       expect(llm.requests.at(-1)!.text).not.toContain("Profile words.");
     }),
-    60_000,
+    TIMEOUT_MS,
   );
 });
