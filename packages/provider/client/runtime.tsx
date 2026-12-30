@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { type PluginSurfaceProps, useRpc } from "@getpaseo/plugin/client";
-import { SettingsAction, SettingsCard, SettingsRow, SettingsSection } from "@getpaseo/plugin/client/ui";
+import { SettingsAction, SettingsCard, SettingsRow } from "@getpaseo/plugin/client/ui";
 import { runtimeInstallRpc, runtimeRemoveRpc, runtimeStatusRpc, type RuntimeStatus } from "../shared/runtime";
+import { Section } from "./section";
 import { fontSizes } from "./typography";
 import { describeError, Value } from "./value";
 
@@ -77,7 +78,7 @@ export function RuntimeTab({ theme, layout }: PluginSurfaceProps) {
 
   if (status === null)
     return (
-      <SettingsSection title="Runtime">
+      <Section title="Runtime">
         <SettingsCard>
           <SettingsRow label="Status">
             <Value color={theme.colors.foregroundMuted} theme={theme}>
@@ -85,14 +86,14 @@ export function RuntimeTab({ theme, layout }: PluginSurfaceProps) {
             </Value>
           </SettingsRow>
         </SettingsCard>
-      </SettingsSection>
+      </Section>
     );
 
   const busy = pending || running;
   const muted = theme.colors.foregroundMuted;
   return (
     <View style={{ gap: compact ? 16 : 24 }}>
-      <SettingsSection title="Runtime">
+      <Section title="Runtime">
         <SettingsCard>
           <SettingsRow label="Status" error={status.ready ? null : (status.problem ?? null)}>
             <Value color={status.ready ? theme.colors.statusSuccess : theme.colors.statusWarning} theme={theme}>
@@ -150,15 +151,15 @@ export function RuntimeTab({ theme, layout }: PluginSurfaceProps) {
           disabled={busy}
           onPress={() => void act(() => install({}))}
         />
-      </SettingsSection>
+      </Section>
       {status.output ? (
-        <SettingsSection title="Setup output">
+        <Section title="Setup output">
           <Text selectable style={{ color: muted, fontSize: font.code, fontFamily: "monospace" }}>
             {status.output}
           </Text>
-        </SettingsSection>
+        </Section>
       ) : null}
-      <SettingsSection title="Remove">
+      <Section title="Remove">
         <SettingsAction
           label="Managed Runtime"
           hint="Deletes the installed Node.js, dsh, pnpm, and skills. The Harness Home, with its Routes, keys, Harness profiles, and sessions, is kept."
@@ -173,13 +174,13 @@ export function RuntimeTab({ theme, layout }: PluginSurfaceProps) {
             void act(() => remove({}));
           }}
         />
-      </SettingsSection>
+      </Section>
       {requestError === null ? null : (
-        <SettingsSection title="Last request">
+        <Section title="Last request">
           <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger, fontSize: font.base }}>
             {requestError}
           </Text>
-        </SettingsSection>
+        </Section>
       )}
     </View>
   );

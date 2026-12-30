@@ -1,7 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
-import { Modal, SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
+import { Modal, SettingsAction, SettingsCard, SettingsRow, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import {
@@ -16,6 +16,7 @@ import {
 } from "../shared/plugin-settings";
 import { Button } from "./controls";
 import { Field, Line, TextBox } from "./models/kit";
+import { Section } from "./section";
 import { describeError } from "./value";
 import { WebEditor, webSummary, webWarnings } from "./web-editor";
 
@@ -67,7 +68,7 @@ function BuiltInPluginsSection({ theme }: { theme: PluginTheme }) {
 
   if (settings === null)
     return (
-      <SettingsSection title="Built-in tools" info={SECTION_INFO}>
+      <Section title="Built-in tools" info={SECTION_INFO}>
         <SettingsCard>
           {loadError ? (
             <SettingsAction label="dsh could not be asked" error={loadError} actionLabel="Retry" onPress={() => void load()} />
@@ -75,7 +76,7 @@ function BuiltInPluginsSection({ theme }: { theme: PluginTheme }) {
             <SettingsRow label="Asking dsh for its plugin settings…" />
           )}
         </SettingsCard>
-      </SettingsSection>
+      </Section>
     );
 
   const ns = (id: string): PluginNamespaceView | undefined => settings.namespaces[id];
@@ -141,7 +142,7 @@ function BuiltInPluginsSection({ theme }: { theme: PluginTheme }) {
   const title = rows.find((row) => row.id === open)?.label ?? "";
   return (
     <>
-      <SettingsSection title="Built-in tools" info={SECTION_INFO}>
+      <Section title="Built-in tools" info={SECTION_INFO}>
         <SettingsCard>
           {rows.map((row) => (
             <SettingsRow
@@ -163,7 +164,7 @@ function BuiltInPluginsSection({ theme }: { theme: PluginTheme }) {
             />
           ) : null}
         </SettingsCard>
-      </SettingsSection>
+      </Section>
 
       {open !== null ? (
         <Modal title={title} open onOpenChange={(next) => !next && setOpen(null)}>
@@ -331,4 +332,3 @@ function PluginEditor({
     </View>
   );
 }
-

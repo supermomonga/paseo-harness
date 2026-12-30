@@ -1,12 +1,13 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { Modal, SettingsCard, SettingsRow, SettingsSection, useToast } from "@getpaseo/plugin/client/ui";
+import { Modal, SettingsCard, SettingsRow, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { GLOBAL_SCOPE } from "../../shared/profile-rules";
 import type { OperationQuestion, ProfileOperation, Updates } from "../../shared/profiles";
 import { Button } from "../controls";
 import { Line, Segmented } from "../models/kit";
+import { Section } from "../section";
 import { AddDialog } from "./AddDialog";
 import { GlobalSettings } from "./GlobalSettings";
 import { PluginsSection, VersionWarning } from "./PluginsSection";
@@ -48,11 +49,11 @@ export function ProfilesTab({ theme, layout, host }: PluginSurfaceProps) {
 
   if (list === undefined)
     return (
-      <SettingsSection title="Harness profiles">
+      <Section title="Harness profiles">
         <SettingsCard>
           <SettingsRow label={error ? "The Harness profiles could not be read" : "Reading the Harness profiles…"} error={error ?? null} />
         </SettingsCard>
-      </SettingsSection>
+      </Section>
     );
 
   // Another window may delete the selected profile.
@@ -61,7 +62,7 @@ export function ProfilesTab({ theme, layout, host }: PluginSurfaceProps) {
   const found = updates?.scope === scope ? updates.found : undefined;
   return (
     <View style={{ gap: layout.compact ? 20 : 28, paddingBottom: 40 }}>
-      <SettingsSection title="Harness profiles" info={INFO} trailing={<Button label="New profile" theme={theme} onPress={() => setCreating(true)} />}>
+      <Section title="Harness profiles" info={INFO} actions={<Button label="New profile" theme={theme} onPress={() => setCreating(true)} />}>
         <Segmented
           label="Harness profile to edit"
           options={[{ value: GLOBAL_SCOPE, label: "Global" }, ...list.profiles.map(({ id, name: label }) => ({ value: id, label }))]}
@@ -70,7 +71,7 @@ export function ProfilesTab({ theme, layout, host }: PluginSurfaceProps) {
           theme={theme}
         />
         <Line text={scope === GLOBAL_SCOPE ? "What you set here reaches every Harness profile." : `What you set here is for agents with the ${name} profile only, on top of Global.`} theme={theme} />
-      </SettingsSection>
+      </Section>
       <OperationStatus control={control} updates={found} theme={theme} />
       {scope === GLOBAL_SCOPE ? <GlobalSettings theme={theme} /> : <ProfileSettings key={scope} id={scope} onSelect={setSelected} theme={theme} />}
       <PluginsSection key={`plugins:${scope}`} scope={scope} name={name} control={control} updates={found} revision={revision} onAdd={() => setAdding(true)} theme={theme} />

@@ -1,6 +1,6 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
-import { copyText, Modal, SettingsAction, SettingsCard, SettingsRow, SettingsSection, useToast } from "@getpaseo/plugin/client/ui";
+import { copyText, Modal, SettingsAction, SettingsCard, SettingsRow, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { templateIssue } from "../../shared/plugin-settings";
@@ -8,6 +8,7 @@ import { DEFAULT_PROFILE_ID, looksSecret, PROMPT_VARIABLES, type PromptMode } fr
 import { profileAgentsRpc, profileCreateRpc, profileDetailRpc, profileEditRpc, profileRemoveRpc, type ProfileDetail } from "../../shared/profiles";
 import { Button } from "../controls";
 import { Field, IconButton, Line, Segmented, TextBox } from "../models/kit";
+import { Section } from "../section";
 import { describeError } from "../value";
 import { envFromRows, envRows, promptSummary } from "./view";
 
@@ -40,11 +41,11 @@ export function ProfileSettings({ id, onSelect, theme }: { id: string; onSelect:
 
   if (profile === null)
     return (
-      <SettingsSection title="Profile settings">
+      <Section title="Profile settings">
         <SettingsCard>
           {loadError ? <SettingsAction label="The profile could not be read" error={loadError} actionLabel="Retry" onPress={() => void load()} /> : <SettingsRow label="Reading the profile…" />}
         </SettingsCard>
-      </SettingsSection>
+      </Section>
     );
 
   // Another window may have changed the profile since, so each editor starts from what is saved.
@@ -61,7 +62,7 @@ export function ProfileSettings({ id, onSelect, theme }: { id: string; onSelect:
   const editor = { profile, onSaved: saved, onCancel: () => setDialog(null), theme };
   return (
     <>
-      <SettingsSection title="Profile settings">
+      <Section title="Profile settings">
         <SettingsCard>
           <SettingsRow label="Name and description" hint={`${profile.name}${profile.description === "" ? "" : ` · ${profile.description}`}`}>
             <Button label="Edit" theme={theme} onPress={() => void open("details")} />
@@ -82,7 +83,7 @@ export function ProfileSettings({ id, onSelect, theme }: { id: string; onSelect:
           )}
         </SettingsCard>
         {loadError ? <Line text={loadError} tone="error" theme={theme} /> : null}
-      </SettingsSection>
+      </Section>
       {dialog === null ? null : (
         <Modal title={TITLES[dialog]} open onOpenChange={(next) => !next && setDialog(null)}>
           <Modal.Content>

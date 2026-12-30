@@ -1,8 +1,9 @@
 import type { ProjectRef } from "@getpaseo/plugin/client";
 import { useProject, useProjects, useRpc } from "@getpaseo/plugin/client";
-import { SettingsCard, SettingsRow, SettingsSection, SettingsSelect, useToast } from "@getpaseo/plugin/client/ui";
+import { SettingsCard, SettingsRow, SettingsSelect, useToast } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { projectProfileRpc, type ProfileList } from "../../shared/profiles";
+import { Section } from "../section";
 import { describeError } from "../value";
 import { profileOfProject } from "./view";
 
@@ -13,7 +14,7 @@ const INFO =
 export function ProjectDefaults({ hostId, list }: { hostId: string; list: ProfileList }) {
   const projects = useProjects({ hosts: [hostId], orderBy: "displayName" });
   return (
-    <SettingsSection title="Default profile by project" info={INFO}>
+    <Section title="Default profile by project" info={INFO}>
       <SettingsCard>
         {list.profiles.length < 2 ? (
           <SettingsRow label="Every project uses default" hint="Create another Harness profile to choose one for a project." />
@@ -23,7 +24,7 @@ export function ProjectDefaults({ hostId, list }: { hostId: string; list: Profil
           projects.map((project) => <ProjectRow key={project.key} project={project} list={list} />)
         )}
       </SettingsCard>
-    </SettingsSection>
+    </Section>
   );
 }
 
