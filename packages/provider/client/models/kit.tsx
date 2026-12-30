@@ -1,7 +1,8 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Icon, SettingsSection, TextInput } from "@getpaseo/plugin/client/ui";
+import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
 import type { ReactNode } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
+import { Section } from "../section";
 import { fontSizes, leading } from "../typography";
 
 export type Tone = "muted" | "success" | "notice" | "error";
@@ -54,14 +55,13 @@ export function Field({
 }) {
   const font = fontSizes(theme);
   if (info)
-    // Paseo's own section heading draws its info tooltip above everything; a plugin cannot.
     return (
-      <SettingsSection title={label} info={info} trailing={trailing}>
+      <Section title={label} info={info} actions={trailing}>
         <View style={{ gap: 4 }}>
           {children}
           {error ? <Line text={error} tone="error" theme={theme} /> : hint ? <Line text={hint} tone={hintTone} theme={theme} /> : null}
         </View>
-      </SettingsSection>
+      </Section>
     );
   return (
     <View style={{ gap: 4 }}>

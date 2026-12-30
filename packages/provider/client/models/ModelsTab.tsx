@@ -1,13 +1,14 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
-import { copyText, Icon, Modal, SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSelect, useToast } from "@getpaseo/plugin/client/ui";
+import { copyText, Icon, Modal, SettingsAction, SettingsCard, SettingsRow, SettingsSelect, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { modelsApplyRpc, modelsViewRpc, type ModelsSnapshot, type ProviderRow } from "../../shared/models";
 import { addableProvider, builtinRoute, listedProvider, providerLabel, removal } from "../../shared/models-logic";
 import { quotaListRpc, quotaRefreshRpc, quotaSummary, quotaSupported, type QuotaReadingView } from "../../shared/quota";
 import { Button } from "../controls";
+import { Section } from "../section";
 import { fontSizes } from "../typography";
 import { describeError } from "../value";
 import { CustomProviderCard } from "./CustomProviderCard";
@@ -196,7 +197,7 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
   if (snapshot === null)
     return (
       <View style={{ paddingBottom: 32 }}>
-        <SettingsSection title="Model providers" info={STORAGE_INFO}>
+        <Section title="Model providers" info={STORAGE_INFO}>
           <SettingsCard>
             {loadError ? (
               <SettingsAction label="dsh could not be asked" error={`Loading the provider directory failed: ${loadError}`} actionLabel="Retry" onPress={() => void load()} />
@@ -204,7 +205,7 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
               <SettingsRow label="Asking dsh for its providers…" />
             )}
           </SettingsCard>
-        </SettingsSection>
+        </Section>
       </View>
     );
 
@@ -214,10 +215,10 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
 
   return (
     <View style={{ gap: layout.compact ? 20 : 28, paddingBottom: 40 }}>
-      <SettingsSection
+      <Section
         title="Model providers"
         info={STORAGE_INFO}
-        trailing={<Button label="Add provider" tone="accent" theme={theme} disabled={!canAdd} onPress={openAdd} />}
+        actions={<Button label="Add provider" tone="accent" theme={theme} disabled={!canAdd} onPress={openAdd} />}
       >
         {!writable ? <Line text="The settings document is read-only in this deployment." tone="notice" theme={theme} /> : null}
         {loadError ? <Line text={`Loading the provider directory failed: ${loadError}`} tone="error" theme={theme} /> : null}
@@ -253,9 +254,9 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
             );
           })}
         </SettingsCard>
-      </SettingsSection>
+      </Section>
 
-      <SettingsSection title="Settings file" info="Request headers and other fields this tab does not show are edited in this file. dsh keeps its comments but may reformat values it rewrites.">
+      <Section title="Settings file" info="Request headers and other fields this tab does not show are edited in this file. dsh keeps its comments but may reformat values it rewrites.">
         <SettingsCard>
           <SettingsRow label="Location">
             <View style={{ alignItems: "flex-end", gap: 6, flexShrink: 1 }}>
@@ -273,7 +274,7 @@ export function ModelsTab({ theme, layout }: PluginSurfaceProps) {
             onPress={() => void load()}
           />
         </SettingsCard>
-      </SettingsSection>
+      </Section>
 
       {editRow ? (
         <Modal title={`Edit ${providerLabel(editRow)}`} open onOpenChange={(open) => !open && closeDialog()}>

@@ -1,12 +1,13 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
-import { Modal, SettingsAction, SettingsCard, SettingsRow, SettingsSection, useToast } from "@getpaseo/plugin/client/ui";
+import { Modal, SettingsAction, SettingsCard, SettingsRow, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { GLOBAL_SCOPE } from "../../shared/profile-rules";
 import { pluginConfigureRpc, profilePluginsRpc, type IncompatibleVersionView, type PluginList, type PluginState, type Updates } from "../../shared/profiles";
 import { Button } from "../controls";
 import { Field, Line, MONO, TextBox } from "../models/kit";
+import { Section } from "../section";
 import { fontSizes, leading } from "../typography";
 import { describeError } from "../value";
 import { DialogActions } from "./ProfileSettings";
@@ -101,14 +102,14 @@ export function PluginsSection({
   };
 
   return (
-    <SettingsSection
+    <Section
       title="dsh plugins"
       info={INFO}
-      trailing={
-        <View style={{ flexDirection: "row", gap: 6 }}>
+      actions={
+        <>
           <Button label="Check for updates" theme={theme} disabled={running} onPress={() => void start({ kind: "check", scope })} />
           <Button label="Add…" tone="accent" theme={theme} disabled={running} onPress={onAdd} />
-        </View>
+        </>
       }
     >
       <SettingsCard>
@@ -166,7 +167,7 @@ export function PluginsSection({
           </Modal.Content>
         </Modal>
       )}
-    </SettingsSection>
+    </Section>
   );
 }
 

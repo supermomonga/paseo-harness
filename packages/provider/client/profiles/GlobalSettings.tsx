@@ -1,6 +1,6 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
-import { Modal, SettingsAction, SettingsCard, SettingsRow, SettingsSection, useToast } from "@getpaseo/plugin/client/ui";
+import { Modal, SettingsAction, SettingsCard, SettingsRow, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import {
@@ -14,6 +14,7 @@ import { utf8ByteLength } from "../../shared/memory-rules";
 import { pluginSettingsRpc, systemPromptApplyRpc, systemPromptChanges, templateIssue, type PluginSettingsView } from "../../shared/plugin-settings";
 import { Button } from "../controls";
 import { Check, Field, Line, MONO, TextBox } from "../models/kit";
+import { Section } from "../section";
 import { fontSizes, leading } from "../typography";
 import { describeError } from "../value";
 
@@ -23,12 +24,12 @@ const INFO =
 /** The prompt and instructions that reach every Harness profile (ADR 25, ADR 45, ADR 65). */
 export function GlobalSettings({ theme }: { theme: PluginTheme }) {
   return (
-    <SettingsSection title="Global settings" info={INFO}>
+    <Section title="Global settings" info={INFO}>
       <SettingsCard>
         <SystemPromptRow theme={theme} />
         <GlobalInstructionsRow theme={theme} />
       </SettingsCard>
-    </SettingsSection>
+    </Section>
   );
 }
 

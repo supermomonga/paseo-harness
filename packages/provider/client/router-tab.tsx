@@ -1,7 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
-import { Modal, SettingsAction, SettingsCard, SettingsRow, SettingsSection, useToast } from "@getpaseo/plugin/client/ui";
+import { Modal, SettingsAction, SettingsCard, SettingsRow, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { moveRow } from "../shared/plugin-settings";
@@ -18,6 +18,7 @@ import { ROUTER_DEFAULT_THINKING, routeKey, routerIdProblem, routerNameProblem, 
 import { duplicateRouter, firstReady, routeStateOf, routeUsageText, upsertRouter } from "../shared/router-view";
 import { Button, Toggle } from "./controls";
 import { Check, Field, IconButton, Line, Panel, Segmented, TextBox } from "./models/kit";
+import { Section } from "./section";
 import { fontSizes } from "./typography";
 import { describeError } from "./value";
 
@@ -84,7 +85,7 @@ export function RouterTab({ theme, layout }: PluginSurfaceProps) {
   if (settings === null)
     return (
       <View style={{ paddingBottom: 32 }}>
-        <SettingsSection title="Model Routers" info={SECTION_INFO}>
+        <Section title="Model Routers" info={SECTION_INFO}>
           <SettingsCard>
             {loadError ? (
               <SettingsAction label="dsh could not be asked" error={loadError} actionLabel="Retry" onPress={() => void load()} />
@@ -92,7 +93,7 @@ export function RouterTab({ theme, layout }: PluginSurfaceProps) {
               <SettingsRow label="Asking dsh for its Model Routers…" />
             )}
           </SettingsCard>
-        </SettingsSection>
+        </Section>
       </View>
     );
 
@@ -121,10 +122,10 @@ export function RouterTab({ theme, layout }: PluginSurfaceProps) {
 
   return (
     <View style={{ gap: layout.compact ? 20 : 28, paddingBottom: 40 }}>
-      <SettingsSection
+      <Section
         title="Model Routers"
         info={SECTION_INFO}
-        trailing={<Button label="New Router" tone="accent" theme={theme} disabled={!settings.available || busy} onPress={() => setEditing({ kind: "new" })} />}
+        actions={<Button label="New Router" tone="accent" theme={theme} disabled={!settings.available || busy} onPress={() => setEditing({ kind: "new" })} />}
       >
         <SettingsCard>
           {!settings.available ? (
@@ -134,7 +135,7 @@ export function RouterTab({ theme, layout }: PluginSurfaceProps) {
           ) : (
             settings.routers.map((router) => (
               <SettingsRow key={router.id} label={router.name} hint={summary(router)}>
-                <View style={{ flexDirection: "row", gap: 6 }}>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 6 }}>
                   <Button label="Edit" theme={theme} disabled={busy} onPress={() => setEditing({ kind: "edit", id: router.id })} />
                   <Button label="Duplicate" theme={theme} disabled={busy} onPress={() => setEditing({ kind: "duplicate", id: router.id })} />
                   <Button label="Delete" tone="danger" theme={theme} disabled={busy} onPress={() => setDeleting(router)} />
@@ -143,7 +144,7 @@ export function RouterTab({ theme, layout }: PluginSurfaceProps) {
             ))
           )}
         </SettingsCard>
-      </SettingsSection>
+      </Section>
 
       {editing !== null ? (
         <Modal title={editing.kind === "edit" ? "Edit Model Router" : "New Model Router"} open onOpenChange={(next) => !next && setEditing(null)}>

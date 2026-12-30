@@ -1,6 +1,6 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
-import { SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { SettingsAction, SettingsCard, SettingsRow, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import {
@@ -8,6 +8,7 @@ import {
   memoryGlobalSettingsRpc,
   type MemorySettingsStateView,
 } from "../shared/memory";
+import { Section } from "./section";
 import { describeError } from "./value";
 
 const INFO =
@@ -51,7 +52,7 @@ export function MemorySettingsTab({ layout }: PluginSurfaceProps) {
   if (settings === null) {
     return (
       <View style={{ gap: layout.compact ? 16 : 24, paddingBottom: 32 }}>
-        <SettingsSection title="Auto memory" info={INFO}>
+        <Section title="Auto memory" info={INFO}>
           <SettingsCard>
             {error !== null ? (
               <SettingsAction label="Memory settings" error={error} actionLabel="Retry" onPress={() => void load()} />
@@ -59,14 +60,14 @@ export function MemorySettingsTab({ layout }: PluginSurfaceProps) {
               <SettingsRow label="Reading the memory settings…" />
             )}
           </SettingsCard>
-        </SettingsSection>
+        </Section>
       </View>
     );
   }
 
   return (
     <View style={{ gap: layout.compact ? 16 : 24, paddingBottom: 32 }}>
-      <SettingsSection title="Auto memory" info={INFO}>
+      <Section title="Auto memory" info={INFO}>
         <SettingsCard>
           <SettingsSwitch
             label="Auto memory"
@@ -86,8 +87,8 @@ export function MemorySettingsTab({ layout }: PluginSurfaceProps) {
             <SettingsRow label="Settings file warning" error={settings.warning} />
           ) : null}
         </SettingsCard>
-      </SettingsSection>
-      <SettingsSection title="Managing memories">
+      </Section>
+      <Section title="Managing memories">
         <SettingsCard>
           <SettingsRow
             label="Memory panel"
@@ -98,11 +99,11 @@ export function MemorySettingsTab({ layout }: PluginSurfaceProps) {
             hint="Memories are plain Markdown files in the Harness Home's memory/ directory, local to this computer. They are never shared with Claude Code."
           />
         </SettingsCard>
-      </SettingsSection>
+      </Section>
       {error !== null ? (
-        <SettingsSection title="Last request">
+        <Section title="Last request">
           <SettingsAction label="Memory settings" error={error} actionLabel="Retry" onPress={() => void load()} />
-        </SettingsSection>
+        </Section>
       ) : null}
     </View>
   );
