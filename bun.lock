@@ -52,9 +52,9 @@
         "@deepseek-ai/dsh-web": "0.4.0-rc.1",
         "@deepseek-ai/schemastery": "3.21.0",
         "@earendil-works/pi-ai": "1.12.0",
-        "@getpaseo/client": "0.23.0",
-        "@getpaseo/plugin": "0.23.0",
-        "@getpaseo/protocol": "0.23.0",
+        "@getpaseo/client": "0.23.1",
+        "@getpaseo/plugin": "0.23.1",
+        "@getpaseo/protocol": "0.23.1",
         "commander": "^15.0.0",
         "undici": "8.12.4",
         "zod": "4.6.7",
@@ -98,9 +98,9 @@
       "name": "@supermomonga/paseo-harness-provider",
       "version": "0.6.0",
       "devDependencies": {
-        "@getpaseo/client": "0.23.0",
-        "@getpaseo/plugin": "0.23.0",
-        "@getpaseo/protocol": "0.23.0",
+        "@getpaseo/client": "0.23.1",
+        "@getpaseo/plugin": "0.23.1",
+        "@getpaseo/protocol": "0.23.1",
         "@tanstack/react-query": "5.108.4",
         "@types/react": "19.3.3",
         "react": "19.3.1",
@@ -348,13 +348,13 @@
 
     "@eslint-community/regexpp": ["@eslint-community/regexpp@4.12.4", "", {}, "sha512-1qH3WeISXHFS8P3QI0lntHlMrlfTh1OarxlRbPNDEkSCqoyXC3apBE7MDyRKOL8HpuW48aQtff30wvEFww/4ww=="],
 
-    "@getpaseo/client": ["@getpaseo/client@0.23.0", "", { "dependencies": { "@getpaseo/protocol": "0.23.0", "@getpaseo/relay": "0.23.0", "@noble/curves": "2.4.0", "ws": "8.23.2", "zod": "4.6.7" } }, "sha512-AgLFtcCkqU1AZRHD8cabT2CZ+ZnfpAbAKhjFnB2m55RCUaL7hrY8Kf9UNxYw5g1SHnIidUnXWaZW9+LJ9Fi2JA=="],
+    "@getpaseo/client": ["@getpaseo/client@0.23.1", "", { "dependencies": { "@getpaseo/protocol": "0.23.1", "@getpaseo/relay": "0.23.1", "@noble/curves": "2.4.0", "ws": "8.23.2", "zod": "4.6.7" } }, "sha512-RGX23Tf2ly8X6NMZXNRvqWOBJHoka2OCQx2h0T01tCaUEuBT/IXGIqUgcf40m6Q2Dh1VzEbRQbjTZ4ecoJffSg=="],
 
-    "@getpaseo/plugin": ["@getpaseo/plugin@0.23.0", "", { "dependencies": { "@agentclientprotocol/sdk": "1.4.0", "i18next": "26.3.0", "use-sync-external-store": "1.6.0" }, "peerDependencies": { "@getpaseo/client": "0.23.0", "@getpaseo/protocol": "0.23.0", "react": ">=19.1.0 <20", "react-native": ">=0.81.5", "zod": "4.6.7" }, "optionalPeers": ["react-native"] }, "sha512-jekzMapkGGQObWuks8TSfYXbBIDvDZATSAY7Y2RvnPtF5EcTvhHglTNFMNbIMrTkkEKzJsDaYvauxD0ja26P4Q=="],
+    "@getpaseo/plugin": ["@getpaseo/plugin@0.23.1", "", { "dependencies": { "@agentclientprotocol/sdk": "1.4.0", "i18next": "26.3.0", "use-sync-external-store": "1.6.0" }, "peerDependencies": { "@getpaseo/client": "0.23.1", "@getpaseo/protocol": "0.23.1", "react": ">=19.1.0 <20", "react-native": ">=0.81.5", "zod": "4.6.7" }, "optionalPeers": ["react-native"] }, "sha512-G+a1JKQDXP0K1a4VoCZ0kNUhfnZM6KS0tkxH2X3iEyklUnHTgEP1kLWz61FDeswJOcUVReZZlOHcDqivmWj47g=="],
 
-    "@getpaseo/protocol": ["@getpaseo/protocol@0.23.0", "", { "dependencies": { "semver": "7.8.5", "zod": "4.6.7" } }, "sha512-pQWbszQ699REYZFAnYdDVfh2Inm+o3pC5CH6gR0szoIgvhsnCLIDWkfVw0jh12tUOewJ5Gkn+zwYsyns86S62g=="],
+    "@getpaseo/protocol": ["@getpaseo/protocol@0.23.1", "", { "dependencies": { "semver": "7.8.5", "zod": "4.6.7" } }, "sha512-JOkRaPm9ey989+CMQSCxM/sielDRS0GfT2vFTkK7Ypez0uzwwQskBNga0Rqdn5P6rShdmaONjHcoN6zbYSZCtw=="],
 
-    "@getpaseo/relay": ["@getpaseo/relay@0.23.0", "", { "dependencies": { "@noble/ciphers": "2.4.0", "@noble/curves": "2.4.0", "@noble/hashes": "2.4.0", "base64-js": "1.5.1", "tweetnacl": "1.0.3", "ws": "8.23.2" } }, "sha512-i0jD2SeTQ8/4K1VUFwHk24TY313xDP2boxEadwt5POdSIcoVWSHMLgmoBb0pWtZu6v4+kYWHTvNs4k5LTXuXbw=="],
+    "@getpaseo/relay": ["@getpaseo/relay@0.23.1", "", { "dependencies": { "@noble/ciphers": "2.4.0", "@noble/curves": "2.4.0", "@noble/hashes": "2.4.0", "base64-js": "1.5.1", "tweetnacl": "1.0.3", "ws": "8.23.2" } }, "sha512-8bA+khm7TqoEg3w0LSPyF71lAFGfrCWCT2iyNn0xNE13GTHUq2XDDeRMvTjpfL75fXur2STywsR90IdlBmTIIA=="],
 
     "@google/genai": ["@google/genai@3.6.1", "", { "dependencies": { "google-auth-library": "^10.3.0", "p-retry": "^4.6.2", "protobufjs": "^7.6.5", "ws": "^8.21.0" }, "peerDependencies": { "@modelcontextprotocol/sdk": "^1.25.2" }, "optionalPeers": ["@modelcontextprotocol/sdk"] }, "sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg=="],
 
