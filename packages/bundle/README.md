@@ -9,4 +9,4 @@ The patch layer (`cordis.patch.yml`) runs over `@deepseek-ai/dsh-base`. It:
 - adds `ask_user_question`, answered through Paseo's question UI.
 - adds auto memory for root agents: `memory_read`, `memory_save`, and `memory_delete` tools, the memory instructions and generated index in the system prompt, and logged extraction after completed turns with retryable create/edit/replace operations and a range cursor.
 
-Requires dsh `>=0.4.0-rc.1 <0.4.1`. See the repository README and `docs/adr` for the design.
+Requires dsh `>=0.4.0-rc.2 <0.4.1`. See the repository README and `docs/adr` for the design.

@@ -1,9 +1,9 @@
 // End-to-end: the Provider Plugin's HarnessProcess starts the real dsh with the embedded Bundle in a
-// throwaway Harness Home, against dsh's mock LLM server. Needs dsh 0.4.0-rc.1 and Node.js 24.22.3:
+// throwaway Harness Home, against dsh's mock LLM server. Needs dsh 0.4.0-rc.2 and Node.js 24.22.3:
 // set PASEO_HARNESS_NODE and PASEO_HARNESS_DSH, or install them with mise (see mise.toml).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { zstdDecompressSync } from "node:zlib";
 import { createServer as createHttpServer, request as httpRequest } from "node:http";
 import { connect as connectTcp } from "node:net";
@@ -21,7 +21,7 @@ const MISE = join(process.env.HOME ?? "", ".local", "share", "mise", "installs")
 const node = process.env.PASEO_HARNESS_NODE ?? join(MISE, "node", "24.22.3", "bin", "node");
 const entry =
   process.env.PASEO_HARNESS_DSH ??
-  join(MISE, "npm-deepseek-ai-dsh", "0.4.0-rc.1", "lib", "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js");
+  join(MISE, "npm-deepseek-ai-dsh", "0.4.0-rc.2", "lib", "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js");
 const available = existsSync(node) && existsSync(entry);
 
 const CONTEXT: HarnessSessionContext = {
@@ -1554,6 +1554,51 @@ rl.on("line", (line) => {
     expect((firstToken as { item: { revertToken?: unknown } }).item.revertToken).toBeDefined();
     await reopened.process.close();
   }, 180_000);
+
+  test.skipIf(process.platform === "win32")("creates workspace text files with umask permissions and preserves an existing file's mode", async () => {
+    const runTool = async (toolName: string, args: unknown, clientMessageId: string) => {
+      const model = await startMockLlmServer({
+        apiKey: "mock-key",
+        sequence: ["tool_call_success", "success"],
+        repeatLast: true,
+        successText: "Done.",
+        toolName,
+        toolArguments: JSON.stringify(args),
+        chunkSize: 64,
+      });
+      try {
+        const session = new Session(spawn("session", model.baseURL));
+        await openSession(session, "full-access");
+        expect((await promptAndWait(session, clientMessageId, "Write it")).state).toBe("completed");
+        const tool = session.events.flatMap((e) => (e.type === "timeline.item" && e.item.type === "tool_call" && e.item.name === toolName ? [e.item] : [])).at(-1);
+        expect(tool?.status).toBe("completed");
+        await session.process.close();
+      } finally {
+        await model.close();
+      }
+    };
+    const modeOf = async (path: string) => (await stat(path)).mode & 0o777;
+
+    const reference = join(workspace, "mode-reference.txt");
+    const written = join(workspace, "mode-written.txt");
+    await writeFile(reference, "reference\n", { mode: 0o644 });
+    await runTool("write", { file_path: "mode-written.txt", content: "written\n" }, "mode-write-create");
+    expect(await readFile(written, "utf8")).toBe("written\n");
+    expect(await modeOf(written)).toBe(await modeOf(reference));
+
+    const patched = join(workspace, "mode-patched.txt");
+    await runTool("apply_patch", { input: "*** Begin Patch\n*** Add File: mode-patched.txt\n+patched\n*** End Patch" }, "mode-patch-create");
+    expect(await readFile(patched, "utf8")).toBe("patched\n");
+    expect(await modeOf(patched)).toBe(await modeOf(reference));
+
+    const existing = join(workspace, "mode-existing.txt");
+    await writeFile(existing, "old\n", { mode: 0o600 });
+    await runTool("write", { file_path: "mode-existing.txt", content: "new\n" }, "mode-write-replace");
+    expect(await readFile(existing, "utf8")).toBe("new\n");
+    expect(await modeOf(existing)).toBe(0o600);
+
+    await Promise.all([reference, written, patched, existing].map((path) => rm(path, { force: true })));
+  }, 240_000);
 
   test("queues a prompt sent while a turn runs and resumes the session after Paseo restarts it", async () => {
     const slow = await startMockLlmServer({
