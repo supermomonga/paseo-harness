@@ -1072,6 +1072,7 @@ describe("Fireworks Nexus", () => {
         object: "model",
         serverless_mode: "standard",
         inference_geo: "global",
+        use_cases: ["coding"],
         display_name: "DeepSeek V4.1 Flash",
         context_length: 1_048_576,
         input_modalities: ["text", "image"],
@@ -1087,6 +1088,7 @@ describe("Fireworks Nexus", () => {
         object: "model",
         serverless_mode: "standard",
         inference_geo: "global",
+        use_cases: ["coding"],
         display_name: "DeepSeek V4.1 Flash 1017",
         context_length: 1_048_576,
         input_modalities: ["text", "image"],
@@ -1099,6 +1101,7 @@ describe("Fireworks Nexus", () => {
         object: "model",
         serverless_mode: "standard",
         inference_geo: "global",
+        use_cases: ["coding"],
         display_name: "GLM-5.3",
         context_length: 1_048_576,
         input_modalities: ["text"],
@@ -1115,6 +1118,7 @@ describe("Fireworks Nexus", () => {
         object: "model",
         serverless_mode: "fast",
         inference_geo: "global",
+        use_cases: ["coding"],
         display_name: "GLM-5.3",
         context_length: 1_048_576,
         input_modalities: ["text"],
@@ -1128,11 +1132,23 @@ describe("Fireworks Nexus", () => {
         object: "model",
         serverless_mode: "standard",
         inference_geo: "global",
+        use_cases: ["coding"],
         display_name: "MiniMax M4",
         context_length: 1_048_576,
         input_modalities: ["text", "image"],
         pricing: [{ sku: "LLM input tokens (uncached)", amount: "0.8", unit: "1M tokens" }, { sku: "LLM output tokens", amount: "3.1", unit: "1M tokens" }],
         created: 1791000000,
+      },
+      {
+        id: "accounts/fireworks/models/qwen4-max",
+        object: "model",
+        serverless_mode: "standard",
+        inference_geo: "global",
+        display_name: "Qwen4 Max",
+        context_length: 262_144,
+        input_modalities: ["text"],
+        pricing: [{ sku: "LLM input tokens (uncached)", amount: "2", unit: "1M tokens" }, { sku: "LLM output tokens", amount: "6", unit: "1M tokens" }],
+        created: 1792000000,
       },
       { id: "firerouter/auto", object: "model", kind: "router", usage_identifier: "auto", display_name: "FireRouter Auto" },
     ],
@@ -1195,6 +1211,82 @@ describe("Fireworks Nexus", () => {
     ]);
     expect(availableModels({ ...parsed, plan: { tier: "PRO", state: "ACTIVE", catalogTier: "PRO", allowModelChoice: false } }).map((model) => model.id)).toEqual(["auto"]);
     expect(() => parseNexusCatalog({ object: "list" }, "k")).toThrow(/no data array/);
+  });
+
+  test("selects coding rows from the full catalog and gates Flex routers by the plan", async () => {
+    const { availableModels, parseNexusCatalog, selectNexusCodingRows } = await import("./fireworks-nexus.js");
+    const row = (id: string, mode: string, extra: Record<string, unknown> = {}) => ({
+      id: `accounts/fireworks/models/${id}`,
+      object: "model",
+      serverless_mode: mode,
+      inference_geo: "global",
+      display_name: id,
+      context_length: 1_048_576,
+      input_modalities: ["text", "image"],
+      pricing: [
+        { sku: "LLM input tokens (uncached)", amount: "0.1", unit: "1M tokens" },
+        { sku: "LLM output tokens", amount: "0.4", unit: "1M tokens" },
+      ],
+      created: 1790000000,
+      ...extra,
+    });
+    const rows = [
+      row("acme-code", "standard", { use_cases: ["coding"], display_name: "Acme Code" }),
+      row("acme-code", "priority"),
+      row("acme-code", "spot", { usage_identifier: "accounts/fireworks/routers/acme-code-spot" }),
+      row("acme-code", "ultrafast", { usage_identifier: "accounts/fireworks/routers/acme-code-ultrafast" }),
+      row("acme-code", "flex", {
+        usage_identifier: "accounts/fireworks/routers/acme-code-flex",
+        pricing: [
+          { sku: "LLM input tokens (cached)", amount: "0", unit: "1M tokens" },
+          { sku: "LLM input tokens (uncached)", amount: "0.05", unit: "1M tokens" },
+          { sku: "LLM output tokens", amount: "0.4", unit: "1M tokens" },
+        ],
+      }),
+      row("acme-code", "flex-spot", { usage_identifier: "accounts/fireworks/routers/acme-code-flex-spot" }),
+      row("acme-other", "standard", { display_name: "Acme Other" }),
+      row("acme-flex-only", "flex", { usage_identifier: "accounts/fireworks/routers/acme-flex-only-flex" }),
+    ];
+    expect(selectNexusCodingRows(rows).map((entry) => [entry.serverless_mode, entry.id])).toEqual([
+      ["standard", "accounts/fireworks/models/acme-code"],
+      ["ultrafast", "accounts/fireworks/models/acme-code"],
+      ["flex", "accounts/fireworks/models/acme-code"],
+    ]);
+    const parsed = parseNexusCatalog({ data: rows }, "k", 1);
+    expect(parsed.models.map((model) => [model.id, model.name, model.flex === true])).toEqual([
+      ["acme-code-ultrafast", "Acme Code Ultra-fast", false],
+      ["acme-code", "Acme Code", false],
+      ["acme-code-flex", "Acme Code Flex", true],
+    ]);
+    expect(parsed.models.find((model) => model.id === "acme-code-flex")?.cost).toEqual({ input: 0.05, output: 0.4, cacheRead: 0, cacheWrite: 0 });
+    expect(availableModels({ ...parsed, plan: { tier: "PRO", state: "ACTIVE", catalogTier: "PRO", allowModelChoice: true } }).map((model) => model.id)).toEqual([
+      "auto",
+      "acme-code-ultrafast",
+      "acme-code",
+      "acme-code-flex",
+    ]);
+    expect(availableModels({ ...parsed, plan: { tier: "ENTERPRISE", state: "ACTIVE", catalogTier: "ENTERPRISE", allowModelChoice: false } }).map((model) => model.id)).toEqual([
+      "auto",
+      "acme-code-ultrafast",
+      "acme-code",
+    ]);
+    expect(availableModels({ ...parsed, plan: { tier: "PRO", state: "ACTIVE", catalogTier: "PRO", allowModelChoice: false } }).map((model) => model.id)).toEqual(["auto"]);
+
+    // A catalog with no use_cases tags keeps every row except Flex Spot.
+    const untagged = rows.map((entry) => {
+      const copy: Record<string, unknown> = { ...entry };
+      delete copy.use_cases;
+      return copy;
+    });
+    expect(selectNexusCodingRows(untagged).map((entry) => [entry.serverless_mode, entry.id])).toEqual([
+      ["standard", "accounts/fireworks/models/acme-code"],
+      ["priority", "accounts/fireworks/models/acme-code"],
+      ["spot", "accounts/fireworks/models/acme-code"],
+      ["ultrafast", "accounts/fireworks/models/acme-code"],
+      ["flex", "accounts/fireworks/models/acme-code"],
+      ["standard", "accounts/fireworks/models/acme-other"],
+      ["flex", "accounts/fireworks/models/acme-flex-only"],
+    ]);
   });
 
   test("builds pi-ai models for Nexus Auto, known Fireworks models, and unknown new ones", async () => {

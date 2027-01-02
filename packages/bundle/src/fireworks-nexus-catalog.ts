@@ -21,7 +21,7 @@ const USER_AGENT = "paseo-harness";
 const FETCH_TIMEOUT_MS = 15_000;
 /** The catalog and plan can change with the account and Fireworks' releases. */
 const CATALOG_FRESH_MS = 15 * 60_000;
-const FORMAT = 1;
+const FORMAT = 2;
 
 type Json = Record<string, unknown>;
 const num = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
@@ -64,6 +64,8 @@ export interface FireworksNexusModel {
   efforts: string[];
   /** Nexus Auto, which picks a model for each turn rather than naming one. */
   auto?: boolean;
+  /** A Flex router, listed only when the plan lets the account choose models. */
+  flex?: boolean;
   created?: number;
 }
 
@@ -190,17 +192,86 @@ function prettyName(id: string): string {
 
 function routerName(routerId: string, baseName: string, mode: string, geo: string): string {
   if (routerId.endsWith("-latest")) return `${prettyName(routerId.slice(0, -"-latest".length))} Latest`;
-  const suffix = mode === "ultrafast" ? " Ultra-fast" : mode === "fast" ? " Fast" : mode === "spot" ? " Spot" : mode === "priority" ? " Priority" : "";
+  const suffix =
+    mode === "ultrafast"
+      ? " Ultra-fast"
+      : mode === "fast"
+        ? " Fast"
+        : mode === "flex"
+          ? " Flex"
+          : mode === "flex-spot"
+            ? " Flex Spot"
+            : mode === "spot"
+              ? " Spot"
+              : mode === "priority"
+                ? " Priority"
+                : "";
   const region = geo === "us" || routerId.endsWith("-us") ? " (US)" : "";
   return `${baseName}${suffix}${region}`;
 }
 
-const ROUTER_ONLY_MODES = new Set(["fast", "ultrafast"]);
+const ROUTER_ONLY_MODES = new Set(["fast", "ultrafast", "flex", "flex-spot"]);
+
+type Row = Json;
+
+/** A row's model ID, when it names a serverless model rather than a router resource. */
+function rowModelId(row: Row): string {
+  const resource = str(row.id) ?? "";
+  if (!resource.includes("/models/")) return "";
+  return shortId(resource);
+}
+
+/** A row's `use_cases` tags, or null when the row carries no tag list. */
+function useCasesOf(row: Row): string[] | null {
+  const raw = row.use_cases ?? row.useCases;
+  return Array.isArray(raw) ? raw.filter((entry): entry is string => typeof entry === "string") : null;
+}
+
+function hasCodingUseCase(row: Row): boolean {
+  return useCasesOf(row)?.some((entry) => entry.trim().toLowerCase() === "coding") ?? false;
+}
+
+/** A row's serving mode, inferred from its router slug when the row omits `serverless_mode`. */
+function rowTier(row: Row): string {
+  const mode = str(row.serverless_mode) ?? str(row.serverlessMode) ?? "";
+  if (mode !== "") return mode;
+  const usage = str(row.usage_identifier) ?? str(row.usageIdentifier) ?? "";
+  if (usage.endsWith("-flex-spot")) return "flex-spot";
+  return usage.endsWith("-flex") ? "flex" : "";
+}
 
 /**
- * Reads the serverless coding catalog. Each row is one (model, serverless mode) pair; aliases and
- * `usage_identifier` name the stable and tier routers, and each becomes a model of its own. Nexus
- * Auto is not part of the catalog: the route always serves the static `auto` entry.
+ * Selects the coding rows from the full serverless catalog, as Nexus CLI does. Rows tagged
+ * `coding` are kept, and a model's Flex and untagged Ultra-fast rows follow its coding tag. Flex
+ * Spot is never offered. A catalog without any tags falls back to every row except Flex Spot.
+ */
+export function selectNexusCodingRows(rows: readonly unknown[]): Row[] {
+  const objects = rows.filter((raw): raw is Row => raw !== null && typeof raw === "object" && !Array.isArray(raw));
+  const hasTags = objects.some((row) => useCasesOf(row) !== null);
+  const codingBaseModelIds = new Set<string>();
+  for (const row of objects) {
+    if (!hasCodingUseCase(row)) continue;
+    const modelId = rowModelId(row);
+    if (modelId !== "") codingBaseModelIds.add(modelId);
+  }
+  return objects.filter((row) => {
+    if (String(row.kind ?? "").toLowerCase() === "router") return true;
+    const modelId = rowModelId(row);
+    if (modelId === "") return false;
+    const tier = rowTier(row);
+    if (tier === "flex-spot") return false;
+    if (!hasTags) return true;
+    if (tier === "flex") return codingBaseModelIds.has(modelId);
+    if (hasCodingUseCase(row)) return true;
+    return tier === "ultrafast" && (useCasesOf(row)?.length ?? 0) === 0 && codingBaseModelIds.has(modelId);
+  });
+}
+
+/**
+ * Reads the serverless coding catalog from the full serverless model list, selecting its rows
+ * locally. Each row is one (model, serverless mode) pair; aliases and `usage_identifier` name the
+ * stable and tier routers, and each becomes a model of its own. Nexus Auto is not part of the
+ * catalog: the route always serves the static `auto` entry.
  */
 export function parseNexusCatalog(body: unknown, key: string, now = Date.now()): FireworksNexusCatalog {
   const data = (body as { data?: unknown } | null)?.data;
@@ -226,16 +297,12 @@ export function parseNexusCatalog(body: unknown, key: string, now = Date.now()):
 
   const modelFacts = new Map<string, ModelFacts>();
   const routerFacts = new Map<string, RouterFacts>();
-  for (const raw of data) {
-    if (raw === null || typeof raw !== "object") continue;
-    const row = raw as Json;
+  for (const row of selectNexusCodingRows(data)) {
     // Nexus Auto is served from its own static entry, not the router row.
     if (String(row.kind ?? "").toLowerCase() === "router") continue;
-    const resource = str(row.id) ?? "";
-    if (!resource.includes("/models/")) continue;
-    const modelId = shortId(resource);
+    const modelId = rowModelId(row);
     if (modelId === "") continue;
-    const mode = str(row.serverless_mode) ?? "";
+    const mode = rowTier(row);
     const geo = str(row.inference_geo) ?? "";
     const contextWindow = num(row.context_length);
     const inputs = strings(row.input_modalities);
@@ -300,6 +367,7 @@ export function parseNexusCatalog(body: unknown, key: string, now = Date.now()):
       cost: facts.pricing ?? base?.cost ?? ZERO_COST,
       reasoning: true,
       efforts: ["low", "medium", "high"],
+      ...(facts.mode === "flex" ? { flex: true } : {}),
       ...((facts.created ?? base?.created) !== undefined ? { created: (facts.created ?? base?.created)! } : {}),
     });
   }
@@ -325,7 +393,9 @@ export function parseNexusCatalog(body: unknown, key: string, now = Date.now()):
 /** The models the route serves: Nexus Auto always, and Fireworks' open models when the plan allows choosing them. */
 export function availableModels(catalog: FireworksNexusCatalog | undefined): readonly FireworksNexusModel[] {
   if (catalog === undefined || planLimitsToAuto(catalog.plan)) return [AUTO_MODEL];
-  return [AUTO_MODEL, ...catalog.models];
+  const allowFlex = catalog.plan?.allowModelChoice === true;
+  const models = allowFlex ? catalog.models : catalog.models.filter((model) => model.flex !== true);
+  return [AUTO_MODEL, ...models];
 }
 
 async function fetchNexus(url: string, key: string): Promise<Response> {
@@ -355,9 +425,8 @@ async function fetchCatalogRows(key: string): Promise<unknown[]> {
   const rows: unknown[] = [];
   let pageToken = "";
   for (let page = 0; page < 20; page++) {
-    const query = new URLSearchParams({ use_cases: "coding" });
-    if (pageToken !== "") query.set("pageToken", pageToken);
-    const response = await fetchNexus(`${GATEWAY}/v1/serverless/models?${query.toString()}`, key);
+    const query = pageToken === "" ? "" : `?${new URLSearchParams({ pageToken }).toString()}`;
+    const response = await fetchNexus(`${GATEWAY}/v1/serverless/models${query}`, key);
     if (!response.ok) throw Object.assign(new Error(`the model list answered ${response.status}`), { status: response.status });
     const body = (await response.json()) as { data?: unknown; nextPageToken?: unknown; next_page_token?: unknown };
     if (!Array.isArray(body.data)) throw new Error("the model list has no data array");
