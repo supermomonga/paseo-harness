@@ -20,7 +20,17 @@ import {
 import { registerPiRoute, scheduleRefreshes, THINKING_LEVELS } from "./pi-route.js";
 import { installProviderProxies } from "./provider-proxy.js";
 
-export { availableModels, AUTO_MODEL, parseNexusCatalog, parseNexusPlans, planLimitsToAuto, type FireworksNexusCatalog, type FireworksNexusModel, type FireworksNexusPlan } from "./fireworks-nexus-catalog.js";
+export {
+  availableModels,
+  AUTO_MODEL,
+  parseNexusCatalog,
+  parseNexusPlans,
+  planLimitsToAuto,
+  selectNexusCodingRows,
+  type FireworksNexusCatalog,
+  type FireworksNexusModel,
+  type FireworksNexusPlan,
+} from "./fireworks-nexus-catalog.js";
 
 /**
  * Fireworks Nexus as the `fireworks-nexus` route (ADR 54). Nexus accounts and keys are separate

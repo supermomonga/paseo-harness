@@ -89,7 +89,7 @@ describe("the catalog revision", () => {
       writeFile(
         join(cache, "fireworks-nexus-catalog.json"),
         JSON.stringify({
-          format: 1,
+          format: 2,
           key,
           fetchedAt,
           plan: { tier: "PRO", state: "ACTIVE", catalogTier: "PRO", allowModelChoice },
